@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { NavLink } from "react-router-dom";
-import { parsePermissions, getAuthSessionId, isSocialMediaRole, isMongoObjectId } from "../utils/authStorage";
+import { NavLink, useLocation } from "react-router-dom";
+import {
+  parsePermissions,
+  getAuthSessionId,
+  isSocialMediaRole,
+  isMongoObjectId,
+  isPartnerStaff,
+  hasPartnerPermission,
+} from "../utils/authStorage";
+import { syncPartnerPermissions } from "../services/partnerStaffApi";
 import { fetchAndApplyUserDetails } from "../services/userDetailsService";
 import {
   ACTIVITY_LOG_PERMISSION,
@@ -153,6 +161,16 @@ export default function Sidebar() {
   const isInsuranceRole =
     normalizedRole === "INSURANCE" ||
     Boolean(localStorage.getItem("insurance_id"));
+
+  useEffect(() => {
+    if (isPartnerStaff()) {
+      if (isInsuranceRole) {
+        syncPartnerPermissions("insurance");
+      } else if (isReferralRole) {
+        syncPartnerPermissions("referral");
+      }
+    }
+  }, [isInsuranceRole, isReferralRole, sessionId]);
 
   const enquiryEndpoints = [
     "/Enquiries",
@@ -352,24 +370,24 @@ export default function Sidebar() {
       condition: hasActivityLogPermission(permissions, role),
     },
     // {
-    //  path: "/Employee_Activity",
-    //  actualPath: "/Admin/employee-activity",
-    //  icon: "fa-bar-chart",
-    //  label: "Employee Activity",
-    //  condition: hasActivityLogPermission(permissions, role),
-    //},
+    //   path: "/Employee_Activity",
+    //   actualPath: "/Admin/employee-activity",
+    //   icon: "fa-bar-chart",
+    //   label: "Employee Activity",
+    //   condition: hasActivityLogPermission(permissions, role),
+    // },
     {
       path: "/Reports",
       actualPath: "/Admin/Reports",
       icon: "fa-file-text-o",
       label: "Reports",
     },
-    {
-      path: "/Payments",
-      actualPath: "/Admin/Earnings",
-      icon: "fa-line-chart",
-      label: "Payments",
-    },
+    // {
+    //   path: "/Payments",
+    //   actualPath: "/Admin/Earnings",
+    //   icon: "fa-line-chart",
+    //   label: "Payments",
+    // },
     {
       path: "/Payment_Data",
       actualPath: "/Admin/payment-data",
@@ -418,23 +436,61 @@ export default function Sidebar() {
   };
 
 
+  const location = useLocation();
+  const isRolesStaffQuery = new URLSearchParams(location.search).get("tab") === "roles-staff";
+
   if (isReferralRole || isInsuranceRole) {
+    const staffPartner = isPartnerStaff();
+    const canSeeRolesStaff =
+      !staffPartner ||
+      hasPartnerPermission("/staff") ||
+      hasPartnerPermission("/roles") ||
+      hasPartnerPermission("/permissions");
+    const canSeeDashboard =
+      !staffPartner ||
+      hasPartnerPermission(isInsuranceRole ? "/insurance_dashboard" : "/referral_dashboard");
+    const canSeeReferralPortal =
+      isReferralRole &&
+      (!staffPartner ||
+        hasPartnerPermission("/patients") ||
+        hasPartnerPermission("/payments") ||
+        hasPartnerPermission("/payment_actions") ||
+        hasPartnerPermission("/staff") ||
+        hasPartnerPermission("/roles") ||
+        hasPartnerPermission("/permissions") ||
+        hasPartnerPermission("/profile"));
+    const canSeeInsurancePortal =
+      isInsuranceRole &&
+      (!staffPartner ||
+        hasPartnerPermission("/patients") ||
+        hasPartnerPermission("/cases") ||
+        hasPartnerPermission("/claims") ||
+        hasPartnerPermission("/payments") ||
+        hasPartnerPermission("/staff") ||
+        hasPartnerPermission("/roles") ||
+        hasPartnerPermission("/permissions") ||
+        hasPartnerPermission("/profile"));
+    const canSeePatients = !staffPartner || hasPartnerPermission("/patients");
+    const canSeeMessages = !staffPartner || !isInsuranceRole || hasPartnerPermission("/messages");
+
     return (
       <div className="sidebar" id="sidebar">
         <div className="sidebar-inner slimscroll">
           <div id="sidebar-menu" className="sidebar-menu">
             <ul>
-              <li>
-                <NavLink
-                  to="/Dashboard"
-                  className={({ isActive }) => (isActive ? "active" : "")}
-                  onClick={handleLinkClick}
-                >
-                  <i className="fa fa-dashboard" />
-                  <span>Dashboard</span>
-                </NavLink>
-              </li>
-              {isReferralRole && (
+              {canSeeDashboard && (
+                <li>
+                  <NavLink
+                    to="/Dashboard"
+                    className={({ isActive }) => (isActive ? "active" : "")}
+                    onClick={handleLinkClick}
+                  >
+                    <i className="fa fa-dashboard" />
+                    <span>Dashboard</span>
+                  </NavLink>
+                </li>
+              )}
+              {canSeeReferralPortal && (
                 <li>
                   <NavLink
                     to="/Admin/referrals"
@@ -446,7 +502,7 @@ export default function Sidebar() {
                   </NavLink>
                 </li>
               )}
-              {isInsuranceRole && (
+              {canSeeInsurancePortal && (
                 <li>
                   <NavLink
                     to="/Admin/insurances"
@@ -488,28 +544,32 @@ export default function Sidebar() {
                   />
                 </NavLink>
               </li>
-              <li>
-                <NavLink
-                  to="/Admin/patients"
-                  className={({ isActive }) => (isActive ? "active" : "")}
-                  onClick={handleLinkClick}
-                >
-                  <i className="fa fa-wheelchair" />
-                  <span>Manage Patients</span>
-                  <MenuCount path="/Admin/patients" counts={unreadCounts} />
-                </NavLink>
-              </li>
-              <li>
-                <NavLink
-                  to="/Admin/messages"
-                  className={({ isActive }) => (isActive ? "active" : "")}
-                  onClick={handleLinkClick}
-                >
-                  <i className="fa fa-commenting" />
-                  <span>Messages</span>
-                  <MenuCount path="/Admin/messages" counts={unreadCounts} />
-                </NavLink>
-              </li>
+              {canSeePatients && (
+                <li>
+                  <NavLink
+                    to="/Admin/patients"
+                    className={({ isActive }) => (isActive ? "active" : "")}
+                    onClick={handleLinkClick}
+                  >
+                    <i className="fa fa-wheelchair" />
+                    <span>Manage Patients</span>
+                    <MenuCount path="/Admin/patients" counts={unreadCounts} />
+                  </NavLink>
+                </li>
+              )}
+              {canSeeMessages && (
+                <li>
+                  <NavLink
+                    to="/Admin/messages"
+                    className={({ isActive }) => (isActive ? "active" : "")}
+                    onClick={handleLinkClick}
+                  >
+                    <i className="fa fa-commenting" />
+                    <span>Messages</span>
+                    <MenuCount path="/Admin/messages" counts={unreadCounts} />
+                  </NavLink>
+                </li>
+              )}
               <li>
                 <NavLink
                   to="/Admin/Appointments"
@@ -521,6 +581,18 @@ export default function Sidebar() {
                   <MenuCount path="/Admin/Appointments" counts={unreadCounts} />
                 </NavLink>
               </li>
+              {canSeeRolesStaff && (
+                <li>
+                  <NavLink
+                    to={isInsuranceRole ? "/Admin/insurances?tab=roles-staff" : "/Admin/referrals?tab=roles-staff"}
+                    className={() => (isRolesStaffQuery ? "active" : "")}
+                    onClick={handleLinkClick}
+                  >
+                    <i className="fa fa-users" />
+                    <span>Roles &amp; Staff</span>
+                  </NavLink>
+                </li>
+              )}
             </ul>
           </div>
         </div>

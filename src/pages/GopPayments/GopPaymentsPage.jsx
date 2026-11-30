@@ -13,6 +13,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import Swal from "sweetalert2";
 import { resolveCrmImageUrl } from "../../Basurl/Baseurl";
 import { gopService } from "../../services/gopService";
+import { hasGopApprovalPermission } from "../../utils/sosPermissions";
 
 const formatAmount = (val) => {
   const num = Number(val);
@@ -495,7 +496,7 @@ export default function GopPaymentsPage() {
                               <i className="fa fa-eye" />
                             </button>
 
-                            {p.status === "Pending" && (
+                            {p.status === "Pending" && hasGopApprovalPermission() && (
                               <button
                                 type="button"
                                 className="btn btn-info btn-sm py-0 px-2 text-dark fw-semibold text-nowrap"

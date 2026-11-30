@@ -96,8 +96,18 @@ export const MESSAGES_PERMISSION_LOWER = "/messages";
 /** Patient action buttons permissions */
 export const ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSION = "/Assign_Patient_Physiotherapy";
 export const ASSIGN_PATIENT_COORDINATOR_PERMISSION = "/Assign_Patient_Coordinator";
+export const ASSIGN_PATIENT_STAFF_PERMISSION = "/Assign_Patient_Staff";
+export const ASSIGN_PATIENT_REFERRAL_PERMISSION = "/Assign_Patient_Referral";
+export const ASSIGN_PATIENT_INSURANCE_PERMISSION = "/Assign_Patient_Insurance";
+export const ASSIGN_PATIENT_HOSPITAL_PERMISSION = "/Assign_Patient_Hospital";
 export const VIEW_PATIENT_ACTIVITY_LOG_PERMISSION = "/View_Patient_Activity_Log";
 export const VIEW_PATIENT_TIMELINE_PERMISSION = "/View_Patient_Timeline";
+
+/** New feature / finance permissions */
+export const GOP_PAYMENTS_PERMISSION = "/GOP_Payments";
+export const GOP_APPROVAL_PERMISSION = "/GOP_Approval";
+export const HOSPITAL_COMMISSION_PERMISSION = "/Hospital_Commission";
+export const EMPLOYEE_ACTIVITY_PERMISSION = "/Employee_Activity";
 
 export const ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSIONS = [
   ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSION,
@@ -157,8 +167,17 @@ const PERMISSION_LABELS = {
   [MESSAGES_PERMISSION_LOWER]: "MESSAGES",
   [ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSION]: "ASSIGN PATIENT PHYSIOTHERAPY",
   [ASSIGN_PATIENT_COORDINATOR_PERMISSION]: "ASSIGN PATIENT COORDINATOR",
+  [ASSIGN_PATIENT_STAFF_PERMISSION]: "ASSIGN PATIENT STAFF",
+  [ASSIGN_PATIENT_REFERRAL_PERMISSION]: "ASSIGN PATIENT REFERRAL",
+  [ASSIGN_PATIENT_INSURANCE_PERMISSION]: "ASSIGN PATIENT INSURANCE",
+  [ASSIGN_PATIENT_HOSPITAL_PERMISSION]: "ASSIGN PATIENT HOSPITAL",
   [VIEW_PATIENT_ACTIVITY_LOG_PERMISSION]: "VIEW PATIENT ACTIVITY LOG",
   [VIEW_PATIENT_TIMELINE_PERMISSION]: "VIEW PATIENT TIMELINE",
+  [INSURANCE_PERMISSION]: "INSURANCE",
+  [GOP_PAYMENTS_PERMISSION]: "GOP PAYMENTS",
+  [GOP_APPROVAL_PERMISSION]: "GOP APPROVAL",
+  [HOSPITAL_COMMISSION_PERMISSION]: "HOSPITAL COMMISSION",
+  [EMPLOYEE_ACTIVITY_PERMISSION]: "EMPLOYEE ACTIVITY",
 };
 
 const ASSIGNABLE_DASHBOARD_PERMISSIONS = [
@@ -167,6 +186,7 @@ const ASSIGNABLE_DASHBOARD_PERMISSIONS = [
   ACTIVITY_LOG_PERMISSION,
   DOCTOR_REVIEW_PERMISSION,
   REFERRAL_PERMISSION,
+  INSURANCE_PERMISSION,
   DIRECTOR_MESSAGES_PERMISSION,
   PHYSIOTHERAPY_PERMISSION,
   PATIENT_TRAVEL_PERMISSION,
@@ -174,8 +194,16 @@ const ASSIGNABLE_DASHBOARD_PERMISSIONS = [
   GUEST_HOUSE_SERVICES_PERMISSION,
   ORDERS_PERMISSION,
   MESSAGES_PERMISSION,
+  GOP_PAYMENTS_PERMISSION,
+  GOP_APPROVAL_PERMISSION,
+  HOSPITAL_COMMISSION_PERMISSION,
+  EMPLOYEE_ACTIVITY_PERMISSION,
   ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSION,
   ASSIGN_PATIENT_COORDINATOR_PERMISSION,
+  ASSIGN_PATIENT_STAFF_PERMISSION,
+  ASSIGN_PATIENT_REFERRAL_PERMISSION,
+  ASSIGN_PATIENT_INSURANCE_PERMISSION,
+  ASSIGN_PATIENT_HOSPITAL_PERMISSION,
   VIEW_PATIENT_ACTIVITY_LOG_PERMISSION,
   VIEW_PATIENT_TIMELINE_PERMISSION,
 ];
@@ -381,3 +409,28 @@ export const openSosAlertFromListing = (sosId, alert = null) => {
     }),
   );
 };
+
+export const hasGopApprovalPermission = (
+  permissions = localStorage.getItem("permissionArray") || "",
+  role = localStorage.getItem("Role") || "",
+) => hasAnyDashboardPermission(permissions, [GOP_APPROVAL_PERMISSION], role);
+
+export const hasAssignReferralPermission = (
+  permissions = localStorage.getItem("permissionArray") || "",
+  role = localStorage.getItem("Role") || "",
+) => hasAnyDashboardPermission(permissions, [ASSIGN_PATIENT_REFERRAL_PERMISSION], role);
+
+export const hasAssignInsurancePermission = (
+  permissions = localStorage.getItem("permissionArray") || "",
+  role = localStorage.getItem("Role") || "",
+) => hasAnyDashboardPermission(permissions, [ASSIGN_PATIENT_INSURANCE_PERMISSION], role);
+
+export const hasAssignHospitalPermission = (
+  permissions = localStorage.getItem("permissionArray") || "",
+  role = localStorage.getItem("Role") || "",
+) => hasAnyDashboardPermission(permissions, [ASSIGN_PATIENT_HOSPITAL_PERMISSION], role);
+
+export const hasAssignStaffPermission = (
+  permissions = localStorage.getItem("permissionArray") || "",
+  role = localStorage.getItem("Role") || "",
+) => hasAnyDashboardPermission(permissions, [ASSIGN_PATIENT_STAFF_PERMISSION], role);

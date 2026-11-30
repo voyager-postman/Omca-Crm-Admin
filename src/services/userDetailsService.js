@@ -1,6 +1,7 @@
 import axios from "axios";
 import { baseurl } from "../Basurl/Baseurl";
 import { isMongoObjectId, notifyAuthChanged } from "../utils/authStorage";
+import { fetchMyDashboardPermissions } from "./dashboardPermissionsApi";
 
 export const ALL_ADMIN_ENDPOINTS = [
   "/Dashboard",
@@ -170,22 +171,53 @@ export const fetchAndApplyUserDetails = async (userId, token, initialRole) => {
         if (isRoleAdmin) {
           perms = ALL_ADMIN_ENDPOINTS;
         } else {
-          // Fetch role permissions from get_all_dashboard_endPoints
+          // 1. Try GET /api/my_dashboard_permissions first
           try {
-            const rolesRes = await axios.get(`${baseurl}get_all_dashboard_endPoints`, { params: { page: 1, limit: 10 } });
-            const endPointsList = rolesRes?.data?.endPoints || rolesRes?.data?.data || [];
-            if (Array.isArray(endPointsList)) {
-              const roleMatch = endPointsList.find(
-                (r) =>
-                  String(r.role || "").trim().toLowerCase() ===
-                  resolvedRole.trim().toLowerCase()
-              );
-              if (roleMatch?.permissions) {
-                perms = parsePermissionsFromAny(roleMatch.permissions);
+            const myPermsRes = await fetchMyDashboardPermissions();
+            if (myPermsRes?.success) {
+              const rawPerms = myPermsRes.permissions || myPermsRes.data;
+              if (rawPerms) {
+                perms = parsePermissionsFromAny(rawPerms);
+              }
+              if (
+                myPermsRes.canEdit !== undefined ||
+                myPermsRes.canDelete !== undefined ||
+                myPermsRes.canExport !== undefined
+              ) {
+                localStorage.setItem(
+                  "staffAction",
+                  JSON.stringify({
+                    canEdit: Boolean(myPermsRes.canEdit),
+                    canDelete: Boolean(myPermsRes.canDelete),
+                    canExport: Boolean(myPermsRes.canExport),
+                  })
+                );
               }
             }
-          } catch (rolesErr) {
-            console.warn("Could not fetch get_all_dashboard_endPoints fallback:", rolesErr);
+          } catch (myPermsErr) {
+            console.warn("Could not fetch my_dashboard_permissions:", myPermsErr);
+          }
+
+          // 2. Fallback to get_all_dashboard_endPoints if still empty
+          if (!perms || perms.length === 0) {
+            try {
+              const rolesRes = await axios.get(`${baseurl}get_all_dashboard_endPoints`, {
+                params: { page: 1, limit: 500 },
+              });
+              const endPointsList = rolesRes?.data?.endPoints || rolesRes?.data?.data || [];
+              if (Array.isArray(endPointsList)) {
+                const roleMatch = endPointsList.find(
+                  (r) =>
+                    String(r.role || "").trim().toLowerCase() ===
+                    resolvedRole.trim().toLowerCase()
+                );
+                if (roleMatch?.permissions) {
+                  perms = parsePermissionsFromAny(roleMatch.permissions);
+                }
+              }
+            } catch (rolesErr) {
+              console.warn("Could not fetch get_all_dashboard_endPoints fallback:", rolesErr);
+            }
           }
         }
       }

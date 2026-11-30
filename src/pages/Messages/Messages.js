@@ -14,6 +14,7 @@ import {
   removeGroupMember,
   sendChatMessageRest,
   startChat,
+  updateGroupLogo,
 } from "../../services/chatApi";
 import { markRecordRead } from "../../services/unreadApi";
 import { UnreadDot } from "../../components/NewTag";
@@ -24,6 +25,7 @@ import {
   onChatMessage,
   onChatRead,
   onChatMemberRemoved,
+  onChatGroupUpdated,
   onPresenceUpdate,
   requestPresence,
   sendChatMessageSocket,
@@ -271,8 +273,16 @@ const ChatAvatar = ({ name, src, size = "", isGroup = false }) => {
 
   if (isGroup) {
     return (
-      <div className={`crm-chat-avatar is-group ${size}`}>
-        <i className="fa fa-users" />
+      <div className={`crm-chat-avatar is-group ${size} ${showImage ? "has-image" : ""}`}>
+        {showImage ? (
+          <img
+            src={resolveAttachmentUrl(src)}
+            alt={name || "Group"}
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <i className="fa fa-users" />
+        )}
       </div>
     );
   }
@@ -388,12 +398,13 @@ const normalizeChat = (item = {}) => {
     }
   }
 
-  const profileImage =
-    other.profileImage ||
-    other.profile_image ||
-    other.image ||
-    item.profileImage ||
-    null;
+  const profileImage = isGroup
+    ? item.groupLogo || item.profileImage || null
+    : other.profileImage ||
+      other.profile_image ||
+      other.image ||
+      item.profileImage ||
+      null;
 
   const role =
     other.role ||
@@ -467,6 +478,8 @@ const normalizeChat = (item = {}) => {
     chatId: item.chatId,
     chatName,
     isGroup,
+    groupLogo: isGroup ? profileImage : null,
+    profileImage: profileImage || null,
     role,
     userType,
     admin: String(item.admin || item.createdBy || item.adminId || ""),
@@ -953,6 +966,10 @@ export default function Messages() {
 
   // Create Group Form state
   const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupLogoFile, setNewGroupLogoFile] = useState(null);
+  const [newGroupLogoPreview, setNewGroupLogoPreview] = useState("");
+  const [updatingGroupInfo, setUpdatingGroupInfo] = useState(false);
+  const [editGroupName, setEditGroupName] = useState("");
   const [candidateSearch, setCandidateSearch] = useState("");
   const [candidateMembers, setCandidateMembers] = useState([]);
   const [candidateLoading, setCandidateLoading] = useState(false);
@@ -1729,12 +1746,44 @@ export default function Messages() {
       }
     });
 
+    const unsubGroupUpdated = onChatGroupUpdated((payload) => {
+      const { chatId, chatName, groupLogo } = payload || {};
+      if (!chatId) return;
+
+      setChats((prev) =>
+        prev.map((c) => {
+          if (c.chatId !== chatId) return c;
+          const nextLogo =
+            groupLogo !== undefined ? (groupLogo || null) : c.groupLogo;
+          return {
+            ...c,
+            ...(chatName ? { chatName } : {}),
+            groupLogo: nextLogo,
+            profileImage: nextLogo,
+          };
+        }),
+      );
+
+      setActiveChat((curr) => {
+        if (!curr || curr.chatId !== chatId) return curr;
+        const nextLogo =
+          groupLogo !== undefined ? (groupLogo || null) : curr.groupLogo;
+        return {
+          ...curr,
+          ...(chatName ? { chatName } : {}),
+          groupLogo: nextLogo,
+          profileImage: nextLogo,
+        };
+      });
+    });
+
     return () => {
       unsubStatus();
       unsubMsg();
       unsubRead();
       unsubPresence();
       unsubMemberRemoved();
+      unsubGroupUpdated();
       unsubRinging();
       unsubAccepted();
       unsubRejected();
@@ -2318,33 +2367,16 @@ export default function Messages() {
       toast.error("Please enter a group name");
       return;
     }
-    if (selectedMemberIds.length === 0) {
-      toast.error("Please select at least one member to add");
-      return;
-    }
 
     setCreatingGroup(true);
     try {
       const response = await createGroupChat({
         name: newGroupName.trim(),
         memberIds: selectedMemberIds,
+        groupLogo: newGroupLogoFile || null,
         userId: crmUserId,
       });
       const data = response?.data || response;
-      const createdChatId = data?.chatId || data?.chat?.chatId || data?.id;
-
-      // Call POST /chat/group/add-member endpoint
-      if (createdChatId && selectedMemberIds.length > 0) {
-        try {
-          await addGroupMembers({
-            userId: crmUserId,
-            chatId: createdChatId,
-            memberIds: selectedMemberIds,
-          });
-        } catch (addErr) {
-          console.log("Notice calling add-member endpoint:", addErr);
-        }
-      }
 
       const addedParticipants = data?.participants || [];
       const addedIds = new Set(
@@ -2368,12 +2400,17 @@ export default function Messages() {
 
       setIsCreateGroupOpen(false);
       setNewGroupName("");
+      setNewGroupLogoFile(null);
+      setNewGroupLogoPreview("");
       setSelectedMemberIds([]);
       setSelectedMembersMap({});
 
+      const createdLogo = data?.groupLogo || data?.profileImage || null;
       const newGroup = normalizeChat({
         ...data,
-        chatName: newGroupName.trim(),
+        chatName: data?.chatName || newGroupName.trim(),
+        groupLogo: createdLogo,
+        profileImage: createdLogo,
         isGroup: true,
         status: "group",
         admin: crmUserId,
@@ -2390,6 +2427,56 @@ export default function Messages() {
       toast.error(err?.response?.data?.message || "Failed to create group");
     } finally {
       setCreatingGroup(false);
+    }
+  };
+
+  const handleUpdateGroupLogoOrName = async ({ file, removeLogo = false, rename } = {}) => {
+    if (!activeChat?.chatId) return;
+    setUpdatingGroupInfo(true);
+    try {
+      const payload = {
+        userId: crmUserId,
+        chatId: activeChat.chatId,
+        ...(removeLogo
+          ? { groupLogo: "" }
+          : file
+          ? { groupLogo: file }
+          : { groupLogo: activeChat.groupLogo || activeChat.profileImage || "" }),
+        ...(rename !== undefined && String(rename).trim()
+          ? { chatName: String(rename).trim() }
+          : {}),
+      };
+      const res = await updateGroupLogo(payload);
+      const updated = res?.data || res || {};
+      const nextLogo = removeLogo
+        ? null
+        : updated.groupLogo ?? updated.profileImage ?? activeChat.groupLogo ?? null;
+      const nextName = updated.chatName || (rename ? String(rename).trim() : activeChat.chatName);
+
+      setActiveChat((prev) =>
+        prev
+          ? { ...prev, chatName: nextName, groupLogo: nextLogo, profileImage: nextLogo }
+          : prev,
+      );
+      setChats((prev) =>
+        prev.map((c) =>
+          c.chatId === activeChat.chatId
+            ? { ...c, chatName: nextName, groupLogo: nextLogo, profileImage: nextLogo }
+            : c,
+        ),
+      );
+      toast.success(
+        removeLogo
+          ? "Group logo removed"
+          : file
+          ? "Group logo updated"
+          : "Group details updated",
+      );
+    } catch (err) {
+      console.error("Failed to update group logo/name:", err);
+      toast.error(err?.response?.data?.message || "Failed to update group");
+    } finally {
+      setUpdatingGroupInfo(false);
     }
   };
 
@@ -2688,7 +2775,7 @@ export default function Messages() {
                         <div className="crm-chat-avatar-wrap">
                           <ChatAvatar
                             name={chat.chatName || chat.otherUser?.name}
-                            src={chat.otherUser?.profileImage}
+                            src={chat.groupLogo || chat.profileImage || chat.otherUser?.profileImage}
                             isGroup={chat.isGroup}
                           />
                           {chat.isGroup ? (
@@ -2805,7 +2892,7 @@ export default function Messages() {
                     <div className="crm-chat-avatar-wrap">
                       <ChatAvatar
                         name={activeChat.chatName || activeChat.otherUser?.name}
-                        src={activeChat.otherUser?.profileImage}
+                        src={activeChat.groupLogo || activeChat.profileImage || activeChat.otherUser?.profileImage}
                         size="lg"
                         isGroup={activeChat.isGroup}
                       />
@@ -2880,6 +2967,7 @@ export default function Messages() {
                           type="button"
                           className="crm-chat-header-btn"
                           onClick={() => {
+                            setEditGroupName(activeChat.chatName || "");
                             setIsGroupInfoOpen(true);
                             if (!activeChat.memberIds || activeChat.memberIds.length === 0) {
                               setIsAddMemberSectionOpen(true);
@@ -3239,8 +3327,44 @@ export default function Messages() {
                 </div>
 
                 <div className="crm-chat-form-group">
+                  <label>Group Logo (Optional)</label>
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    {newGroupLogoPreview && (
+                      <img
+                        src={newGroupLogoPreview}
+                        alt="Group logo preview"
+                        style={{ width: "40px", height: "40px", borderRadius: "50%", objectFit: "cover", border: "1px solid #cbd5e1" }}
+                      />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="form-control form-control-sm"
+                      style={{ maxWidth: "260px" }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setNewGroupLogoFile(f);
+                        setNewGroupLogoPreview(f ? URL.createObjectURL(f) : "");
+                      }}
+                    />
+                    {newGroupLogoFile && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger py-0 px-2"
+                        onClick={() => {
+                          setNewGroupLogoFile(null);
+                          setNewGroupLogoPreview("");
+                        }}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="crm-chat-form-group">
                   <label>
-                    Select Members ({selectedMemberIds.length} selected)
+                    Select Members (Optional — {selectedMemberIds.length} selected)
                   </label>
 
                   {/* Selected member chips */}
@@ -3456,6 +3580,7 @@ export default function Messages() {
               <div className="crm-chat-group-info-hero">
                 <ChatAvatar
                   name={activeChat.chatName}
+                  src={activeChat.groupLogo || activeChat.profileImage}
                   size="lg"
                   isGroup={true}
                 />
@@ -3463,6 +3588,58 @@ export default function Messages() {
                 <small className="text-muted">
                   Group ID: {activeChat.chatId}
                 </small>
+
+                <div className="d-flex flex-wrap justify-content-center align-items-center gap-2 mt-2">
+                  <label
+                    className="btn btn-sm btn-outline-primary py-0 px-2 mb-0"
+                    style={{ fontSize: "12px", cursor: updatingGroupInfo ? "not-allowed" : "pointer" }}
+                  >
+                    <i className="fa fa-camera me-1" />
+                    {updatingGroupInfo ? "Uploading..." : activeChat.groupLogo ? "Change Logo" : "Add Logo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      disabled={updatingGroupInfo}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          handleUpdateGroupLogoOrName({ file });
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {(activeChat.groupLogo || activeChat.profileImage) && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger py-0 px-2"
+                      style={{ fontSize: "12px" }}
+                      disabled={updatingGroupInfo}
+                      onClick={() => handleUpdateGroupLogoOrName({ removeLogo: true })}
+                    >
+                      <i className="fa fa-trash me-1" /> Remove Logo
+                    </button>
+                  )}
+                </div>
+
+                <div className="d-flex align-items-center gap-2 mt-2 w-100" style={{ maxWidth: "340px" }}>
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Rename group..."
+                    value={editGroupName}
+                    onChange={(e) => setEditGroupName(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary text-nowrap"
+                    disabled={updatingGroupInfo || !editGroupName.trim() || editGroupName.trim() === activeChat.chatName}
+                    onClick={() => handleUpdateGroupLogoOrName({ rename: editGroupName.trim() })}
+                  >
+                    Save Name
+                  </button>
+                </div>
               </div>
 
               <div className="crm-chat-form-group">

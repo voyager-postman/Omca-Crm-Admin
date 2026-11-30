@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import Swal from "sweetalert2";
 import {
   fetchReferrals,
@@ -12,6 +12,9 @@ import {
   fetchReferralPatientPayments,
 } from "../../services/referralApi";
 import ReferralPatientPaymentModal from "./ReferralPatientPaymentModal";
+import PartnerAccessManager from "../../components/PartnerAccess/PartnerAccessManager";
+import { syncPartnerPermissions } from "../../services/partnerStaffApi";
+import { isPartnerStaff, hasPartnerPermission } from "../../utils/authStorage";
 import { markRecordRead } from "../../services/unreadApi";
 import { clearUnreadById, UnreadDot } from "../../components/NewTag";
 import {
@@ -73,6 +76,7 @@ const isDateInRange = (patientDate, fromStr, toStr) => {
 
 export default function Referrals() {
   const navigate = useNavigate();
+  const location = useLocation();
   const userRole = (
     localStorage.getItem("Role") ||
     localStorage.getItem("role") ||
@@ -88,6 +92,30 @@ export default function Referrals() {
     Boolean(rawRef && rawRef !== "undefined" && rawRef !== "null");
   const myReferralId = rawRef && rawRef !== "undefined" && rawRef !== "null" ? rawRef : "";
   const myName = localStorage.getItem("name") || "Referral Partner";
+
+  const [accessManagerState, setAccessManagerState] = useState({
+    open: false,
+    partnerId: "",
+    partnerName: "",
+    initialTab: "staff",
+  });
+
+  useEffect(() => {
+    if (isReferralUser && isPartnerStaff()) {
+      syncPartnerPermissions("referral");
+    }
+  }, [isReferralUser]);
+
+  useEffect(() => {
+    if (isReferralUser && new URLSearchParams(location.search).get("tab") === "roles-staff") {
+      setAccessManagerState({
+        open: true,
+        partnerId: "",
+        partnerName: myName,
+        initialTab: "staff",
+      });
+    }
+  }, [isReferralUser, location.search, myName]);
 
   const [referrals, setReferrals] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -1288,7 +1316,42 @@ export default function Referrals() {
                   Welcome, <strong>{detailReferral?.name || myName}</strong>! Track your registered patients and submit new patient enquiries.
                 </p>
               </div>
-              <div className="d-flex align-items-center gap-3">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                {(!isPartnerStaff() ||
+                  hasPartnerPermission("/staff") ||
+                  hasPartnerPermission("/roles") ||
+                  hasPartnerPermission("/permissions")) && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary"
+                    onClick={() =>
+                      setAccessManagerState({
+                        open: true,
+                        partnerId: "",
+                        partnerName: detailReferral?.name || myName,
+                        initialTab: "staff",
+                      })
+                    }
+                  >
+                    <i className="fa fa-users me-1" /> Roles &amp; Staff
+                  </button>
+                )}
+                {isPartnerStaff() && hasPartnerPermission("/profile") && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-info"
+                    onClick={() =>
+                      setAccessManagerState({
+                        open: true,
+                        partnerId: "",
+                        partnerName: detailReferral?.name || myName,
+                        initialTab: "profile",
+                      })
+                    }
+                  >
+                    <i className="fa fa-user me-1" /> My Profile
+                  </button>
+                )}
                 <button
                   className="btn btn-success"
                   onClick={() => navigate("/Admin/add-Enquiry")}
@@ -2112,6 +2175,22 @@ export default function Referrals() {
                                     <i className="fa fa-credit-card" />
                                   </button>
                                 </Tooltip>
+                                <Tooltip title="Partner Roles, Permissions & Staff">
+                                  <button
+                                    className="action-btn-circle"
+                                    style={{ color: "#0284c7", borderColor: "#bae6fd", background: "#f0f9ff" }}
+                                    onClick={() =>
+                                      setAccessManagerState({
+                                        open: true,
+                                        partnerId: item.referral_id || item.referralId || item.id || "",
+                                        partnerName: item.name || "",
+                                        initialTab: "staff",
+                                      })
+                                    }
+                                  >
+                                    <i className="fa fa-users" />
+                                  </button>
+                                </Tooltip>
                                 <Tooltip title="Edit Referral Partner">
                                   <button
                                     className="action-btn-circle edit"
@@ -2678,6 +2757,20 @@ export default function Referrals() {
           patient={selectedPaymentPatient}
           readOnly={paymentModalReadOnly}
           onPaymentUpdated={refreshPaymentsForCurrentReferral}
+        />
+
+        <PartnerAccessManager
+          open={accessManagerState.open}
+          onClose={() => {
+            setAccessManagerState((p) => ({ ...p, open: false }));
+            if (new URLSearchParams(location.search).get("tab") === "roles-staff") {
+              navigate(location.pathname, { replace: true });
+            }
+          }}
+          moduleType="referral"
+          partnerId={accessManagerState.partnerId}
+          partnerName={accessManagerState.partnerName}
+          initialTab={accessManagerState.initialTab}
         />
       </div>
     </div>

@@ -176,21 +176,80 @@ export const sendChatMessageRest = async ({
   return unwrap(response) || response.data;
 };
 
-/** POST /chat/group/create */
+/** POST /chat/group/create (supports JSON or multipart/form-data with optional groupLogo & memberIds) */
 export const createGroupChat = async ({
   name,
-  memberIds,
+  memberIds = [],
+  groupLogo = null,
   userId = crmUserId(),
 }) => {
-  const response = await axios.post(
-    `${baseurl}chat/group/create`,
-    {
-      userId,
-      name,
-      memberIds: Array.isArray(memberIds) ? memberIds : [],
-    },
-    { headers: authHeaders() },
-  );
+  const safeMembers = Array.isArray(memberIds) ? memberIds.map(String) : [];
+  const hasFile =
+    typeof File !== "undefined" &&
+    (groupLogo instanceof File || groupLogo instanceof Blob);
+
+  if (hasFile) {
+    const fd = new FormData();
+    fd.append("userId", String(userId));
+    fd.append("name", String(name));
+    fd.append("groupLogo", groupLogo);
+    if (safeMembers.length > 0) {
+      fd.append("memberIds", JSON.stringify(safeMembers));
+    }
+    const response = await axios.post(`${baseurl}chat/group/create`, fd, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    return unwrap(response) || response.data;
+  }
+
+  const body = {
+    userId,
+    name,
+    memberIds: safeMembers,
+    ...(groupLogo ? { groupLogo } : {}),
+  };
+  const response = await axios.post(`${baseurl}chat/group/create`, body, {
+    headers: authHeaders(),
+  });
+  return unwrap(response) || response.data;
+};
+
+/** POST /chat/group/logo (Add / Update / Remove Group Logo & optional chatName) */
+export const updateGroupLogo = async ({
+  chatId,
+  groupLogo = "",
+  chatName,
+  userId = crmUserId(),
+}) => {
+  const hasFile =
+    typeof File !== "undefined" &&
+    (groupLogo instanceof File || groupLogo instanceof Blob);
+
+  if (hasFile) {
+    const fd = new FormData();
+    fd.append("userId", String(userId));
+    fd.append("chatId", String(chatId));
+    fd.append("groupLogo", groupLogo);
+    if (chatName !== undefined && String(chatName).trim()) {
+      fd.append("chatName", String(chatName).trim());
+    }
+    const response = await axios.post(`${baseurl}chat/group/logo`, fd, {
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    return unwrap(response) || response.data;
+  }
+
+  const body = {
+    userId: String(userId),
+    chatId: String(chatId),
+    groupLogo: groupLogo === null ? "" : groupLogo,
+    ...(chatName !== undefined && String(chatName).trim()
+      ? { chatName: String(chatName).trim() }
+      : {}),
+  };
+  const response = await axios.post(`${baseurl}chat/group/logo`, body, {
+    headers: authHeaders(),
+  });
   return unwrap(response) || response.data;
 };
 

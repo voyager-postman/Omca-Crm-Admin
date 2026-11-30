@@ -89,6 +89,8 @@ import {
   formatCrmStatusWithStinker,
   formatVilStatusWithStinker,
 } from "../../utils/stinker";
+import { hasAssignReferralPermission } from "../../utils/sosPermissions";
+import TreatmentPlanLetterTemplate from "./components/TreatmentPlanLetterTemplate";
 import PatientOrdersTab from "./components/PatientOrdersTab";
 import PatientPhysiotherapySection from "./components/PatientPhysiotherapySection";
 import PatientGuestHouseTab from "./components/PatientGuestHouseTab";
@@ -5524,16 +5526,38 @@ function PatientDetail() {
         ),
       );
 
+      const prevHeight = element.style.height;
+      const prevOverflow = element.style.overflow;
+      const parentEl = element.parentElement;
+      const prevParentHeight = parentEl ? parentEl.style.height : "";
+      const prevParentOverflow = parentEl ? parentEl.style.overflow : "";
+
+      element.style.height = "auto";
+      element.style.overflow = "visible";
+      if (parentEl) {
+        parentEl.style.height = "auto";
+        parentEl.style.overflow = "visible";
+      }
+
+      const captureHeight = Math.max(1123, element.scrollHeight || 1123);
+
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
         logging: false,
         backgroundColor: "#ffffff",
         width: 794,
-        height: 1123,
+        height: captureHeight,
         windowWidth: 794,
-        windowHeight: 1123,
+        windowHeight: captureHeight,
       });
+
+      element.style.height = prevHeight;
+      element.style.overflow = prevOverflow;
+      if (parentEl) {
+        parentEl.style.height = prevParentHeight;
+        parentEl.style.overflow = prevParentOverflow;
+      }
 
       const imgData = canvas.toDataURL("image/jpeg", 0.95);
       const pdf = new jsPDF({
@@ -5541,7 +5565,15 @@ function PatientDetail() {
         unit: "mm",
         format: "a4",
       });
-      pdf.addImage(imgData, "JPEG", 0, 0, 210, 297, undefined, "FAST");
+      const renderedRatio = canvas.height / canvas.width;
+      const a4Ratio = 297 / 210;
+      if (renderedRatio <= a4Ratio) {
+        pdf.addImage(imgData, "JPEG", 0, 0, 210, 210 * renderedRatio, undefined, "FAST");
+      } else {
+        const fittedWidth = 297 / renderedRatio;
+        const offsetX = (210 - fittedWidth) / 2;
+        pdf.addImage(imgData, "JPEG", offsetX, 0, fittedWidth, 297, undefined, "FAST");
+      }
       pdf.save(fileName);
 
       // Convert generated PDF to blob and upload to backend
@@ -9648,7 +9680,7 @@ function PatientDetail() {
                                   Unassigned
                                 </span>
                               )}
-                              {isAdmin && (
+                              {(isAdmin || hasAssignReferralPermission()) && (
                                 <button
                                   type="button"
                                   className="btn btn-sm btn-outline-primary ms-2"
@@ -20716,24 +20748,6 @@ function PatientDetail() {
                   <div className="row g-3">
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Treatment Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="treatment_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.treatment_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 5000 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
                         Evaluation Cost
                       </label>
                       <input
@@ -20784,60 +20798,6 @@ function PatientDetail() {
                         value={pdfFormData.hospital_stay_duration}
                         onChange={handlePdfInputChange}
                         placeholder="e.g. 5 Days"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        India Stay Duration
-                      </label>
-                      <input
-                        type="text"
-                        name="india_stay_duration"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.india_stay_duration}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 14 Days"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Accommodation Label
-                      </label>
-                      <input
-                        type="text"
-                        name="accommodation_label"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.accommodation_label}
-                        onChange={handlePdfInputChange}
-                        placeholder={pdfType === "Foundation" ? "Accommodation Cost (Including Transport & Meal Costs)" : "Accommodation"}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Accommodation Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="accommodation_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.accommodation_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 1000 USD"
                       />
                     </div>
                     <div className="col-md-4">
@@ -21836,497 +21796,18 @@ function PatientDetail() {
                     boxShadow: "0 0 12px rgba(0,0,0,0.15)",
                   }}
                 >
-                  {/* Foundation Layout - OMCA Foundation Certification */}
-                  {pdfType === "Foundation" ? (
-                    <div
-                      style={{
-                        position: "relative",
-                        padding: "118px 48px 120px 48px",
-                        fontFamily: "Arial, Helvetica, sans-serif",
-                        fontSize: "12.5px",
-                        color: "#222",
-                        lineHeight: "1.45",
-                        backgroundColor: "#fff",
-                        backgroundImage: `url(${base64FoundationLetterhead || omcaFoundationLetterhead})`,
-                        backgroundRepeat: "no-repeat",
-                        backgroundPosition: "center top",
-                        backgroundSize: "100% 100%",
-                        height: "1123px",
-                        minHeight: "1123px",
-                        boxSizing: "border-box",
-                        textAlign: "left",
-                      }}
-                    >
-                      {/* Top Content Block */}
-                      <div style={{ textAlign: "left" }}>
-                        {/* Date (bold, 13px, left aligned - exactly matching Private PDF) */}
-                        <div style={{ fontWeight: "bold", fontSize: "13px", color: "#000", marginBottom: "14px", textAlign: "left" }}>
-                          Date: {pdfFormData.date || "12th October 2026"}
-                        </div>
-
-                        {/* Subject Title (bold, 14px, underline, left aligned) */}
-                        <h4
-                          style={{
-                            fontWeight: "bold",
-                            fontSize: "14px",
-                            color: "#000",
-                            marginBottom: "14px",
-                            display: "inline-block",
-                            borderBottom: "1.5px solid #000",
-                            paddingBottom: "2px",
-                            textDecoration: "none",
-                            textAlign: "left",
-                          }}
-                        >
-                          Subject: Certification of Medical Treatment Plan – {getPatientHonorific(pdfFormData.gender || ispatient?.gender)}
-                          {pdfFormData.patient_name || "Issur Pravesh"}
-                        </h4>
-
-                        {/* Opening Paragraph (left aligned) */}
-                        <p style={{ marginBottom: "12px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45", color: "#000" }}>
-                          This is an urgent appeal for contributions to support{" "}
-                          <strong>{getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Issur Pravesh"}</strong>
-                          {pdfFormData.patient_age ? `, ${pdfFormData.patient_age} years of age` : ""}
-                          , holder of identification number{" "}
-                          <strong>{ispatient?.id_number || ispatient?.identification_number || "I010202001275D"}</strong>, who is scheduled to travel to{" "}
-                          <strong>{pdfFormData.hospital_name || "Signature Hospital"}</strong>
-                          {pdfFormData.hospital_location ? `, ${pdfFormData.hospital_location}` : ""} for urgent medical care.
-                        </p>
-
-                        <p style={{ marginBottom: "8px", fontStyle: "italic", fontSize: "12.5px", textAlign: "left", lineHeight: "1.45", color: "#000" }}>
-                          Following medical evaluation, the treatment plan for {getPatientHonorific(pdfFormData.gender || ispatient?.gender)}
-                          {pdfFormData.patient_name || "Issur Pravesh"} includes:
-                        </p>
-
-                        {/* Bulleted List: label normal, amount/value bold, spaced between lines */}
-                        <div style={{ padding: 0, margin: 0, marginTop: "4px", marginBottom: "12px", fontSize: "12.5px", lineHeight: "1.45", textAlign: "left" }}>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Diagnosis : <strong>{pdfFormData.diagnosis || "Case of Bilateral Emphysematous Bullae with Left Pneumothorax"}</strong>
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Treatment: <strong>{pdfFormData.treatment_surgery || "Evaluation Followed by Thoracotomy + Left Lung Bullectomy +/- Left Upper Lobectomy Surgery"}</strong>
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Treating Specialist: <strong>{pdfFormData.treating_doctor || "Dr. Harish Verma"}</strong>
-                          </div>
-                          {pdfFormData.treatment_cost && (
-                            <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                              • Treatment Cost: <strong>{pdfFormData.treatment_cost}</strong>
-                            </div>
-                          )}
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Estimated Cost of Evaluation: <strong>{pdfFormData.evaluation_cost || "MUR 46,000"}</strong>
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Estimated Cost of Surgery: <strong>{pdfFormData.surgery_cost || "MUR 253,000"}</strong>
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Estimated Duration of Stay in India: <strong>{pdfFormData.india_stay_duration || "6-7 weeks"}</strong>{pdfFormData.hospital_stay_duration ? ` (Hospital Stay: ${pdfFormData.hospital_stay_duration})` : ""}
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • {(pdfFormData.accommodation_label && pdfFormData.accommodation_label.trim()) || "Accommodation Cost (Including Transport & Meal Costs)"}: <strong>{pdfFormData.accommodation_cost || "MUR 135,000"}</strong>
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Airfare*2: <strong>{pdfFormData.air_ticket_cost || "MUR 80,000"}</strong> <em>(Note: Airfare is subject to change based on availability)</em>
-                          </div>
-                          <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                            • Contingencies: <strong>{pdfFormData.other_additional_costs || "MUR 150,000"}</strong>
-                          </div>
-                          {pdfFormData.medical_escort_cost && (
-                            <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                              • Medical Escort Cost: <strong>{pdfFormData.medical_escort_cost}</strong>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Total Amount Line (left aligned) */}
-                        <p style={{ fontWeight: 400, fontSize: "12.5px", color: "#000", marginTop: "0px", marginBottom: "12px", textAlign: "left", lineHeight: "1.45" }}>
-                          <span style={{ fontWeight: "normal" }}>
-                            The Total Amount Required for {getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Pravesh"}’s Medical Treatment & Associated Expenses is{" "}
-                          </span>
-                          <strong style={{ fontWeight: "bold" }}>{calculateTotalCost(pdfFormData, pdfType) || "MUR 664,000"}</strong>
-                        </p>
-                        {pdfFormData.estimate_cost_details && pdfFormData.estimate_cost_details.length > 0 && (
-                          <div style={{ marginBottom: "10px", textAlign: "left" }}>
-                            <p style={{ fontWeight: "bold", fontSize: "12.5px", color: "#000", marginBottom: "4px" }}>
-                              The total estimated cost for treatment is :
-                            </p>
-                            <ul style={{ listStyleType: "none", paddingLeft: "0px", marginTop: "4px", marginBottom: "6px", fontWeight: "bold", fontSize: "12.5px" }}>
-                              {pdfFormData.estimate_cost_details.map((detail, idx) => (
-                                <li key={idx} style={{ marginBottom: "2px" }}>
-                                  {idx + 1}. {detail.description}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-
-                        {/* Point 4: QR Code OR Bank Account Details */}
-                        {pdfFormData.donation_mode === "account_number" ? (
-                          /* Option B: Account Number Layout (Matching FL - Old Template.pdf) */
-                          <div style={{ textAlign: "left", marginBottom: "10px" }}>
-                            <p style={{ fontWeight: "bold", fontSize: "12.5px", color: "#000", marginBottom: "10px", textAlign: "left" }}>
-                              All contributions in support of this treatment should be directed to the following account:
-                            </p>
-                            <div style={{ marginBottom: "12px", fontSize: "12.5px", lineHeight: "1.5", textAlign: "left" }}>
-                              <div style={{ marginBottom: "4px" }}><strong>Bank: {pdfFormData.bank_name || "Mauritius Commercial Bank (MCB)"}</strong></div>
-                              <div style={{ marginBottom: "4px" }}><strong>Account Number: {pdfFormData.account_number || "000450 249360"}</strong></div>
-                              <div style={{ marginBottom: "4px" }}><strong>IBAN: {pdfFormData.iban || pdfFormData.iban_number || "MU06MCBL0901000450249360000MUR"}</strong></div>
-                              <div><strong>Reference: {pdfFormData.reference || pdfFormData.patient_name || "Pravesh"} {pdfFormData.reference_text ? (pdfFormData.reference_text.startsWith("(") ? pdfFormData.reference_text : `(${pdfFormData.reference_text})`) : (pdfFormData.contribution_type ? (pdfFormData.contribution_type.startsWith("(") ? pdfFormData.contribution_type : `(${pdfFormData.contribution_type})`) : "(Eligible for Zakaat contributions)")}</strong></div>
-                            </div>
-                            <div style={{ marginBottom: "10px", color: "#222", fontSize: "12px", lineHeight: "1.45", textAlign: "left" }}>
-                              <p style={{ margin: "0 0 4px 0" }}>
-                                We humbly seek your prayers &amp; support to enable {pdfFormData.patient_name || "Pravesh"} to undergo the necessary medical treatment. Thank you for your attention to this matter and for your ongoing support.
-                              </p>
-                              <p style={{ margin: 0 }}>
-                                Your generosity can truly make a difference and help save a life.
-                              </p>
-                            </div>
-                          </div>
-                        ) : (
-                          /* Option A: QR Code Layout (Matching Client QR Template) */
-                          <div style={{ textAlign: "left", marginBottom: "10px" }}>
-                            <p style={{ fontWeight: "bold", fontSize: "12.5px", color: "#000", marginBottom: "10px", textAlign: "left" }}>
-                              {pdfFormData.paragraph_1 && pdfFormData.paragraph_1.trim() !== ""
-                                ? pdfFormData.paragraph_1
-                                : "All contributions in support of this treatment can be made securely by scanning the QR Code provided:"}
-                            </p>
-                            <table style={{ width: "100%", borderCollapse: "collapse", border: "none", marginBottom: "10px" }}>
-                              <tbody>
-                                <tr>
-                                  <td style={{ verticalAlign: "top", width: "130px", padding: 0 }}>
-                                    {/* Red Frame Box for Scanner */}
-                                    <div
-                                      style={{
-                                        border: "3px solid #e50914",
-                                        borderRadius: "8px",
-                                        overflow: "hidden",
-                                        width: "130px",
-                                        textAlign: "center",
-                                        backgroundColor: "#fff",
-                                        boxShadow: "0 2px 6px rgba(0,0,0,0.1)",
-                                      }}
-                                    >
-                                      <div style={{ padding: "7px" }}>
-                                        <img
-                                          src={base64QrCode || getQrCodeSrc()}
-                                          alt="Scan to Donate"
-                                          style={{ width: "100px", height: "100px", display: "block", margin: "0 auto" }}
-                                        />
-                                      </div>
-                                      <div
-                                        style={{
-                                          backgroundColor: "#e50914",
-                                          color: "#fff",
-                                          fontWeight: "bold",
-                                          fontSize: "11px",
-                                          padding: "4px 0",
-                                          textTransform: "uppercase",
-                                          letterSpacing: "0.5px",
-                                        }}
-                                      >
-                                        Scan to Donate
-                                      </div>
-                                    </div>
-                                  </td>
-                                  <td style={{ verticalAlign: "top", padding: "0 0 0 20px", fontSize: "12.5px", lineHeight: "1.5", textAlign: "left" }}>
-                                    <div style={{ marginBottom: "4px" }}>
-                                      <strong>Bank: {pdfFormData.bank_name || "Mauritius Commercial Bank (MCB)"}</strong>
-                                    </div>
-                                    <div style={{ marginBottom: "4px" }}>
-                                      <strong>Name: OMCA Foundation</strong>
-                                    </div>
-                                    <div style={{ marginBottom: "4px" }}>
-                                      <strong>Reference: {pdfFormData.reference || pdfFormData.patient_name || "Pravesh"} {pdfFormData.reference_text ? (pdfFormData.reference_text.startsWith("(") ? pdfFormData.reference_text : `(${pdfFormData.reference_text})`) : (pdfFormData.contribution_type ? (pdfFormData.contribution_type.startsWith("(") ? pdfFormData.contribution_type : `(${pdfFormData.contribution_type})`) : "(Eligible for Zakaat contributions)")}</strong>
-                                    </div>
-                                    <div style={{ marginTop: "4px" }}>
-                                      <strong>Donations can also be made securely through our website :</strong>{" "}
-                                      <span style={{ color: "#006699", borderBottom: "1px solid #006699", paddingBottom: "1px", textDecoration: "none" }}>www.omcafoundation.org</span>
-                                    </div>
-                                    <p style={{ marginTop: "4px", fontStyle: "italic", color: "#444", fontSize: "11.5px", margin: "4px 0 0 0", lineHeight: "1.4" }}>
-                                      {pdfFormData.paragraph_2 && pdfFormData.paragraph_2.trim() !== ""
-                                        ? pdfFormData.paragraph_2
-                                        : `We humbly seek your prayers & support to enable ${pdfFormData.patient_name || "Pravesh"} to undergo the necessary medical treatment. Your generosity can truly make a difference and help save a life.`}
-                                    </p>
-                                  </td>
-                                </tr>
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Bottom Signatory Block (aligned with Stamp on RHS) */}
-                      <div className="pdf-signatory-section" style={{ marginTop: "14px", textAlign: "left" }}>
-                        <p style={{ margin: "0 0 2px 0", fontSize: "12.5px", color: "#222" }}>Sincerely,</p>
-                        <div style={{ fontSize: "12.5px", color: "#222", marginBottom: "2px" }}>
-                          {pdfFormData.signatory_name || FOUNDATION_PDF_SIGNATORY}
-                        </div>
-                        {shouldShowFoundationSignature ? (
-                          <div style={{ height: "46px", display: "flex", alignItems: "flex-end", marginBottom: "0px" }}>
-                            <img
-                              src={base64TawfickSignature || tawfickSignatureImg || tawfickSignaturePath}
-                              alt="Signature"
-                              style={{ height: "44px", display: "block" }}
-                            />
-                          </div>
-                        ) : (
-                          <div style={{ height: "46px", display: "flex", alignItems: "center", marginBottom: "0px" }}>
-                            <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic", border: "1px dashed #cbd5e1", padding: "2px 8px", borderRadius: "4px" }}>
-                              [ Signature Hidden — Pending Admin Approval ]
-                            </span>
-                          </div>
-                        )}
-                        <div style={{ borderTop: "1px dashed #444", width: "230px", margin: "2px 0 4px 0" }}></div>
-                        <div style={{ fontSize: "12px", color: "#222", marginBottom: "2px" }}>
-                          {pdfFormData.designation || FOUNDATION_PDF_DESIGNATION}
-                        </div>
-                        <div style={{ fontWeight: "bold", fontSize: "12px", color: "#000" }}>
-                          Overseas Medical Care Assistance Foundation
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    /* Test 2 Layout - Overseas Medical Care Assistance Ltd */
-                    <div
-                      style={{
-                        position: "relative",
-                        fontFamily: "Arial, sans-serif",
-                        fontSize: "12.5px",
-                        color: "#222",
-                        lineHeight: "1.4",
-                        backgroundColor: "#fff",
-                        height: "1123px",
-                        minHeight: "1123px",
-                        maxHeight: "1123px",
-                        boxSizing: "border-box",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <img
-                        src={base64PrivateLetterhead || omcaPrivateLetterhead}
-                        alt=""
-                        style={{
-                          position: "absolute",
-                          inset: 0,
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "fill",
-                          pointerEvents: "none",
-                          zIndex: 0,
-                        }}
-                      />
-                      <div
-                        style={{
-                          position: "relative",
-                          zIndex: 1,
-                          padding: "118px 48px 115px 48px",
-                          height: "100%",
-                          boxSizing: "border-box",
-                          textAlign: "left",
-                        }}
-                      >
-                        {/* Date */}
-                        <div style={{ fontWeight: "bold", fontSize: "13px", color: "#000", marginBottom: "12px", textAlign: "left" }}>
-                          Date: {pdfFormData.date || "12/05/2026"}
-                        </div>
-
-                        {/* Subject */}
-                        <h4 style={{ fontWeight: "bold", fontSize: "14px", color: "#000", marginBottom: "12px", display: "inline-block", borderBottom: "1.5px solid #000", paddingBottom: "2px", textDecoration: "none", letterSpacing: "0.5px", textAlign: "left" }}>
-                          TO WHOM IT MAY CONCERN
-                        </h4>
-
-                        {/* Paragraph 1 */}
-                        <p style={{ marginBottom: "10px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                          This letter serves to inform you that patient <strong>{getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Hitesh Kinoo"}</strong> is preparing to undergo medical treatment at <strong>{pdfFormData.hospital_name || "BLK Max hospital"}</strong>, <strong>{pdfFormData.hospital_location || "Delhi"}</strong>, and will be accompanied by a family member, as advised by his physician.
-                        </p>
-
-                        {pdfFormData.paragraph_1 && pdfFormData.paragraph_1.trim() !== "" && (
-                          <p style={{ marginBottom: "10px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                            {pdfFormData.paragraph_1}
-                          </p>
-                        )}
-
-                        {pdfFormData.paragraph_2 && pdfFormData.paragraph_2.trim() !== "" && (
-                          <p style={{ marginBottom: "10px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                            {pdfFormData.paragraph_2}
-                          </p>
-                        )}
-                        {/* Patient Diagnosis (Full width across page) */}
-                        <div style={{ marginBottom: "6px", wordBreak: "break-word", overflowWrap: "anywhere", whiteSpace: "pre-wrap", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                          <strong>Patient Diagnosis:</strong> {pdfFormData.diagnosis || "Based on the medical reports, patient is suffering from tractional retinal detachment with erm, she needs detailed evaluation followed by advanced 25g vitrectomy surgery + endo laser + fax + membrane peeling + soi/gas and evaluate the nerve and eye pressure."}
-                        </div>
-                        {pdfFormData.treatment_surgery &&
-                          pdfFormData.treatment_surgery.trim() !== "" &&
-                          pdfFormData.treatment_surgery.trim() !== "-" && (
-                            <div style={{ marginBottom: "6px", wordBreak: "break-word", overflowWrap: "anywhere", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                              <strong>Treatment / Surgery:</strong> {pdfFormData.treatment_surgery}
-                            </div>
-                          )}
-
-                        {/* Detailed Breakdown (Table Layout for visual parity and html2canvas stability) */}
-                        <table style={{ width: "100%", borderCollapse: "collapse", border: "none", marginBottom: "8px" }}>
-                          <tbody>
-                            <tr>
-                              <td style={{ verticalAlign: "top", padding: 0, fontSize: "12.5px", lineHeight: "1.45", textAlign: "left" }}>
-                                <div style={{ padding: 0, margin: 0, marginTop: "2px", marginBottom: "6px", fontSize: "12.5px", lineHeight: "1.45", textAlign: "left" }}>
-                                  <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                    • Cost of evaluation: <strong>{pdfFormData.evaluation_cost || "USD 200 - 300 approx. (MUR 14,700 approx.)"}</strong>
-                                  </div>
-                                  {pdfFormData.surgery_cost && (
-                                    <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                      • Cost of surgery: <strong>{pdfFormData.surgery_cost}</strong>
-                                    </div>
-                                  )}
-
-                                  {pdfFormData.estimate_cost_details &&
-                                    pdfFormData.estimate_cost_details.length > 0 &&
-                                    pdfFormData.estimate_cost_details.map((detail, idx) => {
-                                      if (!detail.description || !detail.description.trim()) return null;
-                                      const colonIdx = detail.description.indexOf(":");
-                                      if (colonIdx !== -1) {
-                                        const label = detail.description.slice(0, colonIdx).trim();
-                                        const val = detail.description.slice(colonIdx + 1).trim();
-                                        return (
-                                          <div key={`est-${idx}`} style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                            • {label}: <strong>{val}</strong>
-                                          </div>
-                                        );
-                                      }
-                                      return (
-                                        <div key={`est-${idx}`} style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                          • <strong>{detail.description}</strong>
-                                        </div>
-                                      );
-                                    })}
-                                  <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                    • Duration of Stay in hospital: <strong>{pdfFormData.hospital_stay_duration || "Day care."}</strong>
-                                  </div>
-                                  <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                    • Duration of Stay in India: <strong>{pdfFormData.india_stay_duration || "2 weeks."}</strong>
-                                  </div>
-                                  <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                    • Treating Doctor: <strong>{pdfFormData.treating_doctor || "Dr. Rajiv Anand"}</strong>
-                                  </div>
-
-                                  {(() => {
-                                    const additionalItems = [
-                                      pdfFormData.sim_card_cost && { label: "Sim card", value: pdfFormData.sim_card_cost },
-                                      pdfFormData.accommodation_cost && { label: (pdfFormData.accommodation_label && pdfFormData.accommodation_label.trim()) || "Accommodation", value: pdfFormData.accommodation_cost },
-                                      pdfFormData.guesthouse_cost && { label: "Guesthouse", value: pdfFormData.guesthouse_cost },
-                                      pdfFormData.air_ticket_cost && { label: "Air tickets", value: pdfFormData.air_ticket_cost },
-                                      pdfFormData.medif_cost && { label: "Medif", value: pdfFormData.medif_cost },
-                                      pdfFormData.medical_escort_cost && { label: "Medical Escort", value: pdfFormData.medical_escort_cost },
-                                      pdfFormData.medical_cost && { label: "Medical Cost", value: pdfFormData.medical_cost },
-                                      pdfFormData.physiotherapy_cost && { label: "Physiotherapy", value: pdfFormData.physiotherapy_cost },
-                                      pdfFormData.transport_cost && { label: "Transport", value: pdfFormData.transport_cost },
-                                      pdfFormData.other_additional_costs && { label: "Other/Additional Cost", value: pdfFormData.other_additional_costs },
-                                    ].filter(Boolean);
-
-                                    if (additionalItems.length === 0) return null;
-
-                                    return (
-                                      <div style={{ marginTop: "4px", marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                        • <strong>Additional Costs:</strong>
-                                        <div style={{ margin: "2px 0 0 0", padding: "0", fontSize: "12px", lineHeight: "1.4", textAlign: "left" }}>
-                                          {additionalItems.map((item, idx) => (
-                                            <div key={`add-cost-${idx}`} style={{ marginBottom: "2px", textAlign: "left", paddingLeft: "10px" }}>
-                                              {item.label}: <strong>{item.value}</strong>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      </div>
-                                    );
-                                  })()}
-                                </div>
-                              </td>
-                              <td style={{ verticalAlign: "middle", width: "165px", padding: "0 0 0 15px", textAlign: "center" }}>
-                                {/* Stamp Image - exactly matching client reference 140px */}
-                                <img
-                                  src={base64Stamp || "/assets/img/omca_stamp.png"}
-                                  alt="OMCA Stamp"
-                                  style={{ width: "140px", height: "140px", objectFit: "contain", display: "block", margin: "0 auto" }}
-                                />
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-
-                        {/* Total Highlight */}
-                        <p style={{ fontWeight: 400, fontSize: "12.5px", color: "#000", marginTop: "0px", marginBottom: "8px" }}>
-                          <span style={{ fontWeight: "normal" }}>The total estimated cost for treatment is </span>
-                          <strong style={{ fontWeight: "bold" }}>{calculateTotalCost(pdfFormData, pdfType) || "MUR 348,300 approx."}</strong>
-                        </p>
-
-                        {/* Notes */}
-                        {pdfFormData.paragraph_3 && pdfFormData.paragraph_3.trim() !== "" && (
-                          <p style={{ marginBottom: "6px", fontSize: "11.5px", color: "#222", lineHeight: "1.4" }}>
-                            {pdfFormData.paragraph_3}
-                          </p>
-                        )}
-
-                        {pdfFormData.remark && (
-                          <div style={{ backgroundColor: "#f8fafc", borderLeft: "4px solid #0284c7", padding: "4px 8px", marginBottom: "6px", borderRadius: "0 4px 4px 0", textAlign: "left" }}>
-                            <strong style={{ fontSize: "11.5px", color: "#0f172a" }}>Remarks:</strong>
-                            <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "#334155", whiteSpace: "pre-wrap", lineHeight: "1.35" }}>{pdfFormData.remark}</p>
-                          </div>
-                        )}
-
-                        {pdfFormData.paragraph_4 && pdfFormData.paragraph_4.trim() !== "" && (
-                          <p
-                            style={{
-                              fontFamily: "Arial, sans-serif",
-                              fontSize: "12px",
-                              fontWeight: "bold",
-                              color: "#000",
-                              lineHeight: "1.45",
-                              marginBottom: "6px",
-                              textAlign: "left",
-                            }}
-                          >
-                            {pdfFormData.paragraph_4}
-                          </p>
-                        )}
-
-                        {pdfFormData.paragraph_5 && pdfFormData.paragraph_5.trim() !== "" && (
-                          <p style={{ marginBottom: "6px", fontSize: "11.5px", color: "#222", lineHeight: "1.4" }}>
-                            {pdfFormData.paragraph_5}
-                          </p>
-                        )}
-
-                        {/* Signatory */}
-                        <div className="pdf-signatory-section" style={{ marginTop: "8px", marginBottom: "0px", textAlign: "left" }}>
-                          <p style={{ margin: "0 0 2px 0", fontSize: "12.5px", color: "#222" }}>Sincerely,</p>
-                          <div style={{ position: "relative", height: "36px", width: "230px", marginTop: "2px", marginBottom: "2px" }}>
-                            <div style={{ position: "absolute", bottom: "3px", left: 0, color: "#888", letterSpacing: "2px", zIndex: 1 }}>
-                              ……………………………………………
-                            </div>
-                            {shouldShowPrivateSignature && (
-                              <img
-                                src={base64Signature || signatureImg}
-                                alt="Signature"
-                                style={{
-                                  position: "absolute",
-                                  bottom: "0px",
-                                  left: "25px",
-                                  height: "44px",
-                                  zIndex: 2,
-                                }}
-                              />
-                            )}
-                          </div>
-                          <div style={{ fontSize: "12px", color: "#222", lineHeight: "1.3" }}>
-                            (For) Mr. Tasleem Dilloo (RN, BSN)
-                          </div>
-                          <div style={{ fontSize: "11px", color: "#444", lineHeight: "1.3" }}>(Certified Medical Travel Professional CMTP)</div>
-                          <div style={{ fontSize: "11px", color: "#444", lineHeight: "1.3" }}>(CEO OMCA)</div>
-                          <div style={{ fontSize: "12px", fontWeight: "bold", color: "#000", marginTop: "1px", lineHeight: "1.3" }}>
-                            {pdfFormData.signatory_name || "Zaheerah Peerbacus"}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  <TreatmentPlanLetterTemplate
+                    pdfType={pdfType}
+                    pdfFormData={pdfFormData}
+                    ispatient={ispatient}
+                    totalCostText={calculateTotalCost(pdfFormData, pdfType)}
+                    getPatientHonorific={getPatientHonorific}
+                    shouldShowSignature={pdfType === "Foundation" ? shouldShowFoundationSignature : shouldShowPrivateSignature}
+                    signatureSrc={pdfType === "Foundation" ? (base64TawfickSignature || tawfickSignatureImg || tawfickSignaturePath) : (base64Signature || signatureImg)}
+                    qrCodeSrc={base64QrCode || getQrCodeSrc()}
+                    defaultSignatory={FOUNDATION_PDF_SIGNATORY}
+                    defaultDesignation={FOUNDATION_PDF_DESIGNATION}
+                  />
                 </div>
               </div>
             )}
@@ -22470,466 +21951,18 @@ function PatientDetail() {
               lineHeight: "1.4",
             }}
           >
-            {pdfType === "Foundation" ? (
-              /* Foundation Layout - OMCA Foundation Certification (Single Page) */
-              <div
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  position: "relative",
-                  boxSizing: "border-box",
-                  backgroundColor: "#fff",
-                  overflow: "hidden",
-                }}
-              >
-                <img
-                  src={base64FoundationLetterhead || omcaFoundationLetterhead}
-                  alt=""
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "fill",
-                    pointerEvents: "none",
-                    zIndex: 0,
-                  }}
-                />
-                {/* Content Container */}
-                <div
-                  style={{
-                    position: "relative",
-                    zIndex: 1,
-                    padding: "118px 48px 120px 48px",
-                    boxSizing: "border-box",
-                    height: "100%",
-                    display: "block",
-                    textAlign: "left",
-                    fontSize: "12.5px",
-                    lineHeight: "1.45",
-                  }}
-                >
-                  {/* Top Content Block */}
-                  <div style={{ textAlign: "left" }}>
-                    {/* Date (bold, 13px, left aligned - exactly matching Private PDF) */}
-                    <div style={{ fontWeight: "bold", fontSize: "13px", color: "#000", marginBottom: "14px", textAlign: "left" }}>
-                      Date: {pdfFormData.date || "12th October 2026"}
-                    </div>
-
-                    {/* Subject Title (bold, 14px, underline, left aligned) */}
-                    <h4 style={{ fontWeight: "bold", fontSize: "14px", color: "#000", marginBottom: "14px", display: "inline-block", borderBottom: "1.5px solid #000", paddingBottom: "2px", textDecoration: "none", textAlign: "left" }}>
-                      Subject: Certification of Medical Treatment Plan – {getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Issur Pravesh"}
-                    </h4>
-
-                    {/* Appeal Paragraph (left aligned) */}
-                    <p style={{ marginBottom: "12px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45", color: "#000" }}>
-                      This is an urgent appeal for contributions to support <strong>{getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Issur Pravesh"}</strong>, <strong>{pdfFormData.patient_age || "23"}</strong> years of age, holder of identification number <strong>{ispatient?.id_number || ispatient?.identification_number || "I010202001275D"}</strong>, who is scheduled to travel to <strong>{pdfFormData.hospital_name || "Signature Hospital"}</strong>, <strong>{pdfFormData.hospital_location || "Delhi"}</strong> for urgent medical care.
-                    </p>
-
-                    <p style={{ marginBottom: "8px", fontStyle: "italic", fontSize: "12.5px", textAlign: "left", lineHeight: "1.45", color: "#000" }}>
-                      Following medical evaluation, the treatment plan for {getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Issur Pravesh"} includes:
-                    </p>
-
-                    {/* Bullet Points: label normal, amount/value bold, spaced between lines */}
-                    <div style={{ padding: 0, margin: 0, marginTop: "4px", marginBottom: "12px", fontSize: "12.5px", lineHeight: "1.45", textAlign: "left" }}>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Diagnosis : <strong>{pdfFormData.diagnosis || "Case of Bilateral Emphysematous Bullae with Left Pneumothorax"}</strong>
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Treatment: <strong>{pdfFormData.treatment_surgery || "Evaluation Followed by Thoracotomy + Left Lung Bullectomy +/- Left Upper Lobectomy Surgery"}</strong>
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Treating Specialist: <strong>{pdfFormData.treating_doctor || "Dr. Harish Verma"}</strong>
-                      </div>
-                      {pdfFormData.treatment_cost && (
-                        <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                          • Treatment Cost: <strong>{pdfFormData.treatment_cost}</strong>
-                        </div>
-                      )}
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Estimated Cost of Evaluation: <strong>{pdfFormData.evaluation_cost || "MUR 46,000"}</strong>
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Estimated Cost of Surgery: <strong>{pdfFormData.surgery_cost || "MUR 253,000"}</strong>
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Estimated Duration of Stay in India: <strong>{pdfFormData.india_stay_duration || "6-7 weeks"}</strong>{pdfFormData.hospital_stay_duration ? ` (Hospital Stay: ${pdfFormData.hospital_stay_duration})` : ""}
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • {(pdfFormData.accommodation_label && pdfFormData.accommodation_label.trim()) || "Accommodation Cost (Including Transport & Meal Costs)"}: <strong>{pdfFormData.accommodation_cost || "MUR 135,000"}</strong>
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Airfare*2: <strong>{pdfFormData.air_ticket_cost || "MUR 80,000"}</strong> <em>(Note: Airfare is subject to change based on availability)</em>
-                      </div>
-                      <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                        • Contingencies: <strong>{pdfFormData.other_additional_costs || "MUR 150,000"}</strong>
-                      </div>
-                      {pdfFormData.medical_escort_cost && (
-                        <div style={{ marginBottom: "5px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                          • Medical Escort Cost: <strong>{pdfFormData.medical_escort_cost}</strong>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Total Required (left aligned) */}
-                    <p style={{ fontWeight: 400, fontSize: "12.5px", color: "#000", marginTop: "0px", marginBottom: "12px", textAlign: "left", lineHeight: "1.45" }}>
-                      <span style={{ fontWeight: "normal" }}>
-                        The Total Amount Required for {getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Pravesh"}’s Medical Treatment & Associated Expenses is{" "}
-                      </span>
-                      <strong style={{ fontWeight: "bold" }}>{calculateTotalCost(pdfFormData, pdfType) || "MUR 664,000"}</strong>
-                    </p>
-                    {pdfFormData.estimate_cost_details && pdfFormData.estimate_cost_details.length > 0 && (
-                      <div style={{ marginBottom: "10px", textAlign: "left" }}>
-                        <p style={{ fontWeight: "bold", fontSize: "12.5px", color: "#000", marginBottom: "4px" }}>
-                          The total estimated cost for treatment is :
-                        </p>
-                        <ul style={{ listStyleType: "none", paddingLeft: "0px", marginTop: "4px", marginBottom: "6px", fontWeight: "bold", fontSize: "12.5px" }}>
-                          {pdfFormData.estimate_cost_details.map((detail, idx) => (
-                            <li key={idx} style={{ marginBottom: "2px" }}>
-                              {idx + 1}. {detail.description}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {/* Point 4: QR Code OR Bank Account Details */}
-                    {pdfFormData.donation_mode === "account_number" ? (
-                      /* Option B: Account Number Layout (Matching FL - Old Template.pdf) */
-                      <div style={{ textAlign: "left", marginBottom: "10px" }}>
-                        <p style={{ fontWeight: "bold", fontSize: "12.5px", color: "#000", marginBottom: "10px", textAlign: "left" }}>
-                          All contributions in support of this treatment should be directed to the following account:
-                        </p>
-                        <div style={{ marginBottom: "12px", fontSize: "12.5px", lineHeight: "1.5", textAlign: "left" }}>
-                          <div style={{ marginBottom: "4px" }}><strong>Bank: {pdfFormData.bank_name || "Mauritius Commercial Bank (MCB)"}</strong></div>
-                          <div style={{ marginBottom: "4px" }}><strong>Account Number: {pdfFormData.account_number || "000450 249360"}</strong></div>
-                          <div style={{ marginBottom: "4px" }}><strong>IBAN: {pdfFormData.iban || pdfFormData.iban_number || "MU06MCBL0901000450249360000MUR"}</strong></div>
-                          <div><strong>Reference: {pdfFormData.reference || pdfFormData.patient_name || "Pravesh"} {pdfFormData.reference_text ? (pdfFormData.reference_text.startsWith("(") ? pdfFormData.reference_text : `(${pdfFormData.reference_text})`) : (pdfFormData.contribution_type ? (pdfFormData.contribution_type.startsWith("(") ? pdfFormData.contribution_type : `(${pdfFormData.contribution_type})`) : "(Eligible for Zakaat contributions)")}</strong></div>
-                        </div>
-                        <div style={{ marginBottom: "10px", color: "#222", fontSize: "12px", lineHeight: "1.45", textAlign: "left" }}>
-                          <p style={{ margin: "0 0 4px 0" }}>
-                            We humbly seek your prayers &amp; support to enable {pdfFormData.patient_name || "Pravesh"} to undergo the necessary medical treatment. Thank you for your attention to this matter and for your ongoing support.
-                          </p>
-                          <p style={{ margin: 0 }}>
-                            Your generosity can truly make a difference and help save a life.
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      /* Option A: QR Code Layout (Matching Client QR Template) */
-                      <div style={{ textAlign: "left", marginBottom: "10px" }}>
-                        <p style={{ fontWeight: "bold", fontSize: "12.5px", color: "#000", marginBottom: "10px", textAlign: "left" }}>
-                          {pdfFormData.paragraph_1 && pdfFormData.paragraph_1.trim() !== ""
-                            ? pdfFormData.paragraph_1
-                            : "All contributions in support of this treatment can be made securely by scanning the QR Code provided:"}
-                        </p>
-                        <table style={{ width: "100%", borderCollapse: "collapse", border: "none", marginBottom: "10px" }}>
-                          <tbody>
-                            <tr>
-                              <td style={{ verticalAlign: "top", width: "130px", padding: 0 }}>
-                                {/* Red Frame Box */}
-                                <div style={{ border: "3px solid #e50914", borderRadius: "8px", overflow: "hidden", width: "130px", textAlign: "center", backgroundColor: "#fff" }}>
-                                  <div style={{ padding: "7px" }}>
-                                    <img
-                                      src={base64QrCode || getQrCodeSrc()}
-                                      alt="Scan to Donate"
-                                      style={{ width: "100px", height: "100px", display: "block", margin: "0 auto" }}
-                                    />
-                                  </div>
-                                  <div style={{ backgroundColor: "#e50914", color: "#fff", fontWeight: "bold", fontSize: "11px", padding: "4px 0", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                                    Scan to Donate
-                                  </div>
-                                </div>
-                              </td>
-                              <td style={{ verticalAlign: "top", padding: "0 0 0 20px", fontSize: "12.5px", lineHeight: "1.5", textAlign: "left" }}>
-                                <div style={{ marginBottom: "4px" }}><strong>Bank: {pdfFormData.bank_name || "Mauritius Commercial Bank (MCB)"}</strong></div>
-                                <div style={{ marginBottom: "4px" }}><strong>Name: OMCA Foundation</strong></div>
-                                <div style={{ marginBottom: "4px" }}><strong>Reference: {pdfFormData.reference || pdfFormData.patient_name || "Pravesh"} {pdfFormData.reference_text ? (pdfFormData.reference_text.startsWith("(") ? pdfFormData.reference_text : `(${pdfFormData.reference_text})`) : (pdfFormData.contribution_type ? (pdfFormData.contribution_type.startsWith("(") ? pdfFormData.contribution_type : `(${pdfFormData.contribution_type})`) : "(Eligible for Zakaat contributions)")}</strong></div>
-                                <div style={{ marginTop: "4px" }}>
-                                  <strong>Donations can also be made securely through our website : <span style={{ color: "#006699", borderBottom: "1px solid #006699", paddingBottom: "1px", textDecoration: "none" }}>www.omcafoundation.org</span></strong>
-                                </div>
-                                <p style={{ marginTop: "4px", fontStyle: "italic", color: "#444", fontSize: "11.5px", margin: "4px 0 0 0", lineHeight: "1.4" }}>
-                                  {pdfFormData.paragraph_2 && pdfFormData.paragraph_2.trim() !== ""
-                                    ? pdfFormData.paragraph_2
-                                    : `We humbly seek your prayers & support to enable ${pdfFormData.patient_name || "Pravesh"} to undergo the necessary medical treatment. Your generosity can truly make a difference and help save a life.`}
-                                </p>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Bottom Signatory Block (aligned with Stamp on RHS) */}
-                  <div className="pdf-signatory-section" style={{ marginTop: "14px", textAlign: "left" }}>
-                    <p style={{ margin: "0 0 2px 0", fontSize: "12.5px", color: "#222" }}>Sincerely,</p>
-                    <div style={{ fontSize: "12.5px", color: "#222", marginBottom: "2px" }}>
-                      {pdfFormData.signatory_name || FOUNDATION_PDF_SIGNATORY}
-                    </div>
-                    {shouldShowFoundationSignature ? (
-                      <div style={{ height: "46px", display: "flex", alignItems: "flex-end", marginBottom: "0px" }}>
-                        <img
-                          src={base64TawfickSignature || tawfickSignatureImg || tawfickSignaturePath}
-                          alt="Signature"
-                          style={{ height: "44px", display: "block" }}
-                        />
-                      </div>
-                    ) : (
-                      <div style={{ height: "46px", display: "flex", alignItems: "center", marginBottom: "0px" }}>
-                        <span style={{ fontSize: "11px", color: "#94a3b8", fontStyle: "italic", border: "1px dashed #cbd5e1", padding: "2px 8px", borderRadius: "4px" }}>
-                          [ Signature Hidden — Pending Admin Approval ]
-                        </span>
-                      </div>
-                    )}
-                    <div style={{ borderTop: "1px dashed #444", width: "230px", margin: "2px 0 4px 0" }}></div>
-                    <div style={{ fontSize: "12px", color: "#222", marginBottom: "2px" }}>
-                      {pdfFormData.designation || FOUNDATION_PDF_DESIGNATION}
-                    </div>
-                    <div style={{ fontWeight: "bold", fontSize: "12px", color: "#000" }}>
-                      Overseas Medical Care Assistance Foundation
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Test 2 Layout - Overseas Medical Care Assistance Ltd (Single Page) */
-              <div
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  position: "relative",
-                  boxSizing: "border-box",
-                  backgroundColor: "#fff",
-                  overflow: "hidden",
-                }}
-              >
-                <img
-                  src={base64PrivateLetterhead || omcaPrivateLetterhead}
-                  alt=""
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "fill",
-                    pointerEvents: "none",
-                    zIndex: 0,
-                  }}
-                />
-                <div
-                  style={{
-                    position: "relative",
-                    zIndex: 1,
-                    padding: "118px 48px 115px 48px",
-                    fontSize: "12.5px",
-                    lineHeight: "1.45",
-                    boxSizing: "border-box",
-                    height: "100%",
-                    textAlign: "left",
-                  }}
-                >
-                  {/* Date */}
-                  <div style={{ fontWeight: "bold", fontSize: "13px", color: "#000", marginBottom: "12px", textAlign: "left" }}>
-                    Date: {pdfFormData.date || "12/05/2026"}
-                  </div>
-
-                  {/* Subject Header */}
-                  <h4 style={{ fontWeight: "bold", fontSize: "14px", color: "#000", marginBottom: "12px", display: "inline-block", borderBottom: "1.5px solid #000", paddingBottom: "2px", textDecoration: "none", letterSpacing: "0.5px", textAlign: "left" }}>
-                    TO WHOM IT MAY CONCERN
-                  </h4>
-
-                  {/* Paragraphs */}
-                  <p style={{ marginBottom: "10px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                    This letter serves to inform you that patient <strong>{getPatientHonorific(pdfFormData.gender || ispatient?.gender)}{pdfFormData.patient_name || "Hitesh Kinoo"}</strong> is preparing to undergo medical treatment at <strong>{pdfFormData.hospital_name || "BLK Max hospital"}</strong>, <strong>{pdfFormData.hospital_location || "Delhi"}</strong>, and will be accompanied by a family member, as advised by his physician.
-                  </p>
-
-                  {pdfFormData.paragraph_1 && pdfFormData.paragraph_1.trim() !== "" && (
-                    <p style={{ marginBottom: "10px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                      {pdfFormData.paragraph_1}
-                    </p>
-                  )}
-
-                  {pdfFormData.paragraph_2 && pdfFormData.paragraph_2.trim() !== "" && (
-                    <p style={{ marginBottom: "10px", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                      {pdfFormData.paragraph_2}
-                    </p>
-                  )}
-
-                  {/* Patient Diagnosis (Full width across page) */}
-                  <div style={{ marginBottom: "6px", wordBreak: "break-word", overflowWrap: "anywhere", whiteSpace: "pre-wrap", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                    <strong>Patient Diagnosis:</strong> {pdfFormData.diagnosis || "Based on the medical reports, patient is suffering from tractional retinal detachment with erm, she needs detailed evaluation followed by advanced 25g vitrectomy surgery + endo laser + fax + membrane peeling + soi/gas and evaluate the nerve and eye pressure."}
-                  </div>
-                  {pdfFormData.treatment_surgery &&
-                    pdfFormData.treatment_surgery.trim() !== "" &&
-                    pdfFormData.treatment_surgery.trim() !== "-" && (
-                      <div style={{ marginBottom: "6px", wordBreak: "break-word", overflowWrap: "anywhere", textAlign: "left", fontSize: "12.5px", lineHeight: "1.45" }}>
-                        <strong>Treatment / Surgery:</strong> {pdfFormData.treatment_surgery}
-                      </div>
-                    )}
-
-                  {/* Breakdown List (Table Layout for html2canvas stability) */}
-                  <table style={{ width: "100%", borderCollapse: "collapse", border: "none", marginBottom: "8px" }}>
-                    <tbody>
-                      <tr>
-                        <td style={{ verticalAlign: "top", padding: 0, fontSize: "12.5px", lineHeight: "1.45", textAlign: "left" }}>
-                          <div style={{ padding: 0, margin: 0, marginTop: "2px", marginBottom: "6px", fontSize: "12.5px", lineHeight: "1.45", textAlign: "left" }}>
-                            <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                              • Cost of evaluation: <strong>{pdfFormData.evaluation_cost || "USD 200 - 300 approx. (MUR 14,700 approx.)"}</strong>
-                            </div>
-                            {pdfFormData.surgery_cost && (
-                              <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                • Cost of surgery: <strong>{pdfFormData.surgery_cost}</strong>
-                              </div>
-                            )}
-
-                            {pdfFormData.estimate_cost_details &&
-                              pdfFormData.estimate_cost_details.length > 0 &&
-                              pdfFormData.estimate_cost_details.map((detail, idx) => {
-                                if (!detail.description || !detail.description.trim()) return null;
-                                const colonIdx = detail.description.indexOf(":");
-                                if (colonIdx !== -1) {
-                                  const label = detail.description.slice(0, colonIdx).trim();
-                                  const val = detail.description.slice(colonIdx + 1).trim();
-                                  return (
-                                    <div key={`est-print-${idx}`} style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                      • {label}: <strong>{val}</strong>
-                                    </div>
-                                  );
-                                }
-                                return (
-                                  <div key={`est-print-${idx}`} style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                    • <strong>{detail.description}</strong>
-                                  </div>
-                                );
-                              })}
-                            <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                              • Duration of Stay in hospital: <strong>{pdfFormData.hospital_stay_duration || "Day care."}</strong>
-                            </div>
-                            <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                              • Duration of Stay in India: <strong>{pdfFormData.india_stay_duration || "2 weeks."}</strong>
-                            </div>
-                            <div style={{ marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                              • Treating Doctor: <strong>{pdfFormData.treating_doctor || "Dr. Rajiv Anand"}</strong>
-                            </div>
-
-                            {(() => {
-                              const additionalItems = [
-                                pdfFormData.sim_card_cost && { label: "Sim card", value: pdfFormData.sim_card_cost },
-                                pdfFormData.accommodation_cost && { label: (pdfFormData.accommodation_label && pdfFormData.accommodation_label.trim()) || "Accommodation", value: pdfFormData.accommodation_cost },
-                                pdfFormData.guesthouse_cost && { label: "Guesthouse", value: pdfFormData.guesthouse_cost },
-                                pdfFormData.air_ticket_cost && { label: "Air tickets", value: pdfFormData.air_ticket_cost },
-                                pdfFormData.medif_cost && { label: "Medif", value: pdfFormData.medif_cost },
-                                pdfFormData.medical_escort_cost && { label: "Medical Escort", value: pdfFormData.medical_escort_cost },
-                                pdfFormData.medical_cost && { label: "Medical Cost", value: pdfFormData.medical_cost },
-                                pdfFormData.physiotherapy_cost && { label: "Physiotherapy", value: pdfFormData.physiotherapy_cost },
-                                pdfFormData.transport_cost && { label: "Transport", value: pdfFormData.transport_cost },
-                                pdfFormData.other_additional_costs && { label: "Other/Additional Cost", value: pdfFormData.other_additional_costs },
-                              ].filter(Boolean);
-
-                              if (additionalItems.length === 0) return null;
-
-                              return (
-                                <div style={{ marginTop: "4px", marginBottom: "3px", textAlign: "left", paddingLeft: "0", marginLeft: "0" }}>
-                                  • <strong>Additional Costs:</strong>
-                                  <div style={{ margin: "2px 0 0 0", padding: "0", fontSize: "12px", lineHeight: "1.4", textAlign: "left" }}>
-                                    {additionalItems.map((item, idx) => (
-                                      <div key={`print-cost-${idx}`} style={{ marginBottom: "2px", textAlign: "left", paddingLeft: "10px" }}>
-                                        {item.label}: <strong>{item.value}</strong>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </div>
-                        </td>
-                        <td style={{ verticalAlign: "middle", width: "165px", padding: "0 0 0 15px", textAlign: "center" }}>
-                          {/* Stamp Image - exactly matching client reference 140px */}
-                          <img
-                            src={base64Stamp || "/assets/img/omca_stamp.png"}
-                            alt="OMCA Stamp"
-                            style={{ width: "140px", height: "140px", objectFit: "contain", display: "block", margin: "0 auto" }}
-                          />
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  {/* Total Estimated Cost */}
-                  <p style={{ fontWeight: 400, fontSize: "12.5px", color: "#000", marginTop: "0px", marginBottom: "8px", textAlign: "left" }}>
-                    <span style={{ fontWeight: "normal" }}>The total estimated cost for treatment is </span>
-                    <strong style={{ fontWeight: "bold" }}>{calculateTotalCost(pdfFormData, pdfType) || "MUR 348,300 approx."}</strong>
-                  </p>
-                  {pdfFormData.remark && (
-                    <div style={{ backgroundColor: "#f8fafc", borderLeft: "4px solid #0284c7", padding: "4px 8px", marginBottom: "6px", borderRadius: "0 4px 4px 0", textAlign: "left" }}>
-                      <strong style={{ fontSize: "11.5px", color: "#0f172a" }}>Remarks:</strong>
-                      <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "#334155", whiteSpace: "pre-wrap", lineHeight: "1.35" }}>{pdfFormData.remark}</p>
-                    </div>
-                  )}
-
-                  {/* Notes & Disclaimers */}
-                  {pdfFormData.paragraph_3 && pdfFormData.paragraph_3.trim() !== "" && (
-                    <p style={{ marginBottom: "6px", fontSize: "11.5px", color: "#222", lineHeight: "1.4", textAlign: "left" }}>
-                      {pdfFormData.paragraph_3}
-                    </p>
-                  )}
-
-                  {pdfFormData.paragraph_4 && pdfFormData.paragraph_4.trim() !== "" && (
-                    <p
-                      style={{
-                        fontFamily: "Arial, sans-serif",
-                        fontSize: "12px",
-                        fontWeight: "bold",
-                        color: "#000",
-                        lineHeight: "1.45",
-                        marginBottom: "6px",
-                        textAlign: "left",
-                      }}
-                    >
-                      {pdfFormData.paragraph_4}
-                    </p>
-                  )}
-
-                  {pdfFormData.paragraph_5 && pdfFormData.paragraph_5.trim() !== "" && (
-                    <p style={{ marginBottom: "6px", fontSize: "11.5px", color: "#222", lineHeight: "1.4", textAlign: "left" }}>
-                      {pdfFormData.paragraph_5}
-                    </p>
-                  )}
-
-                  {/* Signatory */}
-                  <div className="pdf-signatory-section" style={{ marginTop: "8px", marginBottom: "0px", textAlign: "left" }}>
-                    <p style={{ margin: "0 0 2px 0", fontSize: "12.5px", color: "#222" }}>Sincerely,</p>
-                    <div style={{ position: "relative", height: "36px", width: "230px", marginTop: "2px", marginBottom: "2px" }}>
-                      <div style={{ position: "absolute", bottom: "3px", left: 0, color: "#888", letterSpacing: "2px", zIndex: 1 }}>
-                        ……………………………………………
-                      </div>
-                      {shouldShowPrivateSignature && (
-                        <img
-                          src={base64Signature || signatureImg}
-                          alt="Signature"
-                          style={{
-                            position: "absolute",
-                            bottom: "0px",
-                            left: "25px",
-                            height: "44px",
-                            zIndex: 2,
-                          }}
-                        />
-                      )}
-                    </div>
-                    <div style={{ fontSize: "12px", color: "#222", lineHeight: "1.3" }}>
-                      (For) Mr. Tasleem Dilloo (RN, BSN)
-                    </div>
-                    <div style={{ fontSize: "11px", color: "#444", lineHeight: "1.3" }}>(Certified Medical Travel Professional CMTP)</div>
-                    <div style={{ fontSize: "11px", color: "#444", lineHeight: "1.3" }}>(CEO OMCA)</div>
-                    <div style={{ fontSize: "12px", fontWeight: "bold", color: "#000", marginTop: "1px", lineHeight: "1.3" }}>
-                      {pdfFormData.signatory_name || "Zaheerah Peerbacus"}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+            <TreatmentPlanLetterTemplate
+              pdfType={pdfType}
+              pdfFormData={pdfFormData}
+              ispatient={ispatient}
+              totalCostText={calculateTotalCost(pdfFormData, pdfType)}
+              getPatientHonorific={getPatientHonorific}
+              shouldShowSignature={pdfType === "Foundation" ? shouldShowFoundationSignature : shouldShowPrivateSignature}
+              signatureSrc={pdfType === "Foundation" ? (base64TawfickSignature || tawfickSignatureImg || tawfickSignaturePath) : (base64Signature || signatureImg)}
+              qrCodeSrc={base64QrCode || getQrCodeSrc()}
+              defaultSignatory={FOUNDATION_PDF_SIGNATORY}
+              defaultDesignation={FOUNDATION_PDF_DESIGNATION}
+            />
           </div>
         </div>
 

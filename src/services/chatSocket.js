@@ -11,6 +11,7 @@ const presenceListeners = new Set();
 const onlineListListeners = new Set();
 const authListeners = new Set();
 const memberRemovedListeners = new Set();
+const groupUpdatedListeners = new Set();
 
 const notify = (set, payload) => {
   set.forEach((fn) => {
@@ -29,6 +30,7 @@ const onOnlineList = (list) => notify(onlineListListeners, list);
 const onAuthOk = (data) => notify(authListeners, { ok: true, data });
 const onAuthFail = (err) => notify(authListeners, { ok: false, error: err });
 const onMemberRemoved = (payload) => notify(memberRemovedListeners, payload);
+const onGroupUpdated = (payload) => notify(groupUpdatedListeners, payload);
 
 /** Bind (or re-bind) chat events on the shared CRM socket. */
 const bindChatEventListeners = (sock) => {
@@ -42,6 +44,7 @@ const bindChatEventListeners = (sock) => {
   sock.off("authenticated", onAuthOk);
   sock.off("unauthenticated", onAuthFail);
   sock.off("chat:member_removed", onMemberRemoved);
+  sock.off("chat:group_updated", onGroupUpdated);
 
   sock.on("chat:message", onMessage);
   sock.on("chat:read", onRead);
@@ -50,6 +53,7 @@ const bindChatEventListeners = (sock) => {
   sock.on("authenticated", onAuthOk);
   sock.on("unauthenticated", onAuthFail);
   sock.on("chat:member_removed", onMemberRemoved);
+  sock.on("chat:group_updated", onGroupUpdated);
 };
 
 /**
@@ -136,4 +140,9 @@ export const onChatAuth = (listener) => {
 export const onChatMemberRemoved = (listener) => {
   memberRemovedListeners.add(listener);
   return () => memberRemovedListeners.delete(listener);
+};
+
+export const onChatGroupUpdated = (listener) => {
+  groupUpdatedListeners.add(listener);
+  return () => groupUpdatedListeners.delete(listener);
 };

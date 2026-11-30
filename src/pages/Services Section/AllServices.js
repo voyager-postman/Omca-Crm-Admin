@@ -163,26 +163,29 @@ export default function AllServices() {
     }
   };
   const handleFilter = (event) => {
-    const value = event.target.value.toLowerCase();
-    setFilterValue(value);
+    const rawValue = event.target.value;
+    setFilterValue(rawValue);
     setPage(0); // ⭐ IMPORTANT
 
-    if (!value) {
+    const q = rawValue.trim().toLowerCase();
+    if (!q) {
       setRows(searchApiData);
       return;
     }
 
-    const filtered = searchApiData.filter((item) => {
-      const id = item.serviceId?.toLowerCase() || "";
-      const name = item.serviceName?.toLowerCase() || "";
-      const price = item.price?.toString().toLowerCase() || "";
-      const duration = item.duration?.toLowerCase() || "";
+    const filtered = (searchApiData || []).filter((item) => {
+      const id = String(item.serviceId || item.service_id || item.id || "").toLowerCase();
+      const name = String(item.serviceName || item.service_name || item.name || "").toLowerCase();
+      const price = String(item.price ?? "").toLowerCase();
+      const duration = String(item.duration || "").toLowerCase();
+      const description = String(item.description || "").toLowerCase();
 
       return (
-        id.includes(value) ||
-        name.includes(value) ||
-        price.includes(value) ||
-        duration.includes(value)
+        id.includes(q) ||
+        name.includes(q) ||
+        price.includes(q) ||
+        duration.includes(q) ||
+        description.includes(q)
       );
     });
 
@@ -249,7 +252,10 @@ export default function AllServices() {
       });
 
       if (response) {
-        setRows(response.data.services);
+        const list = response.data.services || [];
+        setRows(list);
+        setSearchApiData(list);
+        setFilterValue("");
       }
     } catch (error) {
       console.log(error);
@@ -272,6 +278,7 @@ export default function AllServices() {
                   <TextField
                     className="field-count"
                     label="Search"
+                    placeholder="Search ID, name, price, duration..."
                     size="small"
                     value={filterValue}
                     onChange={handleFilter}

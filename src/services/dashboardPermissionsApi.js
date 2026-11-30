@@ -510,3 +510,25 @@ export const isCrmDashboardItemAllowed = (
   return true;
 };
 
+/**
+ * GET /api/my_dashboard_permissions
+ * Fetch the logged-in user's live DB permissions & capabilities (canEdit, canDelete, canExport).
+ */
+export const fetchMyDashboardPermissions = async () => {
+  const res = await axios.get(`${baseurl}my_dashboard_permissions`, {
+    headers: authHeaders(),
+  });
+  return res.data;
+};
+
+/**
+ * GET /api/dashboard_permission_keys
+ * Fetch grouped permission keys (sidebarItems, featureItems, patientActionItems).
+ */
+export const fetchDashboardPermissionKeys = async () => {
+  const res = await axios.get(`${baseurl}dashboard_permission_keys`, {
+    headers: authHeaders(),
+  });
+  return res.data;
+};
+

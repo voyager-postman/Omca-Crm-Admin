@@ -219,14 +219,26 @@ export function AdminLogin(props) {
         clearAuth();
 
         const details = res.details || res.data || res.user || res.referral || {};
-        const safeId = details.id ?? details._id ?? details.referral_id ?? details.referralId;
+        const partnerType = (res.type || details.type || "referral").toLowerCase();
+        const partnerRole = res.role || details.role || "";
+        const partnerPermissions =
+          res.permissions && !Array.isArray(res.permissions) && typeof res.permissions === "object"
+            ? res.permissions
+            : details.permissions && !Array.isArray(details.permissions) && typeof details.permissions === "object"
+            ? details.permissions
+            : null;
+        const safeId = details.id ?? details._id ?? details.staffId ?? details.referral_id ?? details.referralId;
         const validId = safeId != null && String(safeId).trim() !== "" && String(safeId) !== "undefined" && String(safeId) !== "null"
           ? String(safeId)
           : "";
-        const refId = (details.referral_id || details.referralId || validId || "").trim();
+        const refId = (res.referral_id || details.referral_id || details.referralId || validId || "").trim();
         const cleanRefId = refId && refId !== "undefined" && refId !== "null" ? refId : "";
         const userPayload = {
           token: res.token,
+          type: partnerType,
+          partnerType,
+          partnerRole,
+          partnerPermissions,
           loginTime: new Date().toISOString(),
           token_expire_time: new Date(
             Date.now() + 7 * 24 * 60 * 60 * 1000
@@ -253,6 +265,12 @@ export function AdminLogin(props) {
               details.email ||
               `${cleanRefId || details.phone || "partner"}@referral.omca`,
             role: "REFERRAL",
+            partnerRole,
+            type: partnerType,
+            canEdit: details.canEdit,
+            canDelete: details.canDelete,
+            canExport: details.canExport,
+            permissions: partnerPermissions,
             phone: details.phone,
             phone_code: details.phone_code,
             status: details.status,
@@ -272,15 +290,30 @@ export function AdminLogin(props) {
         notifyAuthChanged();
 
         Swal.fire({
-          title: "Referral Login Successful",
+          title: partnerType === "referral_staff" ? "Referral Staff Login Successful" : "Referral Login Successful",
           text: `Welcome, ${details.name || "Referral Partner"}!`,
           icon: "success",
           timer: 1500,
           showConfirmButton: false,
         });
 
+        let targetRoute = "/Dashboard";
+        if (partnerType === "referral_staff" && partnerPermissions) {
+          if (Number(partnerPermissions["/referral_dashboard"]) === 1) {
+            targetRoute = "/Dashboard";
+          } else if (
+            Number(partnerPermissions["/patients"]) === 1 ||
+            Number(partnerPermissions["/payments"]) === 1 ||
+            Number(partnerPermissions["/staff"]) === 1 ||
+            Number(partnerPermissions["/roles"]) === 1 ||
+            Number(partnerPermissions["/permissions"]) === 1
+          ) {
+            targetRoute = "/Admin/referrals";
+          }
+        }
+
         setTimeout(() => {
-          window.location.href = "/Dashboard";
+          window.location.href = targetRoute;
         }, 600);
       } else {
         toast.error(getLoginErrorMessage(res) || "Invalid credentials");
@@ -331,14 +364,26 @@ export function AdminLogin(props) {
         clearAuth();
 
         const details = res.details || res.data || res.user || res.insurance || {};
-        const safeId = details.id ?? details._id ?? details.insurance_id ?? details.insuranceId;
+        const partnerType = (res.type || details.type || "insurance").toLowerCase();
+        const partnerRole = res.role || details.role || "";
+        const partnerPermissions =
+          res.permissions && !Array.isArray(res.permissions) && typeof res.permissions === "object"
+            ? res.permissions
+            : details.permissions && !Array.isArray(details.permissions) && typeof details.permissions === "object"
+            ? details.permissions
+            : null;
+        const safeId = details.id ?? details._id ?? details.staffId ?? details.insurance_id ?? details.insuranceId;
         const validId = safeId != null && String(safeId).trim() !== "" && String(safeId) !== "undefined" && String(safeId) !== "null"
           ? String(safeId)
           : "";
-        const insId = (details.insurance_id || details.insuranceId || validId || "").trim();
+        const insId = (res.insurance_id || details.insurance_id || details.insuranceId || validId || "").trim();
         const cleanInsId = insId && insId !== "undefined" && insId !== "null" ? insId : "";
         const userPayload = {
           token: res.token,
+          type: partnerType,
+          partnerType,
+          partnerRole,
+          partnerPermissions,
           loginTime: new Date().toISOString(),
           token_expire_time: new Date(
             Date.now() + 7 * 24 * 60 * 60 * 1000
@@ -365,6 +410,12 @@ export function AdminLogin(props) {
               details.email ||
               `${cleanInsId || details.phone || "partner"}@insurance.omca`,
             role: "INSURANCE",
+            partnerRole,
+            type: partnerType,
+            canEdit: details.canEdit,
+            canDelete: details.canDelete,
+            canExport: details.canExport,
+            permissions: partnerPermissions,
             phone: details.phone,
             phone_code: details.phone_code,
             status: details.status,
@@ -384,15 +435,32 @@ export function AdminLogin(props) {
         notifyAuthChanged();
 
         Swal.fire({
-          title: "Insurance Login Successful",
+          title: partnerType === "insurance_staff" ? "Insurance Staff Login Successful" : "Insurance Login Successful",
           text: `Welcome, ${details.name || "Insurance Partner"}!`,
           icon: "success",
           timer: 1500,
           showConfirmButton: false,
         });
 
+        let targetRoute = "/Dashboard";
+        if (partnerType === "insurance_staff" && partnerPermissions) {
+          if (Number(partnerPermissions["/insurance_dashboard"]) === 1) {
+            targetRoute = "/Dashboard";
+          } else if (
+            Number(partnerPermissions["/patients"]) === 1 ||
+            Number(partnerPermissions["/cases"]) === 1 ||
+            Number(partnerPermissions["/claims"]) === 1 ||
+            Number(partnerPermissions["/payments"]) === 1 ||
+            Number(partnerPermissions["/staff"]) === 1 ||
+            Number(partnerPermissions["/roles"]) === 1 ||
+            Number(partnerPermissions["/permissions"]) === 1
+          ) {
+            targetRoute = "/Admin/insurances";
+          }
+        }
+
         setTimeout(() => {
-          window.location.href = "/Dashboard";
+          window.location.href = targetRoute;
         }, 600);
       } else {
         toast.error(getLoginErrorMessage(res) || "Invalid credentials");

@@ -21,6 +21,7 @@ import {
 import {
   fetchAllCrmDashboardPermissions,
   updateCrmDashboardPermissions,
+  fetchDashboardPermissionKeys,
 } from "../../services/dashboardPermissionsApi";
 
 export default function PermissionPage() {
@@ -46,9 +47,26 @@ export default function PermissionPage() {
   const [collapsedCategories, setCollapsedCategories] = useState({});
   const [expandedSubItems, setExpandedSubItems] = useState({});
   const [roleSearch, setRoleSearch] = useState("");
+  const [endpointGroupFilter, setEndpointGroupFilter] = useState("all");
+  const [permissionGroups, setPermissionGroups] = useState({
+    sidebarItems: [],
+    featureItems: [],
+    patientActionItems: [],
+  });
 
   useEffect(() => {
-    dispatch(GetAllNewPermission({ limit: 500 }));
+    dispatch(GetAllNewPermission({ page: 1, limit: 500, refresh: true }));
+    fetchDashboardPermissionKeys()
+      .then((res) => {
+        if (res?.success) {
+          setPermissionGroups({
+            sidebarItems: Array.isArray(res.sidebarItems) ? res.sidebarItems : [],
+            featureItems: Array.isArray(res.featureItems) ? res.featureItems : [],
+            patientActionItems: Array.isArray(res.patientActionItems) ? res.patientActionItems : [],
+          });
+        }
+      })
+      .catch(() => {});
   }, [dispatch]);
 
   useEffect(() => {
@@ -548,6 +566,31 @@ export default function PermissionPage() {
                   </div>
                 </div>
 
+                {/* Grouped Permission Keys Filter (from /api/dashboard_permission_keys) */}
+                {(permissionGroups.sidebarItems.length > 0 ||
+                  permissionGroups.featureItems.length > 0 ||
+                  permissionGroups.patientActionItems.length > 0) && (
+                  <div className="d-flex flex-wrap gap-2 mb-3">
+                    {[
+                      { id: "all", label: "All Endpoints" },
+                      { id: "sidebar", label: `Sidebar Items (${permissionGroups.sidebarItems.length})` },
+                      { id: "feature", label: `Feature Items (${permissionGroups.featureItems.length})` },
+                      { id: "patientAction", label: `Patient Actions (${permissionGroups.patientActionItems.length})` },
+                    ].map((grp) => (
+                      <button
+                        key={grp.id}
+                        type="button"
+                        className={`btn btn-sm ${
+                          endpointGroupFilter === grp.id ? "btn-primary" : "btn-outline-secondary"
+                        }`}
+                        onClick={() => setEndpointGroupFilter(grp.id)}
+                      >
+                        {grp.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="permission-table-wrapper">
                   <div className="table-responsive permission-scroll">
                     <table className="table table-border table-no-card permission-table">
@@ -569,7 +612,20 @@ export default function PermissionPage() {
                       </thead>
                       <tbody>
                         {permissionsData?.length > 0 &&
-                          getPermissionTableEndpoints(permissionsData).map(
+                          getPermissionTableEndpoints(permissionsData)
+                            .filter((endpoint) => {
+                              if (endpointGroupFilter === "sidebar") {
+                                return permissionGroups.sidebarItems.includes(endpoint);
+                              }
+                              if (endpointGroupFilter === "feature") {
+                                return permissionGroups.featureItems.includes(endpoint);
+                              }
+                              if (endpointGroupFilter === "patientAction") {
+                                return permissionGroups.patientActionItems.includes(endpoint);
+                              }
+                              return true;
+                            })
+                            .map(
                             (endpoint) => (
                               <tr key={endpoint}>
                                 <td className="sticky-column endpoint-name">

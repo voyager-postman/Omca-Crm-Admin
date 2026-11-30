@@ -28,6 +28,9 @@ export const AUTH_KEYS = [
   "insurance_id",
   "insurance_mysql_id",
   "staffAction",
+  "partnerType",
+  "partnerRole",
+  "partnerPermissions",
 ];
 
 export const SESSION_KEYS = ["tabenquiry", "patientMainTab"];
@@ -208,6 +211,24 @@ export const setAuth = (user) => {
   }
 
   persistStaffAction(user);
+
+  const pType = user.partnerType || user.type || user.details?.type || "";
+  if (pType) {
+    localStorage.setItem("partnerType", String(pType));
+  }
+  const pRole = user.partnerRole || user.details?.partnerRole || "";
+  if (pRole) {
+    localStorage.setItem("partnerRole", String(pRole));
+  }
+  const pPerms =
+    user.partnerPermissions && typeof user.partnerPermissions === "object"
+      ? user.partnerPermissions
+      : user.details?.permissions && !Array.isArray(user.details.permissions) && typeof user.details.permissions === "object"
+      ? user.details.permissions
+      : null;
+  if (pPerms) {
+    localStorage.setItem("partnerPermissions", JSON.stringify(pPerms));
+  }
 
   sessionStorage.setItem(getKnownUserIdKey(), user.details._id);
 };
@@ -527,5 +548,52 @@ export const clearKnownUserId = () => {
 export const notifyAuthChanged = () => {
   window.dispatchEvent(new Event("auth-changed"));
 };
+
+export const getPartnerType = () =>
+  String(localStorage.getItem("partnerType") || "")
+    .trim()
+    .toLowerCase();
+
+export const getPartnerRole = () =>
+  String(localStorage.getItem("partnerRole") || localStorage.getItem("Role") || "").trim();
+
+export const isInsuranceStaff = () => getPartnerType() === "insurance_staff";
+
+export const isReferralStaff = () => getPartnerType() === "referral_staff";
+
+export const isPartnerStaff = () => isInsuranceStaff() || isReferralStaff();
+
+export const getPartnerPermissions = () => {
+  try {
+    const raw = localStorage.getItem("partnerPermissions");
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+};
+
+export const hasPartnerPermission = (endpoint) => {
+  if (!isPartnerStaff()) return true;
+  const perms = getPartnerPermissions();
+  return Number(perms?.[endpoint]) === 1;
+};
+
+const getStoredPartnerCapability = (key) => {
+  if (!isPartnerStaff()) return true;
+  try {
+    const raw = localStorage.getItem("staffAction");
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed?.[key]);
+  } catch (e) {
+    return false;
+  }
+};
+
+export const canPartnerEdit = () => getStoredPartnerCapability("canEdit");
+export const canPartnerDelete = () => getStoredPartnerCapability("canDelete");
+export const canPartnerExport = () => getStoredPartnerCapability("canExport");
 
 
