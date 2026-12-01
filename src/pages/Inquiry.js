@@ -67,6 +67,7 @@ import {
   isSocialMediaRole,
 } from "../utils/sosPermissions";
 import EnquiryActivityLogsModal from "./Enquiry/EnquiryActivityLogsModal";
+import FacebookLeadsTab from "./Enquiry/FacebookLeadsTab";
 import { useKeyedSubmitLock } from "../hooks/useSubmitLock";
 import {
   connectSosSocket,
@@ -97,6 +98,13 @@ import {
 } from "../services/unreadApi";
 import { clearUnreadById, UnreadDot } from "../components/NewTag";
 import { canStaffDelete, canStaffEdit, canStaffExport } from "../utils/staffActions";
+import {
+  isPartnerStaff,
+  hasPartnerPermission,
+  canPartnerEdit,
+  canPartnerDelete,
+  canPartnerExport,
+} from "../utils/authStorage";
 import AssignEnquiryStaffModal from "./Enquiry/components/AssignEnquiryStaffModal";
 import UploadEnquiryReportsModal, {
   UploadEnquiryReportsIcon,
@@ -215,13 +223,14 @@ const getInitialEnquiryPage = () => {
 export default function Inquiry() {
   const { toPDF, targetRef } = usePDF({ filename: "inquiry.pdf" });
   const role = localStorage.getItem("Role");
+  const staffPartner = isPartnerStaff();
   const isInsurance =
     String(role || "").toUpperCase() === "INSURANCE" ||
     Boolean(localStorage.getItem("insurance_id"));
   const isReferral = (role || "").toUpperCase() === "REFERRAL" || isInsurance;
-  const allowEdit = isReferral || canStaffEdit();
-  const allowDelete = canStaffDelete();
-  const allowExport = isReferral || canStaffExport();
+  const allowEdit = staffPartner ? canPartnerEdit() : (isReferral || canStaffEdit());
+  const allowDelete = staffPartner ? canPartnerDelete() : canStaffDelete();
+  const allowExport = staffPartner ? canPartnerExport() : (isReferral || canStaffExport());
   const navigate = useNavigate();
   const [note, setNote] = useState("");
   const [date, setDate] = useState();
@@ -484,6 +493,11 @@ export default function Inquiry() {
       permission: CHATBOT_LEADS_PERMISSION,
     },
     {
+      label: "FACEBOOK LEADS",
+      value: 8,
+      permission: CAMPAIGN_CONTACTS_PERMISSION,
+    },
+    {
       label: "Closed",
       value: 7,
       permission: "/Enquiries",
@@ -497,6 +511,12 @@ export default function Inquiry() {
   const filteredTabs = tabsConfig.filter((tab) => {
     if (String(role || "").toLowerCase() === "admin") {
       return true;
+    }
+    if (staffPartner) {
+      if (tab.value === 7) {
+        return hasPartnerPermission("/Closed") || hasPartnerPermission("/Closed_Enquiries");
+      }
+      return hasPartnerPermission(tab.permission);
     }
     if (isInsurance || isReferral) {
       return [0, 1, 2, 3, 4, 7].includes(tab.value);
@@ -2930,6 +2950,7 @@ export default function Inquiry() {
                   );
                 })}
               </div>
+              {tabValue !== 8 && (
               <div className="country-top enquiry-country-top">
                 <div className="search-btn-main">
                   <div className="">
@@ -3061,6 +3082,7 @@ export default function Inquiry() {
                   )}
                 </div>
               </div>
+              )}
             </div>
             {tabValue === 0 && (
               <div className="col-md-12">
@@ -3347,7 +3369,7 @@ export default function Inquiry() {
                 </div>
               </div>
             )}
-            {tabValue !== 0 && tabValue !== 5 && tabValue !== 6 && tabValue !== 7 && (
+            {tabValue !== 0 && tabValue !== 5 && tabValue !== 6 && tabValue !== 7 && tabValue !== 8 && (
               <div className="col-md-12">
                 <div className="main_content mb-3">
                   <div className="row gx-3 align-items-end">
@@ -3846,6 +3868,9 @@ export default function Inquiry() {
                 </div>
               </div>
             )}
+            {tabValue === 8 ? (
+              <FacebookLeadsTab allowEdit={allowEdit} allowExport={allowExport} />
+            ) : (
             <div className="col-md-12">
               <div className="main_content">
                 <div className="table-responsive">
@@ -5344,6 +5369,7 @@ export default function Inquiry() {
                 </div>
               </div>
             </div>
+            )}
             <div
               id="delete_appointment"
               className="modal fade delete-modal"

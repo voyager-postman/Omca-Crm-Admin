@@ -56,7 +56,13 @@ import {
   PATIENT_AGING_STAGE_OPTIONS,
   PATIENT_STATUS_OPTIONS,
 } from "../utils/patientStatus";
-import { isSocialMediaRole, isPickDropStaffUser, isDriverUser } from "../utils/authStorage";
+import {
+  isSocialMediaRole,
+  isPickDropStaffUser,
+  isDriverUser,
+  isPartnerStaff,
+  getPartnerPermissions,
+} from "../utils/authStorage";
 import {
   fetchMyCrmDashboardPermissions,
   extractPermissionsList,
@@ -2238,6 +2244,10 @@ export default function Dashboard() {
     }
   };
 
+  const hasAnyPartnerAccess =
+    !isPartnerStaff() ||
+    Object.values(getPartnerPermissions()).some((val) => Number(val) === 1);
+
   if (isInsuranceUser) {
     return (
       <div className="main-wrapper">
@@ -2263,7 +2273,19 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <InsuranceDashboard insuranceId={insuranceId} />
+            {hasAnyPartnerAccess ? (
+              <InsuranceDashboard insuranceId={insuranceId} />
+            ) : (
+              <div className="card border-0 shadow-sm mt-3">
+                <div className="card-body text-center py-5">
+                  <i className="fa fa-lock text-danger mb-3" style={{ fontSize: "36px" }} />
+                  <h5 className="fw-bold text-dark mb-1">No Access</h5>
+                  <p className="text-muted mb-0">
+                    You currently do not have access to any modules. Please contact your administrator.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         <div
@@ -2308,7 +2330,19 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <ReferralDashboard referralId={referralId} />
+            {hasAnyPartnerAccess ? (
+              <ReferralDashboard referralId={referralId} />
+            ) : (
+              <div className="card border-0 shadow-sm mt-3">
+                <div className="card-body text-center py-5">
+                  <i className="fa fa-lock text-danger mb-3" style={{ fontSize: "36px" }} />
+                  <h5 className="fw-bold text-dark mb-1">No Access</h5>
+                  <p className="text-muted mb-0">
+                    You currently do not have access to any modules. Please contact your administrator.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         <div

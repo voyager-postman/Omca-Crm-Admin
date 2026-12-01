@@ -586,7 +586,9 @@ const getStoredPartnerCapability = (key) => {
     const raw = localStorage.getItem("staffAction");
     if (!raw) return false;
     const parsed = JSON.parse(raw);
-    return Boolean(parsed?.[key]);
+    const shortKey =
+      key === "canEdit" ? "edit" : key === "canDelete" ? "delete" : key === "canExport" ? "export" : key;
+    return Boolean(parsed?.[key] ?? parsed?.[shortKey]);
   } catch (e) {
     return false;
   }
@@ -595,5 +597,47 @@ const getStoredPartnerCapability = (key) => {
 export const canPartnerEdit = () => getStoredPartnerCapability("canEdit");
 export const canPartnerDelete = () => getStoredPartnerCapability("canDelete");
 export const canPartnerExport = () => getStoredPartnerCapability("canExport");
+
+export const buildPartnerPermissionArray = (permsObj = {}) => {
+  if (!permsObj || typeof permsObj !== "object") return [];
+  const granted = Object.entries(permsObj)
+    .filter(([, val]) => Number(val) === 1)
+    .map(([key]) => (key.startsWith("/") ? key : `/${key}`));
+
+  const set = new Set(granted);
+  if (set.has("/insurance_dashboard") || set.has("/referral_dashboard")) {
+    set.add("/Dashboard");
+  }
+  if (set.has("/Enquiries") || set.has("/Ambulance_Service") || set.has("/Air_Medical_Escort") || set.has("/Treatment_Estimate") || set.has("/SOS_Emergency")) {
+    set.add("/Enquiries");
+    set.add("/Admin/Inquiry");
+    set.add("/Admin/add-Enquiry");
+  }
+  if (set.has("/General_Enquiries") || set.has("/Medical_Visa") || set.has("/Guest_House_Stay") || set.has("/Forex_Service") || set.has("/Flight_Service") || set.has("/Pickup_and_Drop") || set.has("/Home_Care") || set.has("/Test_Form") || set.has("/Contact_Us")) {
+    set.add("/General_Enquiries");
+    set.add("/Admin/General_Enquiries");
+  }
+  if (set.has("/Manage_Patients") || set.has("/patients")) {
+    set.add("/Manage_Patients");
+    set.add("/Admin/patients");
+  }
+  if (set.has("/Commission") || set.has("/claims") || set.has("/payments") || set.has("/payment_actions")) {
+    set.add("/Referral");
+    set.add("/referrals");
+    set.add("/Admin/referrals");
+    set.add("/Insurance");
+    set.add("/insurances");
+    set.add("/Admin/insurances");
+  }
+  if (set.has("/Manage_Appointments") || set.has("/appointments")) {
+    set.add("/Manage_Appointments");
+    set.add("/Admin/Appointments");
+  }
+  if (set.has("/Messages") || set.has("/messages")) {
+    set.add("/Messages");
+    set.add("/Admin/messages");
+  }
+  return Array.from(set);
+};
 
 

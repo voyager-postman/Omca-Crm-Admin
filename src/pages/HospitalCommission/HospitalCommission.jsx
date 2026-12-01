@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Autocomplete,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -8,9 +9,15 @@ import {
   IconButton,
   Pagination,
   Stack,
+  TextField,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { useDispatch, useSelector } from "react-redux";
 import Swal from "sweetalert2";
+import { GetAllCountries2 } from "../../reducer/Countries";
+import { GetAllHositalData } from "../../reducer/HospitalSlice";
+import { GetAllTreatment } from "../../reducer/TreatmentSlice";
+import PatientSearchSelect from "../../components/PatientSearchSelect";
 import {
   addHospitalCommissionPayment,
   bulkUpdateHospitalCommission,
@@ -83,13 +90,28 @@ const INITIAL_RECORDS_FILTERS = {
   search: "",
 };
 
+const autocompleteSx = {
+  "& .MuiInputBase-root": { height: 40, backgroundColor: "#fff" },
+  "& .MuiInputBase-input": { padding: "4px 8px", fontSize: "0.875rem" },
+};
+
+const getHospitalId = (h) => h?.hospitalId ?? h?.id ?? h?._id ?? "";
+const getHospitalName = (h) => h?.hospitalName ?? h?.name ?? "";
+const getTreatmentName = (t) => t?.name ?? t?.course_name ?? "";
+
 export default function HospitalCommission() {
+  const dispatch = useDispatch();
+  const { Countries } = useSelector((state) => state.Countries);
+  const { Treatment } = useSelector((state) => state.Treatment);
+  const { hospital } = useSelector((state) => state.hospital);
+
   const [activeTab, setActiveTab] = useState("report");
 
   // ============================================================
   // TAB 1: OMCA Commission Report & Tracking
   // ============================================================
   const [reportFilters, setReportFilters] = useState(INITIAL_REPORT_FILTERS);
+  const [selectedPatient, setSelectedPatient] = useState(null);
   const [appliedReportFilters, setAppliedReportFilters] = useState(INITIAL_REPORT_FILTERS);
   const [reportRows, setReportRows] = useState([]);
   const [reportSummary, setReportSummary] = useState({
@@ -279,6 +301,39 @@ export default function HospitalCommission() {
     }
   }, [appliedRecordsFilters, recordsPage]);
 
+  const countryOptions = useMemo(
+    () => (Array.isArray(Countries) ? Countries : []),
+    [Countries]
+  );
+  const treatmentOptions = useMemo(
+    () => (Array.isArray(Treatment) ? Treatment : []),
+    [Treatment]
+  );
+  const hospitalOptions = useMemo(
+    () => (Array.isArray(hospital) ? hospital : []),
+    [hospital]
+  );
+  const cityOptions = useMemo(() => {
+    const set = new Set();
+    hospitalOptions.forEach((h) => {
+      const c = String(h?.city || h?.hospital_city || h?.location || "").trim();
+      if (c) set.add(c);
+    });
+    reportRows.forEach((r) => {
+      const c1 = String(r?.city || "").trim();
+      const c2 = String(r?.hospital_city || "").trim();
+      if (c1) set.add(c1);
+      if (c2) set.add(c2);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [hospitalOptions, reportRows]);
+
+  useEffect(() => {
+    dispatch(GetAllCountries2());
+    dispatch(GetAllTreatment());
+    dispatch(GetAllHositalData());
+  }, [dispatch]);
+
   useEffect(() => {
     if (activeTab === "report") {
       loadReport();
@@ -300,6 +355,7 @@ export default function HospitalCommission() {
 
   const handleResetReportFilters = () => {
     setReportFilters(INITIAL_REPORT_FILTERS);
+    setSelectedPatient(null);
     setAppliedReportFilters(INITIAL_REPORT_FILTERS);
     setReportPage(1);
   };
@@ -669,52 +725,182 @@ export default function HospitalCommission() {
                 </div>
                 <div className="hc-filter-field">
                   <label>Country</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="e.g. India, Kenya"
-                    value={reportFilters.country}
-                    onChange={(e) => setReportFilters({ ...reportFilters, country: e.target.value })}
+                  <Autocomplete
+                    options={countryOptions}
+                    value={
+                      countryOptions.find(
+                        (c) =>
+                          String(c?.name || "").toLowerCase() ===
+                          String(reportFilters.country || "").toLowerCase()
+                      ) || null
+                    }
+                    getOptionLabel={(option) => option?.name || ""}
+                    isOptionEqualToValue={(option, value) =>
+                      option?.name === value?.name
+                    }
+                    onChange={(_, newValue) =>
+                      setReportFilters((prev) => ({
+                        ...prev,
+                        country: newValue?.name || "",
+                      }))
+                    }
+                    ListboxProps={{ style: { maxHeight: 250 } }}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        size="small"
+                        placeholder="Search Country"
+                        sx={autocompleteSx}
+                      />
+                    )}
                   />
                 </div>
                 <div className="hc-filter-field">
                   <label>City</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="e.g. New Delhi, Mumbai"
-                    value={reportFilters.city}
-                    onChange={(e) => setReportFilters({ ...reportFilters, city: e.target.value })}
+                  <Autocomplete
+                    freeSolo
+                    options={cityOptions}
+                    value={reportFilters.city || ""}
+                    onChange={(_, newValue) =>
+                      setReportFilters((prev) => ({
+                        ...prev,
+                        city: typeof newValue === "string" ? newValue : "",
+                      }))
+                    }
+                    onInputChange={(_, newInputValue, reason) => {
+                      if (reason === "input" || reason === "clear") {
+                        setReportFilters((prev) => ({
+                          ...prev,
+                          city: newInputValue || "",
+                        }));
+                      }
+                    }}
+                    ListboxProps={{ style: { maxHeight: 250 } }}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        size="small"
+                        placeholder="Search City"
+                        sx={autocompleteSx}
+                      />
+                    )}
                   />
                 </div>
                 <div className="hc-filter-field">
                   <label>Hospital (Name or ID)</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="e.g. Max or 14"
-                    value={reportFilters.hospital}
-                    onChange={(e) => setReportFilters({ ...reportFilters, hospital: e.target.value })}
+                  <Autocomplete
+                    freeSolo
+                    options={hospitalOptions}
+                    value={
+                      hospitalOptions.find(
+                        (h) =>
+                          getHospitalName(h).toLowerCase() ===
+                            String(reportFilters.hospital || "").toLowerCase() ||
+                          String(getHospitalId(h)) === String(reportFilters.hospital || "")
+                      ) || (reportFilters.hospital || null)
+                    }
+                    getOptionLabel={(option) =>
+                      typeof option === "string" ? option : getHospitalName(option)
+                    }
+                    isOptionEqualToValue={(option, value) =>
+                      String(getHospitalId(option)) === String(getHospitalId(value))
+                    }
+                    onChange={(_, newValue) =>
+                      setReportFilters((prev) => ({
+                        ...prev,
+                        hospital:
+                          typeof newValue === "string"
+                            ? newValue
+                            : newValue
+                            ? getHospitalName(newValue)
+                            : "",
+                      }))
+                    }
+                    onInputChange={(_, newInputValue, reason) => {
+                      if (reason === "input" || reason === "clear") {
+                        setReportFilters((prev) => ({
+                          ...prev,
+                          hospital: newInputValue || "",
+                        }));
+                      }
+                    }}
+                    ListboxProps={{ style: { maxHeight: 250 } }}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        size="small"
+                        placeholder="Search Hospital"
+                        sx={autocompleteSx}
+                      />
+                    )}
                   />
                 </div>
                 <div className="hc-filter-field">
                   <label>Patient (Name or ID)</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="e.g. OMCA-1042 or Ravi"
-                    value={reportFilters.patient}
-                    onChange={(e) => setReportFilters({ ...reportFilters, patient: e.target.value })}
+                  <PatientSearchSelect
+                    value={selectedPatient}
+                    onChange={(newValue) => {
+                      setSelectedPatient(newValue);
+                      setReportFilters((prev) => ({
+                        ...prev,
+                        patient:
+                          newValue?.displayId ||
+                          newValue?.patientId ||
+                          newValue?.name ||
+                          "",
+                      }));
+                    }}
+                    placeholder="Search Patient"
+                    loadInitialOnFocus
                   />
                 </div>
                 <div className="hc-filter-field">
                   <label>Treatment (Name or ID)</label>
-                  <input
-                    type="text"
-                    className="form-control form-control-sm"
-                    placeholder="e.g. TRT-00452 or Knee"
-                    value={reportFilters.treatment}
-                    onChange={(e) => setReportFilters({ ...reportFilters, treatment: e.target.value })}
+                  <Autocomplete
+                    freeSolo
+                    options={treatmentOptions}
+                    value={
+                      treatmentOptions.find(
+                        (t) =>
+                          getTreatmentName(t).toLowerCase() ===
+                          String(reportFilters.treatment || "").toLowerCase()
+                      ) || (reportFilters.treatment || null)
+                    }
+                    getOptionLabel={(option) =>
+                      typeof option === "string" ? option : getTreatmentName(option)
+                    }
+                    isOptionEqualToValue={(option, value) =>
+                      (option?.id ?? option?.course_id) ===
+                      (value?.id ?? value?.course_id)
+                    }
+                    onChange={(_, newValue) =>
+                      setReportFilters((prev) => ({
+                        ...prev,
+                        treatment:
+                          typeof newValue === "string"
+                            ? newValue
+                            : newValue
+                            ? getTreatmentName(newValue)
+                            : "",
+                      }))
+                    }
+                    onInputChange={(_, newInputValue, reason) => {
+                      if (reason === "input" || reason === "clear") {
+                        setReportFilters((prev) => ({
+                          ...prev,
+                          treatment: newInputValue || "",
+                        }));
+                      }
+                    }}
+                    ListboxProps={{ style: { maxHeight: 250 } }}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        size="small"
+                        placeholder="Search Treatment"
+                        sx={autocompleteSx}
+                      />
+                    )}
                   />
                 </div>
                 <div className="hc-filter-field">

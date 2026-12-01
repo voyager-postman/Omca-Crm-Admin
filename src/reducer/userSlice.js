@@ -1,7 +1,15 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 import { baseurl } from "../Basurl/Baseurl";
-import { isMongoObjectId, isReferralUser, isInsuranceUser, notifyAuthChanged } from "../utils/authStorage";
+import {
+  isMongoObjectId,
+  isReferralUser,
+  isInsuranceUser,
+  isInsuranceStaff,
+  isReferralStaff,
+  getPartnerRole,
+  notifyAuthChanged,
+} from "../utils/authStorage";
 import { fetchReferralById, updateReferral } from "../services/referralApi";
 import { fetchInsuranceById, updateInsurance } from "../services/insuranceApi";
 import {
@@ -29,6 +37,28 @@ export const GetUserData = createAsyncThunk(
               : userId && userId !== "undefined" && userId !== "null" && userId !== "insurance_user"
               ? userId
               : "";
+
+          if (isInsuranceStaff()) {
+            const cachedPhone =
+              localStorage.getItem("phone") ||
+              localStorage.getItem("phone_no") ||
+              "";
+            return {
+              _id: userId,
+              id: userId,
+              insurance_id: insIdentifier || "",
+              name: localStorage.getItem("name") || "Insurance Staff",
+              email: localStorage.getItem("email") || "",
+              phone: cachedPhone,
+              phone_no: cachedPhone,
+              gender: "",
+              role: getPartnerRole() || "INSURANCE",
+              partnerType: "insurance_staff",
+              isInsurance: true,
+              isInsuranceStaff: true,
+            };
+          }
+
           if (insIdentifier) {
             try {
               const res = await fetchInsuranceById(insIdentifier);
@@ -91,6 +121,28 @@ export const GetUserData = createAsyncThunk(
               : userId && userId !== "undefined" && userId !== "null" && userId !== "referral_user"
               ? userId
               : "";
+
+          if (isReferralStaff()) {
+            const cachedPhone =
+              localStorage.getItem("phone") ||
+              localStorage.getItem("phone_no") ||
+              "";
+            return {
+              _id: userId,
+              id: userId,
+              referral_id: refIdentifier || "",
+              name: localStorage.getItem("name") || "Referral Staff",
+              email: localStorage.getItem("email") || "",
+              phone: cachedPhone,
+              phone_no: cachedPhone,
+              gender: "",
+              role: getPartnerRole() || "REFERRAL",
+              partnerType: "referral_staff",
+              isReferral: true,
+              isReferralStaff: true,
+            };
+          }
+
           if (refIdentifier) {
             try {
               const res = await fetchReferralById(refIdentifier);

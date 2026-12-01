@@ -10,6 +10,7 @@ const readListeners = new Set();
 const presenceListeners = new Set();
 const onlineListListeners = new Set();
 const authListeners = new Set();
+const memberAddedListeners = new Set();
 const memberRemovedListeners = new Set();
 const groupUpdatedListeners = new Set();
 
@@ -29,6 +30,7 @@ const onPresence = (payload) => notify(presenceListeners, payload);
 const onOnlineList = (list) => notify(onlineListListeners, list);
 const onAuthOk = (data) => notify(authListeners, { ok: true, data });
 const onAuthFail = (err) => notify(authListeners, { ok: false, error: err });
+const onMemberAdded = (payload) => notify(memberAddedListeners, payload);
 const onMemberRemoved = (payload) => notify(memberRemovedListeners, payload);
 const onGroupUpdated = (payload) => notify(groupUpdatedListeners, payload);
 
@@ -43,6 +45,7 @@ const bindChatEventListeners = (sock) => {
   sock.off("presence:online-users", onOnlineList);
   sock.off("authenticated", onAuthOk);
   sock.off("unauthenticated", onAuthFail);
+  sock.off("chat:member_added", onMemberAdded);
   sock.off("chat:member_removed", onMemberRemoved);
   sock.off("chat:group_updated", onGroupUpdated);
 
@@ -52,6 +55,7 @@ const bindChatEventListeners = (sock) => {
   sock.on("presence:online-users", onOnlineList);
   sock.on("authenticated", onAuthOk);
   sock.on("unauthenticated", onAuthFail);
+  sock.on("chat:member_added", onMemberAdded);
   sock.on("chat:member_removed", onMemberRemoved);
   sock.on("chat:group_updated", onGroupUpdated);
 };
@@ -135,6 +139,11 @@ export const onPresenceOnlineUsers = (listener) => {
 export const onChatAuth = (listener) => {
   authListeners.add(listener);
   return () => authListeners.delete(listener);
+};
+
+export const onChatMemberAdded = (listener) => {
+  memberAddedListeners.add(listener);
+  return () => memberAddedListeners.delete(listener);
 };
 
 export const onChatMemberRemoved = (listener) => {

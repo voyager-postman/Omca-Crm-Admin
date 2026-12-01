@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import CountUp from "react-countup";
 import { baseurl } from "../../Basurl/Baseurl";
-import { getInsuranceId } from "../../utils/authStorage";
+import { getInsuranceId, isInsuranceStaff } from "../../utils/authStorage";
 import InsurancePatientPaymentModal from "../../pages/Insurance/InsurancePatientPaymentModal";
 import {
   fetchInsurancePatientPayments,
@@ -966,75 +966,94 @@ export default function InsuranceDashboard({ insuranceId }) {
       {/* 0. COMPANY INFORMATION BANNER                                  */}
       {/* ============================================================== */}
       <div className="ins-company-banner">
-        <div className="ins-company-left">
-          <div className="ins-company-logo-wrap">
-            {companyInfo?.company_logo &&
-            !companyInfo.company_logo.includes("default") &&
-            companyInfo.company_logo.startsWith("http") ? (
-              <img
-                src={companyInfo.company_logo}
-                alt="Logo"
-                className="ins-company-logo-img"
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-              />
-            ) : (
-              <i className="fa fa-shield ins-company-logo-fallback" />
-            )}
-          </div>
-          <div className="ins-company-info">
-            <h4>
-              {companyInfo?.company_name ||
-                localStorage.getItem("name") ||
-                "Insurance Partner"}
-              <span className="ins-badge ins-badge-active ms-2">
-                {companyInfo?.status || "Active"}
-              </span>
-            </h4>
-            <div className="ins-company-submeta">
-              <span>
-                <i className="fa fa-id-card-o text-muted" /> ID:{" "}
-                <strong>{companyInfo?.insurance_id || myInsuranceId || "—"}</strong>
-              </span>
-              {companyInfo?.contact_person && (
+        {dashboardLoading && !companyInfo ? (
+          <div className="ins-company-left">
+            <div className="ins-company-logo-wrap">
+              <i className="fa fa-spinner fa-spin ins-company-logo-fallback" />
+            </div>
+            <div className="ins-company-info">
+              <h4 className="text-muted mb-1">Loading partner details...</h4>
+              <div className="ins-company-submeta">
                 <span>
-                  <i className="fa fa-user-circle text-muted" />{" "}
-                  {companyInfo.contact_person}
+                  <i className="fa fa-id-card-o text-muted" /> ID:{" "}
+                  <strong>{myInsuranceId || "—"}</strong>
                 </span>
-              )}
-              {companyInfo?.contact_details?.email && (
-                <span>
-                  <i className="fa fa-envelope-o text-muted" />{" "}
-                  {companyInfo.contact_details.email}
-                </span>
-              )}
-              {companyInfo?.contact_details?.phone && (
-                <span>
-                  <i className="fa fa-phone text-muted" />{" "}
-                  {companyInfo.contact_details.phone}
-                </span>
-              )}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="ins-company-right">
-          <span className="ins-policy-pill">
-            <i className="fa fa-shield me-1" />
-            {companyInfo?.policy_types || "Cashless, TPA, Reimbursement"}
-          </span>
-          {companyInfo?.contact_details?.city && (
-            <small className="text-muted">
-              <i className="fa fa-map-marker me-1" />
-              {[
-                companyInfo.contact_details.city,
-                companyInfo.contact_details.country,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            </small>
-          )}
-        </div>
+        ) : (
+          <>
+            <div className="ins-company-left">
+              <div className="ins-company-logo-wrap">
+                {companyInfo?.company_logo &&
+                !companyInfo.company_logo.includes("default") &&
+                companyInfo.company_logo.startsWith("http") ? (
+                  <img
+                    src={companyInfo.company_logo}
+                    alt="Logo"
+                    className="ins-company-logo-img"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <i className="fa fa-shield ins-company-logo-fallback" />
+                )}
+              </div>
+              <div className="ins-company-info">
+                <h4>
+                  {companyInfo?.company_name ||
+                    (!isInsuranceStaff() ? localStorage.getItem("name") : "") ||
+                    "Insurance Partner"}
+                  <span className="ins-badge ins-badge-active ms-2">
+                    {companyInfo?.status || "Active"}
+                  </span>
+                </h4>
+                <div className="ins-company-submeta">
+                  <span>
+                    <i className="fa fa-id-card-o text-muted" /> ID:{" "}
+                    <strong>{companyInfo?.insurance_id || myInsuranceId || "—"}</strong>
+                  </span>
+                  {companyInfo?.contact_person && (
+                    <span>
+                      <i className="fa fa-user-circle text-muted" />{" "}
+                      {companyInfo.contact_person}
+                    </span>
+                  )}
+                  {companyInfo?.contact_details?.email && (
+                    <span>
+                      <i className="fa fa-envelope-o text-muted" />{" "}
+                      {companyInfo.contact_details.email}
+                    </span>
+                  )}
+                  {companyInfo?.contact_details?.phone && (
+                    <span>
+                      <i className="fa fa-phone text-muted" />{" "}
+                      {companyInfo.contact_details.phone}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="ins-company-right">
+              <span className="ins-policy-pill">
+                <i className="fa fa-shield me-1" />
+                {companyInfo?.policy_types || "Cashless, TPA, Reimbursement"}
+              </span>
+              {companyInfo?.contact_details?.city && (
+                <small className="text-muted">
+                  <i className="fa fa-map-marker me-1" />
+                  {[
+                    companyInfo.contact_details.city,
+                    companyInfo.contact_details.country,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </small>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       {/* ============================================================== */}

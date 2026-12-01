@@ -156,11 +156,16 @@ export default function Insurances() {
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     insurance_id: "",
+    organization_name: "",
     name: "",
     phone_code: "",
     phone: "",
     email: "",
     password: "",
+    country: "",
+    city: "",
+    address: "",
+    policy_types: "",
     status: 1,
   });
 
@@ -698,11 +703,16 @@ export default function Insurances() {
     setCurrentInsurance(null);
     setFormData({
       insurance_id: "",
+      organization_name: "",
       name: "",
       phone_code: "",
       phone: "",
       email: "",
       password: "",
+      country: "",
+      city: "",
+      address: "",
+      policy_types: "",
       status: 1,
     });
     setIsFormOpen(true);
@@ -723,12 +733,17 @@ export default function Insurances() {
     setIsEditing(true);
     setCurrentInsurance(refItem);
     setFormData({
-      insurance_id: refItem.insurance_id || "",
+      insurance_id: refItem.insurance_id || refItem.organization_id || "",
+      organization_name: refItem.organization_name || refItem.company_name || "",
       name: refItem.name || "",
       phone_code: refItem.phone_code || "",
       phone: refItem.phone || "",
       email: refItem.email || "",
       password: "", // Leave blank if not updating
+      country: refItem.country || "",
+      city: refItem.city || "",
+      address: refItem.address || "",
+      policy_types: refItem.policy_types || "",
       status: refItem.status !== undefined ? Number(refItem.status) : 1,
     });
     setIsFormOpen(true);
@@ -774,6 +789,13 @@ export default function Insurances() {
           email: formData.email.trim(),
           status: Number(formData.status),
         };
+        if (formData.organization_name.trim()) {
+          updatePayload.organization_name = formData.organization_name.trim();
+        }
+        if (formData.country.trim()) updatePayload.country = formData.country.trim();
+        if (formData.city.trim()) updatePayload.city = formData.city.trim();
+        if (formData.address.trim()) updatePayload.address = formData.address.trim();
+        if (formData.policy_types.trim()) updatePayload.policy_types = formData.policy_types.trim();
         if (formData.password.trim()) {
           updatePayload.password = formData.password.trim();
         }
@@ -798,11 +820,24 @@ export default function Insurances() {
         };
         if (formData.insurance_id.trim()) {
           createPayload.insurance_id = formData.insurance_id.trim();
+          createPayload.organization_id = formData.insurance_id.trim();
         }
+        if (formData.organization_name.trim()) {
+          createPayload.organization_name = formData.organization_name.trim();
+        }
+        if (formData.country.trim()) createPayload.country = formData.country.trim();
+        if (formData.city.trim()) createPayload.city = formData.city.trim();
+        if (formData.address.trim()) createPayload.address = formData.address.trim();
+        if (formData.policy_types.trim()) createPayload.policy_types = formData.policy_types.trim();
 
         const res = await createInsurance(createPayload);
         if (res && res.success) {
-          Swal.fire("Success", res.message || "Insurance partner created successfully", "success");
+          const emailNote = res.emailSent ? " Credentials email sent." : "";
+          Swal.fire(
+            "Success",
+            `${res.message || "Insurance partner created successfully"}${emailNote}`,
+            "success"
+          );
           setIsFormOpen(false);
           loadInsurances();
         } else {
@@ -1339,6 +1374,10 @@ export default function Insurances() {
               </div>
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 {(!isPartnerStaff() ||
+                  hasPartnerPermission("/Roles_Staff") ||
+                  hasPartnerPermission("/Manage_Staffs") ||
+                  hasPartnerPermission("/Roles") ||
+                  hasPartnerPermission("/Permissions") ||
                   hasPartnerPermission("/staff") ||
                   hasPartnerPermission("/roles") ||
                   hasPartnerPermission("/permissions")) && (
@@ -2101,7 +2140,7 @@ export default function Insurances() {
                                 onClick={() => handleOpenDetails(item, matchingPatients)}
                                 title="Click to view partner details & patients"
                               >
-                                {item.insurance_id || `REF-${item.id}`}
+                                {item.insurance_id || item.organization_id || `INS-${item.id}`}
                               </span>
                               <UnreadDot unread={item.isUnread === true} />
                             </td>
@@ -2118,6 +2157,12 @@ export default function Insurances() {
                               >
                                 {item.name}
                               </strong>
+                              {(item.organization_name || item.company_name) &&
+                                (item.organization_name || item.company_name) !== item.name && (
+                                  <div className="text-muted small">
+                                    {item.organization_name || item.company_name}
+                                  </div>
+                                )}
                               {item.role && (
                                 <div className="text-muted small">Role: {item.role}</div>
                               )}
@@ -2203,8 +2248,17 @@ export default function Insurances() {
                                     onClick={() =>
                                       setAccessManagerState({
                                         open: true,
-                                        partnerId: item.insurance_id || item.insuranceId || item.id || "",
-                                        partnerName: item.name || "",
+                                        partnerId:
+                                          item.organization_id ||
+                                          item.insurance_id ||
+                                          item.insuranceId ||
+                                          item.id ||
+                                          "",
+                                        partnerName:
+                                          item.organization_name ||
+                                          item.company_name ||
+                                          item.name ||
+                                          "",
                                         initialTab: "staff",
                                       })
                                     }
@@ -2284,8 +2338,15 @@ export default function Insurances() {
         <Dialog
           open={isFormOpen}
           onClose={() => !formSubmitting && setIsFormOpen(false)}
-          maxWidth="sm"
+          maxWidth="md"
           fullWidth
+          PaperProps={{
+            sx: {
+              maxHeight: "90vh",
+              display: "flex",
+              flexDirection: "column",
+            },
+          }}
           sx={{
             "& .MuiFormLabel-asterisk": {
               color: "#ef4444 !important",
@@ -2293,7 +2354,10 @@ export default function Insurances() {
             },
           }}
         >
-          <form onSubmit={handleFormSubmit}>
+          <form
+            onSubmit={handleFormSubmit}
+            style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}
+          >
             <DialogTitle className="d-flex justify-content-between align-items-center border-bottom pb-2">
               <span className="fw-bold">
                 <i className={`fa ${isEditing ? "fa-pencil" : "fa-user-plus"} text-success me-2`} />
@@ -2308,13 +2372,13 @@ export default function Insurances() {
               </IconButton>
             </DialogTitle>
 
-            <DialogContent className="pt-3">
+            <DialogContent dividers className="pt-3" sx={{ overflowY: "auto" }}>
               <div className="row g-3">
-                {/* Insurance ID */}
-                <div className="col-12">
+                {/* Organization / Insurance ID */}
+                <div className="col-md-6">
                   <TextField
-                    label="Insurance ID (Code)"
-                    placeholder="Auto-generated e.g. REF1005 if blank"
+                    label="Organization ID (Code)"
+                    placeholder="Auto-generated e.g. INS012 if blank"
                     fullWidth
                     size="small"
                     value={formData.insurance_id}
@@ -2322,17 +2386,42 @@ export default function Insurances() {
                     onChange={(e) => setFormData({ ...formData, insurance_id: e.target.value })}
                     helperText={
                       isEditing
-                        ? "Insurance ID cannot be changed"
-                        : "Optional. Leave blank to auto-generate (REF1001, REF1002...)"
+                        ? "Organization ID cannot be changed"
+                        : "Optional. Leave blank to auto-generate (INS001, INS002...)"
                     }
                   />
                 </div>
 
-                {/* Partner Name */}
-                <div className="col-12">
+                {/* Organization Name */}
+                <div className="col-md-6">
                   <TextField
-                    label="Full Name"
-                    placeholder="e.g. Dr. John Doe"
+                    label="Organization Name"
+                    placeholder="e.g. Acme Health"
+                    fullWidth
+                    size="small"
+                    value={formData.organization_name}
+                    onChange={(e) =>
+                      setFormData({ ...formData, organization_name: e.target.value })
+                    }
+                    helperText="Defaults to Full Name if left blank"
+                  />
+                </div>
+
+                {/* Partner Name */}
+                <div className="col-md-6">
+                  <label
+                    className="form-label mb-1"
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      color: "#64748b",
+                      display: "block",
+                    }}
+                  >
+                    Full Name <span style={{ color: "#ef4444", fontWeight: 700, marginLeft: "2px" }}>*</span>
+                  </label>
+                  <TextField
+                    placeholder="e.g. Acme Admin"
                     fullWidth
                     size="small"
                     required
@@ -2342,7 +2431,7 @@ export default function Insurances() {
                 </div>
 
                 {/* Phone Number with Country Code */}
-                <div className="col-12">
+                <div className="col-md-6">
                   <label
                     className="form-label mb-1"
                     style={{
@@ -2374,7 +2463,7 @@ export default function Insurances() {
                 </div>
 
                 {/* Email */}
-                <div className="col-12">
+                <div className="col-md-6">
                   <TextField
                     label="Email Address"
                     placeholder="e.g. partner@example.com"
@@ -2388,7 +2477,7 @@ export default function Insurances() {
                 </div>
 
                 {/* Password */}
-                <div className="col-12">
+                <div className="col-md-6">
                   <TextField
                     label={isEditing ? "Password (Leave blank to keep current)" : "Password"}
                     placeholder="Password for partner portal login"
@@ -2401,8 +2490,28 @@ export default function Insurances() {
                   />
                 </div>
 
-                {/* Status */}
-                <div className="col-12">
+                {/* Country, City & Status */}
+                <div className="col-md-4">
+                  <TextField
+                    label="Country"
+                    placeholder="e.g. India"
+                    fullWidth
+                    size="small"
+                    value={formData.country}
+                    onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                  />
+                </div>
+                <div className="col-md-4">
+                  <TextField
+                    label="City"
+                    placeholder="e.g. New Delhi"
+                    fullWidth
+                    size="small"
+                    value={formData.city}
+                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  />
+                </div>
+                <div className="col-md-4">
                   <TextField
                     select
                     label="Account Status"
@@ -2416,6 +2525,30 @@ export default function Insurances() {
                     <MenuItem value={1}>Active</MenuItem>
                     <MenuItem value={0}>Inactive</MenuItem>
                   </TextField>
+                </div>
+
+                {/* Address & Policy Types */}
+                <div className="col-md-6">
+                  <TextField
+                    label="Address"
+                    placeholder="e.g. Connaught Place"
+                    fullWidth
+                    size="small"
+                    value={formData.address}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                  />
+                </div>
+                <div className="col-md-6">
+                  <TextField
+                    label="Policy Types"
+                    placeholder="e.g. Cashless, TPA, Reimbursement"
+                    fullWidth
+                    size="small"
+                    value={formData.policy_types}
+                    onChange={(e) =>
+                      setFormData({ ...formData, policy_types: e.target.value })
+                    }
+                  />
                 </div>
               </div>
             </DialogContent>

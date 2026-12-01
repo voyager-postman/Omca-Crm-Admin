@@ -29,6 +29,7 @@ export default function InsuranceCreateModal({ open, onClose, onSuccess }) {
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
+    organization_name: "",
     phone_code: "",
     phone: "",
     email: "",
@@ -40,6 +41,7 @@ export default function InsuranceCreateModal({ open, onClose, onSuccess }) {
   const handleReset = () => {
     setFormData({
       name: "",
+      organization_name: "",
       phone_code: "",
       phone: "",
       email: "",
@@ -90,8 +92,12 @@ export default function InsuranceCreateModal({ open, onClose, onSuccess }) {
       if (formData.email.trim()) {
         payload.email = formData.email.trim();
       }
+      if (formData.organization_name.trim()) {
+        payload.organization_name = formData.organization_name.trim();
+      }
       if (formData.insurance_id.trim()) {
         payload.insurance_id = formData.insurance_id.trim();
+        payload.organization_id = formData.insurance_id.trim();
       }
 
       const res = await createInsurance(payload);
@@ -99,18 +105,23 @@ export default function InsuranceCreateModal({ open, onClose, onSuccess }) {
         Swal.fire({
           icon: "success",
           title: "Insurance Partner Created",
-          text: res.message || "New insurance partner created and selected successfully!",
+          text:
+            res.message ||
+            "New insurance partner created and selected successfully!",
           timer: 2000,
           showConfirmButton: false,
         });
 
-        const createdData = res.data || {
+        const createdData = res.insurance || res.data || {
           id: res.id,
           name: payload.name,
+          organization_name: payload.organization_name || payload.name,
+          company_name: payload.organization_name || payload.name,
           phone: payload.phone,
           phone_code: payload.phone_code,
           email: payload.email,
           insurance_id: res.insurance_id || payload.insurance_id,
+          organization_id: res.organization_id || res.insurance_id || payload.organization_id,
         };
 
         handleReset();
@@ -214,6 +225,30 @@ export default function InsuranceCreateModal({ open, onClose, onSuccess }) {
                 placeholder="e.g. Star Health, Religare, Max Bupa..."
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+
+            {/* Organization Name (Optional) */}
+            <div className="col-12">
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12.5px",
+                  fontWeight: 600,
+                  color: "#334155",
+                  marginBottom: "4px",
+                }}
+              >
+                Organization Name (Optional)
+              </label>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="Defaults to Name if left blank (e.g. Acme Health)"
+                value={formData.organization_name}
+                onChange={(e) =>
+                  setFormData({ ...formData, organization_name: e.target.value })
+                }
               />
             </div>
 

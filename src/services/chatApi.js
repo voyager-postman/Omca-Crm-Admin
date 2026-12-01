@@ -9,6 +9,19 @@ const authHeaders = () => ({
 
 const unwrap = (response) => response?.data?.data ?? response?.data ?? null;
 
+export const handleChatApiError = (error, fallbackMessage = "Chat request failed") => {
+  const status = error?.response?.status;
+  const message = error?.response?.data?.message || error?.message || fallbackMessage;
+
+  if (status === 403) {
+    return { type: "forbidden", status, message };
+  }
+  if (status === 404) {
+    return { type: "not_found", status, message };
+  }
+  return { type: "validation", status, message };
+};
+
 const crmUserId = () => getUserId();
 
 /** GET /chat/list?userId=<CRM_MONGO_ID> */

@@ -60,13 +60,23 @@ export default function PartnerAccessManager({
   partnerId = "",
   partnerName = "",
   initialTab = "staff", // "staff" | "roles" | "permissions" | "profile"
+  asPage = false,
 }) {
   const dispatch = useDispatch();
   const { Countries } = useSelector((state) => state.Countries || {});
   const isStaffUser = isPartnerStaff();
-  const canAccessStaff = !isStaffUser || hasPartnerPermission("/staff");
-  const canAccessRoles = !isStaffUser || hasPartnerPermission("/roles");
-  const canAccessPermissions = !isStaffUser || hasPartnerPermission("/permissions");
+  const canAccessStaff =
+    !isStaffUser ||
+    hasPartnerPermission("/Manage_Staffs") ||
+    hasPartnerPermission("/staff");
+  const canAccessRoles =
+    !isStaffUser ||
+    hasPartnerPermission("/Roles") ||
+    hasPartnerPermission("/roles");
+  const canAccessPermissions =
+    !isStaffUser ||
+    hasPartnerPermission("/Permissions") ||
+    hasPartnerPermission("/permissions");
   const canAccessProfile = isStaffUser && hasPartnerPermission("/profile");
   const allowEdit = !isStaffUser || canPartnerEdit();
   const allowDelete = !isStaffUser || canPartnerDelete();
@@ -344,17 +354,26 @@ export default function PartnerAccessManager({
         ...(staffForm.profileImage ? { profileImage: staffForm.profileImage } : {}),
       };
 
+      let res;
       if (editingStaff) {
-        await updatePartnerStaff(moduleType, editingStaff._id, payload, partnerId);
+        res = await updatePartnerStaff(moduleType, editingStaff._id, payload, partnerId);
       } else {
-        await createPartnerStaff(moduleType, payload, partnerId);
+        const createPayload =
+          moduleType === "insurance" && partnerName
+            ? { organization_name: partnerName, ...payload }
+            : payload;
+        res = await createPartnerStaff(moduleType, createPayload, partnerId);
       }
       setStaffFormOpen(false);
       await loadStaff();
       Swal.fire({
         title: editingStaff ? "Staff Updated" : "Staff Created",
+        text:
+          !editingStaff && res?.emailSent
+            ? "Credentials email sent to the staff member."
+            : undefined,
         icon: "success",
-        timer: 1300,
+        timer: 1500,
         showConfirmButton: false,
       });
     } catch (err) {
@@ -467,27 +486,9 @@ export default function PartnerAccessManager({
 
   const portalLabel = moduleType === "referral" ? "Referral" : "Insurance";
 
-  return (
-    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-      <DialogTitle className="d-flex justify-content-between align-items-center border-bottom">
-        <div>
-          <span className="fw-bold">
-            {portalLabel} Team, Roles &amp; Permissions
-          </span>
-          {(partnerName || partnerId) && (
-            <span className="ms-2 badge bg-primary-subtle text-primary">
-              {partnerName ? `${partnerName} ` : ""}
-              {partnerId ? `(${partnerId})` : ""}
-            </span>
-          )}
-        </div>
-        <IconButton onClick={onClose} size="small">
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent className="pt-3">
-        {/* Tabs */}
+  const bodyContent = (
+    <>
+      {/* Tabs */}
         <div className="d-flex flex-wrap gap-2 mb-3 border-bottom pb-2">
           {canAccessStaff && (
             <button
@@ -1092,7 +1093,54 @@ export default function PartnerAccessManager({
             </div>
           </form>
         )}
-      </DialogContent>
+    </>
+  );
+
+  if (asPage) {
+    return (
+      <div className="page-wrapper">
+        <div className="content">
+          <div className="card border-0 shadow-sm" style={{ borderRadius: "10px" }}>
+            <div className="card-header bg-white border-bottom d-flex justify-content-between align-items-center py-3">
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <h5 className="mb-0 fw-bold">
+                  {portalLabel} Team, Roles &amp; Permissions
+                </h5>
+                {(partnerName || partnerId) && (
+                  <span className="badge bg-primary-subtle text-primary">
+                    {partnerName ? `${partnerName} ` : ""}
+                    {partnerId ? `(${partnerId})` : ""}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="card-body">{bodyContent}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
+      <DialogTitle className="d-flex justify-content-between align-items-center border-bottom">
+        <div>
+          <span className="fw-bold">
+            {portalLabel} Team, Roles &amp; Permissions
+          </span>
+          {(partnerName || partnerId) && (
+            <span className="ms-2 badge bg-primary-subtle text-primary">
+              {partnerName ? `${partnerName} ` : ""}
+              {partnerId ? `(${partnerId})` : ""}
+            </span>
+          )}
+        </div>
+        <IconButton onClick={onClose} size="small">
+          <CloseIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent className="pt-3">{bodyContent}</DialogContent>
 
       <DialogActions className="border-top">
         <Button onClick={onClose} size="small">

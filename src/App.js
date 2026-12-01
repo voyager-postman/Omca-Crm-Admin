@@ -89,6 +89,7 @@ import Insurances from "./pages/Insurance/Insurances";
 import Physiotherapy from "./pages/Physiotherapy/Physiotherapy";
 import GuestHouseServices from "./pages/GuestHouseServices/GuestHouseServices";
 import AppUsers from "./pages/AppUsers/AppUsers";
+import PartnerRolesStaffPage from "./pages/PartnerAccess/PartnerRolesStaffPage";
 import GlobalCallNotificationManager from "./components/GlobalCallNotificationManager";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -131,6 +132,7 @@ function App() {
               />
               <Route index path="/Admin/app-users" element={<AppUsers />} />
               <Route index path="/Admin/App_Users" element={<AppUsers />} />
+              <Route index path="/Admin/partner-roles-staff" element={<PartnerRolesStaffPage />} />
               <Route index path="/Admin/patients" element={<Patient />} />
               <Route index path="/Admin/patient-travel" element={<PatientTravel />} />
               <Route index path="/Admin/physiotherapy" element={<Physiotherapy />} />

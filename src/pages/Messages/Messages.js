@@ -10,6 +10,7 @@ import {
   fetchAllChatMessages,
   fetchChatUsers,
   fetchPotentialMembers,
+  handleChatApiError,
   markChatReadRest,
   removeGroupMember,
   sendChatMessageRest,
@@ -24,6 +25,7 @@ import {
   markChatReadSocket,
   onChatMessage,
   onChatRead,
+  onChatMemberAdded,
   onChatMemberRemoved,
   onChatGroupUpdated,
   onPresenceUpdate,
@@ -986,6 +988,11 @@ export default function Messages() {
   const [addingMembers, setAddingMembers] = useState(false);
   const [addMemberSearch, setAddMemberSearch] = useState("");
   const [addMemberType, setAddMemberType] = useState("all"); // 'all' | 'staff' | 'patient'
+  const [addMemberUsers, setAddMemberUsers] = useState([]);
+  const [addMemberLoading, setAddMemberLoading] = useState(false);
+  const [addMemberPage, setAddMemberPage] = useState(1);
+  const [addMemberHasMore, setAddMemberHasMore] = useState(false);
+  const [addMemberLoadingMore, setAddMemberLoadingMore] = useState(false);
 
   // Emoji picker state
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -1698,6 +1705,48 @@ export default function Messages() {
       });
     });
 
+    const unsubMemberAdded = onChatMemberAdded((payload) => {
+      const { chatId, addedMembers = [] } = payload || {};
+      if (!chatId || !Array.isArray(addedMembers) || addedMembers.length === 0) return;
+
+      const appendUniqueMembers = (currMembers = [], currIds = []) => {
+        const nextIds = Array.from(
+          new Set([
+            ...(currIds || []).map(String),
+            ...addedMembers.map((m) => String(m?.userId || m?.user_id || m?._id || m?.id || m)).filter(Boolean),
+          ]),
+        );
+        const existingMap = new Map();
+        (currMembers || []).forEach((m) => {
+          const id = String(typeof m === "object" ? m.userId || m._id || m.id : m);
+          if (id) existingMap.set(id, m);
+        });
+        addedMembers.forEach((m) => {
+          const id = String(typeof m === "object" ? m.userId || m.user_id || m._id || m.id : m);
+          if (id && !existingMap.has(id)) {
+            existingMap.set(id, m);
+          }
+        });
+        return {
+          members: Array.from(existingMap.values()),
+          memberIds: nextIds,
+        };
+      };
+
+      setActiveChat((curr) => {
+        if (!curr || curr.chatId !== chatId) return curr;
+        const updated = appendUniqueMembers(curr.members, curr.memberIds);
+        return { ...curr, ...updated };
+      });
+      setChats((prev) =>
+        prev.map((c) => {
+          if (c.chatId !== chatId) return c;
+          const updated = appendUniqueMembers(c.members, c.memberIds);
+          return { ...c, ...updated };
+        }),
+      );
+    });
+
     const unsubMemberRemoved = onChatMemberRemoved((payload) => {
       const { chatId, memberId } = payload || {};
       if (!chatId || !memberId) return;
@@ -1782,6 +1831,7 @@ export default function Messages() {
       unsubMsg();
       unsubRead();
       unsubPresence();
+      unsubMemberAdded();
       unsubMemberRemoved();
       unsubGroupUpdated();
       unsubRinging();
@@ -2113,6 +2163,75 @@ export default function Messages() {
     }
   };
 
+  // Load chat users for Group Details -> Add Members whenever section is open, search, or type filter changes
+  useEffect(() => {
+    if (!isGroupInfoOpen || !isAddMemberSectionOpen) return;
+    let active = true;
+    setAddMemberLoading(true);
+    setAddMemberPage(1);
+    const handler = setTimeout(() => {
+      fetchChatUsers({
+        search: addMemberSearch,
+        type: addMemberType,
+        page: 1,
+        limit: 50,
+      })
+        .then((list) => {
+          if (active) {
+            setAddMemberUsers(list || []);
+            setAddMemberHasMore(Boolean(list?.pagination?.hasMore ?? ((list?.length || 0) >= 50)));
+          }
+        })
+        .catch((err) => {
+          console.error("fetchChatUsers for add members error:", err);
+          if (active) {
+            setAddMemberUsers([]);
+            setAddMemberHasMore(false);
+          }
+        })
+        .finally(() => {
+          if (active) setAddMemberLoading(false);
+        });
+    }, 200);
+
+    return () => {
+      active = false;
+      clearTimeout(handler);
+    };
+  }, [isGroupInfoOpen, isAddMemberSectionOpen, addMemberSearch, addMemberType]);
+
+  const handleLoadMoreAddMembers = useCallback(async () => {
+    if (addMemberLoading || addMemberLoadingMore || !addMemberHasMore) return;
+    setAddMemberLoadingMore(true);
+    const nextPage = addMemberPage + 1;
+    try {
+      const list = await fetchChatUsers({
+        search: addMemberSearch,
+        type: addMemberType,
+        page: nextPage,
+        limit: 50,
+      });
+      setAddMemberUsers((prev) => {
+        const existingIds = new Set(prev.map((u) => String(u.userId)));
+        const newItems = (list || []).filter((u) => !existingIds.has(String(u.userId)));
+        return [...prev, ...newItems];
+      });
+      setAddMemberPage(nextPage);
+      setAddMemberHasMore(Boolean(list?.pagination?.hasMore ?? ((list?.length || 0) >= 50)));
+    } catch (err) {
+      console.error("fetchChatUsers add members load more error:", err);
+    } finally {
+      setAddMemberLoadingMore(false);
+    }
+  }, [addMemberLoading, addMemberLoadingMore, addMemberHasMore, addMemberPage, addMemberSearch, addMemberType]);
+
+  const handleAddMembersScroll = (e) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 50) {
+      handleLoadMoreAddMembers();
+    }
+  };
+
   const handleSelectUserForChat = async (user) => {
     if (!user?.userId) return;
     if (String(user.userId) === String(crmUserId)) {
@@ -2163,6 +2282,15 @@ export default function Messages() {
         };
       }
     });
+    (addMemberUsers || []).forEach((u) => {
+      if (u.userId) {
+        map[String(u.userId)] = {
+          ...u,
+          role: u.role || "User",
+          userType: u.userType || "",
+        };
+      }
+    });
     (chats || []).forEach((c) => {
       if (c.otherUser?.userId) {
         map[String(c.otherUser.userId)] = {
@@ -2193,7 +2321,7 @@ export default function Messages() {
       window.__omca_user_map = map;
     }
     return map;
-  }, [candidateMembers, chats, newChatUsers]);
+  }, [candidateMembers, chats, newChatUsers, addMemberUsers]);
 
   const filteredChats = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -2350,7 +2478,8 @@ export default function Messages() {
       }
     } catch (err) {
       console.error(err);
-      toast.error(err?.response?.data?.message || "Failed to send message");
+      const { message: errMsg } = handleChatApiError(err, "Failed to send message");
+      toast.error(errMsg);
       setMessages((prev) => prev.filter((m) => m._id !== localId));
       setDraft(text);
       if (file) setAttachmentFile(file);
@@ -2424,7 +2553,8 @@ export default function Messages() {
       await openConversation(newGroup);
     } catch (err) {
       console.error(err);
-      toast.error(err?.response?.data?.message || "Failed to create group");
+      const { message: errMsg } = handleChatApiError(err, "Failed to create group");
+      toast.error(errMsg);
     } finally {
       setCreatingGroup(false);
     }
@@ -2474,7 +2604,8 @@ export default function Messages() {
       );
     } catch (err) {
       console.error("Failed to update group logo/name:", err);
-      toast.error(err?.response?.data?.message || "Failed to update group");
+      const { message: errMsg } = handleChatApiError(err, "Failed to update group");
+      toast.error(errMsg);
     } finally {
       setUpdatingGroupInfo(false);
     }
@@ -2484,23 +2615,37 @@ export default function Messages() {
     if (!activeChat?.chatId || addMemberSelectedIds.length === 0) return;
     setAddingMembers(true);
     try {
-      await addGroupMembers({
+      const res = await addGroupMembers({
         userId: crmUserId,
         chatId: activeChat.chatId,
         memberIds: addMemberSelectedIds,
       });
-      toast.success("Members added to group successfully!");
-      const updatedMemberIds = Array.from(
-        new Set([...(activeChat.memberIds || []), ...addMemberSelectedIds]),
-      );
+      if (res?.addedCount === 0) {
+        toast.info(res?.message || "All specified members are already in the group");
+      } else {
+        toast.success(res?.message || "Members added to group successfully!");
+      }
+      const responseParticipants = Array.isArray(res?.participants)
+        ? res.participants
+        : null;
+      const updatedMemberIds = responseParticipants
+        ? responseParticipants.map((p) => String(p.userId || p.user_id || p._id || p.id))
+        : Array.from(
+            new Set([...(activeChat.memberIds || []), ...addMemberSelectedIds]),
+          );
       setActiveChat((prev) => ({
         ...prev,
         memberIds: updatedMemberIds,
+        ...(responseParticipants ? { members: responseParticipants } : {}),
       }));
       setChats((prev) =>
         prev.map((c) =>
           c.chatId === activeChat.chatId
-            ? { ...c, memberIds: updatedMemberIds }
+            ? {
+                ...c,
+                memberIds: updatedMemberIds,
+                ...(responseParticipants ? { members: responseParticipants } : {}),
+              }
             : c,
         ),
       );
@@ -2509,7 +2654,8 @@ export default function Messages() {
       setIsAddMemberSectionOpen(false);
     } catch (err) {
       console.error("Error adding members to group:", err);
-      toast.error(err?.response?.data?.message || "Failed to add members");
+      const { message: errMsg } = handleChatApiError(err, "Failed to add members");
+      toast.error(errMsg);
     } finally {
       setAddingMembers(false);
     }
@@ -2553,7 +2699,8 @@ export default function Messages() {
       });
     } catch (err) {
       console.error(err);
-      toast.error(err?.response?.data?.message || "Failed to remove member");
+      const { message: errMsg } = handleChatApiError(err, "Failed to remove member");
+      toast.error(errMsg);
     }
   };
 
@@ -2585,7 +2732,8 @@ export default function Messages() {
       setActiveChat(null);
     } catch (err) {
       console.error(err);
-      toast.error(err?.response?.data?.message || "Failed to leave group");
+      const { message: errMsg } = handleChatApiError(err, "Failed to leave group");
+      toast.error(errMsg);
     }
   };
 
@@ -3703,98 +3851,98 @@ export default function Messages() {
                         style={{ fontSize: "12px" }}
                       />
                     </div>
-                    <div style={{ maxHeight: "160px", overflowY: "auto" }}>
-                      {candidateMembers
-                        .filter((cand) => {
+                    <div
+                      style={{ maxHeight: "160px", overflowY: "auto" }}
+                      onScroll={handleAddMembersScroll}
+                    >
+                      {addMemberLoading ? (
+                        <div className="text-muted text-center py-2" style={{ fontSize: "12px" }}>
+                          <i className="fa fa-spinner fa-spin me-2 text-primary" />
+                          Loading users…
+                        </div>
+                      ) : (() => {
+                        const availableAddMembers = (addMemberUsers || []).filter((cand) => {
                           const isAlreadyMember = activeChat.memberIds?.includes(String(cand.userId));
                           if (isAlreadyMember) return false;
                           if (addMemberType !== "all" && cand.userType && cand.userType !== addMemberType) {
                             return false;
                           }
-                          const q = addMemberSearch.trim().toLowerCase();
-                          if (!q) return true;
-                          const name = String(cand.name || "").toLowerCase();
-                          const email = String(cand.email || "").toLowerCase();
-                          const phone = String(cand.phone || "").toLowerCase();
-                          const uId = String(cand.userId || "").toLowerCase();
-                          const role = String(cand.role || "").toLowerCase();
+                          return true;
+                        });
+                        if (availableAddMembers.length === 0) {
                           return (
-                            name.includes(q) ||
-                            email.includes(q) ||
-                            phone.includes(q) ||
-                            uId.includes(q) ||
-                            role.includes(q)
-                          );
-                        })
-                        .map((cand) => {
-                          const isSelected = addMemberSelectedIds.includes(
-                            String(cand.userId),
-                          );
-                          return (
-                            <div
-                              key={cand.userId}
-                              className="d-flex align-items-center gap-2 p-1 border-bottom"
-                              style={{ cursor: "pointer" }}
-                              onClick={() => {
-                                setAddMemberSelectedIds((prev) =>
-                                  prev.includes(String(cand.userId))
-                                    ? prev.filter((id) => id !== String(cand.userId))
-                                    : [...prev, String(cand.userId)],
-                                );
-                              }}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                readOnly
-                              />
-                              <ChatAvatar name={cand.name} src={cand.image} />
-                              <div className="flex-grow-1 min-w-0">
-                                <div className="d-flex align-items-center gap-1 flex-wrap">
-                                  <span style={{ fontSize: "12px", fontWeight: "bold" }}>
-                                    {cand.name}
-                                  </span>
-                                  {cand.role &&
-                                    String(cand.role).toLowerCase() !==
-                                      String(cand.userType || "").toLowerCase() && (
-                                      <RoleBadge role={cand.role} size="sm" />
-                                    )}
-                                  {cand.userType && (
-                                    <UserTypeBadge type={cand.userType} size="sm" />
-                                  )}
-                                </div>
-                                <div style={{ fontSize: "10px", color: "#666" }}>
-                                  {cand.email || cand.phone || `ID: ${cand.userId}`}
-                                </div>
-                              </div>
+                            <div className="text-muted text-center py-2" style={{ fontSize: "12px" }}>
+                              {addMemberSearch ? "No matching users found" : "No users available to add"}
                             </div>
                           );
-                        })}
-                      {candidateMembers.filter((cand) => {
-                        const isAlreadyMember = activeChat.memberIds?.includes(String(cand.userId));
-                        if (isAlreadyMember) return false;
-                        if (addMemberType !== "all" && cand.userType && cand.userType !== addMemberType) {
-                          return false;
                         }
-                        const q = addMemberSearch.trim().toLowerCase();
-                        if (!q) return true;
-                        const name = String(cand.name || "").toLowerCase();
-                        const email = String(cand.email || "").toLowerCase();
-                        const phone = String(cand.phone || "").toLowerCase();
-                        const uId = String(cand.userId || "").toLowerCase();
-                        const role = String(cand.role || "").toLowerCase();
                         return (
-                          name.includes(q) ||
-                          email.includes(q) ||
-                          phone.includes(q) ||
-                          uId.includes(q) ||
-                          role.includes(q)
+                          <>
+                            {availableAddMembers.map((cand) => {
+                              const isSelected = addMemberSelectedIds.includes(
+                                String(cand.userId),
+                              );
+                              return (
+                                <div
+                                  key={cand.userId}
+                                  className="d-flex align-items-center gap-2 p-1 border-bottom"
+                                  style={{ cursor: "pointer" }}
+                                  onClick={() => {
+                                    setAddMemberSelectedIds((prev) =>
+                                      prev.includes(String(cand.userId))
+                                        ? prev.filter((id) => id !== String(cand.userId))
+                                        : [...prev, String(cand.userId)],
+                                    );
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    readOnly
+                                  />
+                                  <ChatAvatar name={cand.name} src={cand.image} />
+                                  <div className="flex-grow-1 min-w-0">
+                                    <div className="d-flex align-items-center gap-1 flex-wrap">
+                                      <span style={{ fontSize: "12px", fontWeight: "bold" }}>
+                                        {cand.name}
+                                      </span>
+                                      {cand.role &&
+                                        String(cand.role).toLowerCase() !==
+                                          String(cand.userType || "").toLowerCase() && (
+                                          <RoleBadge role={cand.role} size="sm" />
+                                        )}
+                                      {cand.userType && (
+                                        <UserTypeBadge type={cand.userType} db={cand.db} size="sm" />
+                                      )}
+                                    </div>
+                                    <div style={{ fontSize: "10px", color: "#666" }}>
+                                      {cand.email || cand.phone || `ID: ${cand.userId}`}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                            {addMemberLoadingMore && (
+                              <div className="text-muted text-center py-2" style={{ fontSize: "11px" }}>
+                                <i className="fa fa-spinner fa-spin me-1 text-primary" />
+                                Loading more…
+                              </div>
+                            )}
+                            {!addMemberLoadingMore && addMemberHasMore && (
+                              <div className="text-center py-1">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-link p-0"
+                                  style={{ fontSize: "11px" }}
+                                  onClick={handleLoadMoreAddMembers}
+                                >
+                                  Load more users
+                                </button>
+                              </div>
+                            )}
+                          </>
                         );
-                      }).length === 0 && (
-                          <div className="text-muted text-center py-2" style={{ fontSize: "12px" }}>
-                            {addMemberSearch ? "No matching users found" : "No users available to add"}
-                          </div>
-                        )}
+                      })()}
                     </div>
                     {addMemberSelectedIds.length > 0 && (
                       <button

@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { loginUser, logout } from "../../reducer/LoginSlice";
 import { clearUser } from "../../reducer/userSlice";
-import { setAuth, notifyAuthChanged, clearAuth, isSocialMediaRole } from "../../utils/authStorage";
+import { setAuth, notifyAuthChanged, clearAuth, isSocialMediaRole, buildPartnerPermissionArray } from "../../utils/authStorage";
 import { Formik, Field, ErrorMessage, Form } from "formik";
 import * as Yup from "yup";
 import Swal from "sweetalert2";
@@ -243,19 +243,22 @@ export function AdminLogin(props) {
           token_expire_time: new Date(
             Date.now() + 7 * 24 * 60 * 60 * 1000
           ).toISOString(),
-          permissions: [
-            "/Dashboard",
-            "/Enquiries",
-            "/Admin/Inquiry",
-            "/General_Enquiries",
-            "/Admin/General_Enquiries",
-            "/Manage_Patients",
-            "/Admin/patients",
-            "/Referral",
-            "/referrals",
-            "/Admin/referrals",
-            "/Admin/add-Enquiry",
-          ],
+          permissions:
+            partnerType === "referral_staff" && partnerPermissions
+              ? buildPartnerPermissionArray(partnerPermissions)
+              : [
+                  "/Dashboard",
+                  "/Enquiries",
+                  "/Admin/Inquiry",
+                  "/General_Enquiries",
+                  "/Admin/General_Enquiries",
+                  "/Manage_Patients",
+                  "/Admin/patients",
+                  "/Referral",
+                  "/referrals",
+                  "/Admin/referrals",
+                  "/Admin/add-Enquiry",
+                ],
           details: {
             _id: validId || cleanRefId || "referral_user",
             id: validId || cleanRefId || "referral_user",
@@ -376,35 +379,59 @@ export function AdminLogin(props) {
         const validId = safeId != null && String(safeId).trim() !== "" && String(safeId) !== "undefined" && String(safeId) !== "null"
           ? String(safeId)
           : "";
-        const insId = (res.insurance_id || details.insurance_id || details.insuranceId || validId || "").trim();
+        const insId = (
+          res.insurance_id ||
+          res.organization_id ||
+          details.insurance_id ||
+          details.organization_id ||
+          details.insuranceId ||
+          validId ||
+          ""
+        ).trim();
         const cleanInsId = insId && insId !== "undefined" && insId !== "null" ? insId : "";
+        const orgId = (res.organization_id || details.organization_id || cleanInsId || "").trim();
+        const orgName = (
+          res.organization_name ||
+          details.organization_name ||
+          details.company_name ||
+          ""
+        ).trim();
         const userPayload = {
           token: res.token,
           type: partnerType,
           partnerType,
           partnerRole,
           partnerPermissions,
+          organization_id: orgId,
+          organization_name: orgName,
           loginTime: new Date().toISOString(),
           token_expire_time: new Date(
             Date.now() + 7 * 24 * 60 * 60 * 1000
           ).toISOString(),
-          permissions: [
-            "/Dashboard",
-            "/Enquiries",
-            "/Admin/Inquiry",
-            "/General_Enquiries",
-            "/Admin/General_Enquiries",
-            "/Manage_Patients",
-            "/Admin/patients",
-            "/Insurance",
-            "/insurances",
-            "/Admin/insurances",
-            "/Admin/add-Enquiry",
-          ],
+          permissions:
+            partnerType === "insurance_staff" && partnerPermissions
+              ? buildPartnerPermissionArray(partnerPermissions)
+              : [
+                  "/Dashboard",
+                  "/Enquiries",
+                  "/Admin/Inquiry",
+                  "/General_Enquiries",
+                  "/Admin/General_Enquiries",
+                  "/Manage_Patients",
+                  "/Admin/patients",
+                  "/Insurance",
+                  "/insurances",
+                  "/Admin/insurances",
+                  "/Admin/add-Enquiry",
+                ],
           details: {
             _id: validId || cleanInsId || "insurance_user",
             id: validId || cleanInsId || "insurance_user",
+            staffId: details.staffId,
             insurance_id: cleanInsId,
+            organization_id: orgId,
+            organization_name: orgName,
+            company_name: details.company_name || orgName,
             name: details.name || "Insurance Partner",
             email:
               details.email ||
@@ -430,6 +457,16 @@ export function AdminLogin(props) {
           localStorage.setItem("insurance_id", cleanInsId);
         } else {
           localStorage.removeItem("insurance_id");
+        }
+        if (orgId) {
+          localStorage.setItem("organization_id", orgId);
+        } else {
+          localStorage.removeItem("organization_id");
+        }
+        if (orgName) {
+          localStorage.setItem("organization_name", orgName);
+        } else {
+          localStorage.removeItem("organization_name");
         }
         localStorage.setItem("name", details.name || "Insurance Partner");
         notifyAuthChanged();

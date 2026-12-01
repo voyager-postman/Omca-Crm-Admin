@@ -9,6 +9,7 @@ import {
   GENERAL_ENQUIRY_COUNTS_EVENT,
 } from "../../services/unreadApi";
 import { testForms } from "../../reducer/FormsEnquiry";
+import { isPartnerStaff, hasPartnerPermission } from "../../utils/authStorage";
 
 import MedicalVisa from "./MedicalVisa";
 import Story from "./Story";
@@ -132,7 +133,8 @@ export default function GerGeneralEnquiry() {
   console.log("Permissions =>", permissions);
 
   // ---------------- ADMIN CHECK ----------------
-  const isAdmin = permissions.includes("/General_Enquiries");
+  const staffPartner = isPartnerStaff();
+  const isAdmin = !staffPartner && permissions.includes("/General_Enquiries");
 
   console.log("Is Admin =>", isAdmin);
 
@@ -212,13 +214,24 @@ export default function GerGeneralEnquiry() {
   // ---------------- FILTER TABS ----------------
   const visibleTabs = useMemo(() => {
     // ADMIN => ALL TABS
+    if (staffPartner) {
+      return allTabs.filter((tab) => {
+        if (tab.key === "cancelled") {
+          return (
+            hasPartnerPermission("/Cancelled") ||
+            hasPartnerPermission("/Cancelled_General_Enquiries")
+          );
+        }
+        return hasPartnerPermission(tab.permission);
+      });
+    }
     if (isAdmin) {
       return allTabs;
     }
 
     // STAFF => FILTERED TABS
     return allTabs.filter((tab) => permissions.includes(tab.permission));
-  }, [permissions, isAdmin]);
+  }, [permissions, isAdmin, staffPartner]);
 
   // ---------------- RESET ACTIVE TAB ----------------
   useEffect(() => {

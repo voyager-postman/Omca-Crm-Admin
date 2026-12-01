@@ -116,6 +116,11 @@
   margin-bottom: 4px;
 }
 
+.hc-filter-field .form-control-sm,
+.hc-filter-field .form-select-sm {
+  height: 40px;
+}
+
 .hc-table-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;

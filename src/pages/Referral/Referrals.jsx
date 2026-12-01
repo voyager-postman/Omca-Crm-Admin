@@ -1318,6 +1318,10 @@ export default function Referrals() {
               </div>
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 {(!isPartnerStaff() ||
+                  hasPartnerPermission("/Roles_Staff") ||
+                  hasPartnerPermission("/Manage_Staffs") ||
+                  hasPartnerPermission("/Roles") ||
+                  hasPartnerPermission("/Permissions") ||
                   hasPartnerPermission("/staff") ||
                   hasPartnerPermission("/roles") ||
                   hasPartnerPermission("/permissions")) && (

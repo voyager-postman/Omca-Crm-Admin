@@ -1,6 +1,6 @@
 import axios from "axios";
 import { baseurl } from "../Basurl/Baseurl";
-import { getToken, notifyAuthChanged } from "../utils/authStorage";
+import { getToken, notifyAuthChanged, buildPartnerPermissionArray, isPartnerStaff } from "../utils/authStorage";
 
 const API_ROOT = baseurl.endsWith("/") ? baseurl : `${baseurl}/`;
 
@@ -22,6 +22,13 @@ const getPartnerIdKey = (moduleType) =>
 
 const appendPartnerScope = (moduleType, partnerId, obj = {}) => {
   if (!partnerId) return obj;
+  if (moduleType === "insurance") {
+    return {
+      insurance_id: partnerId,
+      organization_id: partnerId,
+      ...obj,
+    };
+  }
   return { [getPartnerIdKey(moduleType)]: partnerId, ...obj };
 };
 
@@ -41,6 +48,9 @@ const buildFormDataOrJson = (moduleType, partnerId, payload = {}) => {
   const fd = new FormData();
   if (partnerId) {
     fd.append(getPartnerIdKey(moduleType), String(partnerId));
+    if (moduleType === "insurance") {
+      fd.append("organization_id", String(partnerId));
+    }
   }
   Object.entries(payload).forEach(([k, v]) => {
     if (v === undefined || v === null) return;
@@ -138,6 +148,9 @@ export const syncPartnerPermissions = async (moduleType) => {
       const permsObj = res.permissions || res.data;
       if (permsObj && typeof permsObj === "object" && !Array.isArray(permsObj)) {
         localStorage.setItem("partnerPermissions", JSON.stringify(permsObj));
+        if (isPartnerStaff()) {
+          localStorage.setItem("permissionArray", buildPartnerPermissionArray(permsObj).join(","));
+        }
       }
       if (
         res.canEdit !== undefined ||
@@ -147,6 +160,9 @@ export const syncPartnerPermissions = async (moduleType) => {
         localStorage.setItem(
           "staffAction",
           JSON.stringify({
+            edit: Boolean(res.canEdit),
+            delete: Boolean(res.canDelete),
+            export: Boolean(res.canExport),
             canEdit: Boolean(res.canEdit),
             canDelete: Boolean(res.canDelete),
             canExport: Boolean(res.canExport),
