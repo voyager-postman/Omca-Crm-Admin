@@ -67,7 +67,7 @@ export default function EditProfile() {
       .email('Invalid email format')
       .required('Email is required'),
     phone_no: hospitalContactYup(true),
-    gender: isRef
+    gender: isRef || isIns
       ? Yup.string().nullable().notRequired()
       : Yup.string()
           .oneOf(['Male', 'Female', 'Others'], 'Invalid gender selection')

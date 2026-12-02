@@ -595,27 +595,24 @@ export default function GuestHouseServices({ embedded = false }) {
           <table className="table gh-table mb-0">
             <thead>
               <tr>
-                <th>Booking Code</th>
-                <th>Patient Details</th>
+                <th>Booking & Patient</th>
                 <th>Property & Room</th>
                 <th>Stay Period</th>
-                <th>Total Billed (₹)</th>
-                <th>Total Paid (₹)</th>
-                <th>Balance Due (₹)</th>
-                <th className="text-end text-nowrap" style={{ minWidth: "140px" }}>Actions</th>
+                <th>Billing (₹)</th>
+                <th className="text-end text-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="text-center py-5">
+                  <td colSpan="5" className="text-center py-5">
                     <i className="fa fa-spinner fa-spin fa-2x text-primary mb-2" />
                     <p className="text-muted small mb-0">Loading guest house records...</p>
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="text-center py-5">
+                  <td colSpan="5" className="text-center py-5">
                     <div className="text-muted mb-2" style={{ fontSize: "32px" }}>
                       <i className="fa fa-bed" />
                     </div>
@@ -704,66 +701,57 @@ export default function GuestHouseServices({ embedded = false }) {
                       key={rec.id || rec.booking_id || rec._id}
                       className={rec.isUnread === true ? "unread-row" : undefined}
                     >
-                      {/* Booking Code */}
-                      <td>
-                        <span
-                          className="fw-bold text-primary"
-                          style={{ cursor: "pointer" }}
-                          onClick={() => openServiceDetails(rec)}
-                          title={rec.patient_stay_summary || rec.display_label || bCode}
-                        >
-                          {bCode}
-                          <UnreadDot unread={rec.isUnread === true} />
-                        </span>
-                        {rec.created_at && (
-                          <small className="text-muted d-block" style={{ fontSize: "11px" }}>
-                            {rec.created_at.slice(0, 10)}
-                          </small>
-                        )}
-                      </td>
-
-                      {/* Patient Details */}
-                      <td>
+                      {/* Booking & Patient */}
+                      <td style={{ maxWidth: "240px" }}>
+                        <div className="d-flex align-items-center gap-1 mb-1">
+                          <span
+                            className="fw-bold text-primary"
+                            style={{ cursor: "pointer", fontSize: "12px" }}
+                            onClick={() => openServiceDetails(rec)}
+                            title={rec.patient_stay_summary || rec.display_label || bCode}
+                          >
+                            {bCode}
+                            <UnreadDot unread={rec.isUnread === true} />
+                          </span>
+                        </div>
                         <strong
-                          className="d-block"
+                          className="d-block text-truncate"
                           style={{
                             cursor: "pointer",
                             color: "#0284c7",
+                            maxWidth: "220px",
                           }}
                           onClick={() => openServiceDetails(rec)}
                           onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
                           onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
-                          title="Click to view booking & service details"
+                          title={rec.name || rec.patient_name || "Patient"}
                         >
                           {rec.name || rec.patient_name || "Patient"}
                         </strong>
-                        <small className="text-muted d-block">
-                          ID: {rec.user_id || rec.patientId || "-"}
-                          {rec.phone && ` • ${rec.phone}`}
-                        </small>
-                        {rec.passport_number && (
+                        {rec.phone && (
                           <small className="text-muted d-block" style={{ fontSize: "11px" }}>
-                            Passport: {rec.passport_number}
+                            {rec.phone}
                           </small>
                         )}
                       </td>
 
                       {/* Property & Room */}
-                      <td>
+                      <td style={{ maxWidth: "210px" }}>
                         <span
-                          className="fw-semibold text-dark d-block"
-                          title={rec.guest_house_address || ""}
+                          className="fw-semibold text-dark d-block text-truncate"
+                          style={{ maxWidth: "200px" }}
+                          title={rec.guest_house_name || rec.guestHouseName || "Guest House"}
                         >
                           {rec.guest_house_name || rec.guestHouseName || "Guest House"}
                         </span>
-                        <span className="badge bg-light text-muted border">
+                        <span className="badge bg-light text-muted border mt-1" style={{ fontSize: "11px" }}>
                           {rec.guest_house_room_type || (rec.roomNumber ? `Room: ${rec.roomNumber}` : "Room Assigned")}
                         </span>
                       </td>
 
                       {/* Stay Period */}
-                      <td className="text-nowrap small text-muted">
-                        <div>
+                      <td className="small text-muted" style={{ whiteSpace: "nowrap" }}>
+                        <div style={{ fontSize: "12px" }}>
                           <i className="fa fa-calendar me-1 text-primary" />
                           <span className="fw-semibold text-dark">{stayDates}</span>
                         </div>
@@ -773,24 +761,24 @@ export default function GuestHouseServices({ embedded = false }) {
                         </div>
                       </td>
 
-                      {/* Total Billed */}
-                      <td className="fw-bold text-dark">₹{totalBilled.toLocaleString()}</td>
-
-                      {/* Total Paid */}
-                      <td className="fw-semibold text-success">₹{totalPaid.toLocaleString()}</td>
-
-                      {/* Balance Due */}
-                      <td>
+                      {/* Billing Summary */}
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <div className="fw-bold text-dark" style={{ fontSize: "12.5px" }}>
+                          Billed: ₹{totalBilled.toLocaleString()}
+                        </div>
+                        <div className="text-success" style={{ fontSize: "11.5px", fontWeight: 600 }}>
+                          Paid: ₹{totalPaid.toLocaleString()}
+                        </div>
                         <span
-                          className={`badge ${totalDue > 0 ? "bg-danger" : "bg-success"}`}
-                          style={{ fontSize: "11.5px" }}
+                          className={`badge mt-1 ${totalDue > 0 ? "bg-danger" : "bg-success"}`}
+                          style={{ fontSize: "11px" }}
                         >
-                          {totalDue > 0 ? `₹${totalDue.toLocaleString()}` : "Cleared"}
+                          {totalDue > 0 ? `Due: ₹${totalDue.toLocaleString()}` : "Cleared"}
                         </span>
                       </td>
 
                       {/* Actions */}
-                      <td className="text-end text-nowrap" style={{ minWidth: "140px" }}>
+                      <td className="text-end text-nowrap">
                         <div className="d-inline-flex gap-1 align-items-center">
                           <Tooltip title="View Booking & Service Details" arrow placement="top">
                             <button

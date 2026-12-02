@@ -516,11 +516,12 @@ export const deleteGHRecord = async (identifier) => {
 };
 
 /**
- * Update Guest House Stay in CRM (POST /api/crm/stay/update)
+ * Update Guest House Stay / Booking in CRM (PUT /api/crm/guesthouse-booking/{id}/update)
  */
 export const updateGuestHouseStayBooking = async (id, stayData = {}) => {
   const root = AdminBaseUrl?.endsWith("/") ? AdminBaseUrl : `${AdminBaseUrl}/`;
-  const url = `${root}stay/update`;
+  const numericId = !isNaN(Number(id)) && String(id).trim() !== "" ? Number(id) : id;
+  const url = `${root}guesthouse-booking/${encodeURIComponent(numericId)}/update`;
   const token = localStorage.getItem("token") || sessionStorage.getItem("token") || "";
   const headers = {
     "Content-Type": "application/json",
@@ -528,8 +529,7 @@ export const updateGuestHouseStayBooking = async (id, stayData = {}) => {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  const numericId = !isNaN(Number(id)) && String(id).trim() !== "" ? Number(id) : id;
-  const payload = { id: numericId };
+  const payload = {};
 
   if (stayData.guestHouse_id != null && stayData.guestHouse_id !== "") {
     payload.guestHouse_id = Number(stayData.guestHouse_id) || stayData.guestHouse_id;
@@ -544,12 +544,16 @@ export const updateGuestHouseStayBooking = async (id, stayData = {}) => {
   if (stayData.children != null && stayData.children !== "") payload.children = Number(stayData.children);
   if (stayData.payment_status) payload.payment_status = stayData.payment_status;
   if (stayData.payment_mode) payload.payment_mode = stayData.payment_mode;
-  if (stayData.room_amount != null && stayData.room_amount !== "") payload.room_amount = Number(stayData.room_amount);
+  if (stayData.amount != null && stayData.amount !== "") {
+    payload.amount = Number(stayData.amount);
+  } else if (stayData.room_amount != null && stayData.room_amount !== "") {
+    payload.amount = Number(stayData.room_amount);
+  }
   if (stayData.status) payload.status = stayData.status;
   if (stayData.remarks !== undefined) payload.remarks = stayData.remarks;
   if (stayData.notes !== undefined && payload.remarks === undefined) payload.remarks = stayData.notes;
 
-  const res = await axios.post(url, payload, { headers, timeout: 15000 });
+  const res = await axios.put(url, payload, { headers, timeout: 15000 });
   return res.data;
 };
 
@@ -635,6 +639,18 @@ export const createGuestHouseStayBooking = async (stayData) => {
       discount_percentage: Number(s.discount_percentage || 0),
       dietary_requirements: s.dietary_requirements || undefined,
       notes: s.notes || undefined,
+    }));
+  }
+
+  // Optional physiotherapy array
+  if (Array.isArray(stayData.physiotherapy) && stayData.physiotherapy.length > 0) {
+    payload.physiotherapy = stayData.physiotherapy.map((p) => ({
+      physiotherapy_name: p.physiotherapy_name || p.service_name,
+      code: p.code || p.service_code || "SVC-PHYSIO",
+      price_per_session: Number(p.price_per_session ?? p.unit_price ?? p.price ?? 0),
+      sessions: Number(p.sessions ?? p.quantity ?? 1),
+      disc: Number(p.disc ?? p.discount_percentage ?? 0),
+      notes: p.notes || undefined,
     }));
   }
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import {
   GetAllStaffUser,
   ActiveStaffUser,
+  ToggleStaffReferrer,
   DeleteStaff,
 } from "../../reducer/StaffSlice";
 import { baseurl, image } from "../../Basurl/Baseurl";
@@ -34,6 +35,8 @@ export default function Staff() {
   const { toPDF, targetRef } = usePDF({ filename: "staff.pdf" });
   const [rows, setRows] = useState([]);
   const [search, setSearch] = useState("");
+  const [isReferrerFilter, setIsReferrerFilter] = useState("all");
+  const [togglingReferrerId, setTogglingReferrerId] = useState(null);
   const [page, setPage] = useState(0);
   const [orderBy, setOrderBy] = useState("");
   const [orderDirection, setOrderDirection] = useState("asc");
@@ -49,11 +52,12 @@ export default function Staff() {
           page: page + 1,
           limit: rowsPerPage,
           search: search.trim(),
+          ...(isReferrerFilter !== "all" ? { isReferrer: isReferrerFilter } : {}),
         })
       ).finally(() => setInitialLoading(false));
     }, 350);
     return () => clearTimeout(timer);
-  }, [search, page, dispatch]);
+  }, [search, isReferrerFilter, page, dispatch]);
 
   useEffect(() => {
     if (staff) setRows(staff);
@@ -96,6 +100,37 @@ export default function Staff() {
       },
     });
   };
+  const handleToggleReferrer = async (info) => {
+    if (!info?._id) return;
+    markStaffAction(info._id);
+    setTogglingReferrerId(info._id);
+    try {
+      const res = await dispatch(
+        ToggleStaffReferrer({ id: info._id, isReferrer: !info.isReferrer })
+      ).unwrap();
+      toast.success(
+        res?.message ||
+          `${info.name} referrer access ${!info.isReferrer ? "enabled" : "disabled"}`
+      );
+      dispatch(
+        GetAllStaffUser({
+          page: page + 1,
+          limit: rowsPerPage,
+          search: search.trim(),
+          ...(isReferrerFilter !== "all" ? { isReferrer: isReferrerFilter } : {}),
+        })
+      );
+    } catch (err) {
+      Swal.fire(
+        "Error",
+        err?.message || "Failed to update referrer access",
+        "error"
+      );
+    } finally {
+      setTogglingReferrerId(null);
+    }
+  };
+
   const handleStatusToggle = async (id, status) => {
     markStaffAction(id);
     try {
@@ -273,6 +308,20 @@ export default function Staff() {
                     ) : null,
                   }}
                 />
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: "160px", height: "40px" }}
+                  value={isReferrerFilter}
+                  onChange={(e) => {
+                    setIsReferrerFilter(e.target.value);
+                    setPage(0);
+                  }}
+                  title="Filter by Referrer access"
+                >
+                  <option value="all">All Staff</option>
+                  <option value="true">Referrers Only</option>
+                  <option value="false">Non-Referrers</option>
+                </select>
                 <Link to="/Admin/add-staff" className="add-button">
                   <i className="fa fa-plus me-2"></i>New Staff
                 </Link>
@@ -380,7 +429,7 @@ export default function Staff() {
                           Status
                         </TableSortLabel>
                       </TableCell>
-
+                      <TableCell>Referrer</TableCell>
                       <TableCell>Action</TableCell>
                     </TableRow>
                   </TableHead>
@@ -443,6 +492,37 @@ export default function Staff() {
                               <span className="active-switch-handle"></span>
                             </label>
                           }
+                        </TableCell>
+                        <TableCell>
+                          {String(info.role || "").toLowerCase() === "admin" ? (
+                            <span className="text-muted">—</span>
+                          ) : (
+                            <div className="d-flex flex-column align-items-start gap-1">
+                              <label className="active-switch">
+                                <input
+                                  className="active-switch-input"
+                                  type="checkbox"
+                                  checked={Boolean(info.isReferrer)}
+                                  disabled={togglingReferrerId === info._id}
+                                  onChange={() => handleToggleReferrer(info)}
+                                />
+                                <span
+                                  className="active-switch-label"
+                                  data-on="Yes"
+                                  data-off="No"
+                                ></span>
+                                <span className="active-switch-handle"></span>
+                              </label>
+                              {info.isReferrer && (info.referral_id || info.referralId) && (
+                                <span
+                                  className="badge bg-info-subtle text-info-emphasis border"
+                                  style={{ fontSize: "11px" }}
+                                >
+                                  {info.referral_id || info.referralId}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="action-icon">
                           <i

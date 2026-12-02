@@ -12,7 +12,10 @@ const onlineListListeners = new Set();
 const authListeners = new Set();
 const memberAddedListeners = new Set();
 const memberRemovedListeners = new Set();
+const groupCreatedListeners = new Set();
 const groupUpdatedListeners = new Set();
+const allowedRolesUpdatedListeners = new Set();
+const mentionListeners = new Set();
 
 const notify = (set, payload) => {
   set.forEach((fn) => {
@@ -32,7 +35,10 @@ const onAuthOk = (data) => notify(authListeners, { ok: true, data });
 const onAuthFail = (err) => notify(authListeners, { ok: false, error: err });
 const onMemberAdded = (payload) => notify(memberAddedListeners, payload);
 const onMemberRemoved = (payload) => notify(memberRemovedListeners, payload);
+const onGroupCreated = (payload) => notify(groupCreatedListeners, payload);
 const onGroupUpdated = (payload) => notify(groupUpdatedListeners, payload);
+const onAllowedRolesUpdated = (payload) => notify(allowedRolesUpdatedListeners, payload);
+const onMention = (payload) => notify(mentionListeners, payload);
 
 /** Bind (or re-bind) chat events on the shared CRM socket. */
 const bindChatEventListeners = (sock) => {
@@ -47,7 +53,10 @@ const bindChatEventListeners = (sock) => {
   sock.off("unauthenticated", onAuthFail);
   sock.off("chat:member_added", onMemberAdded);
   sock.off("chat:member_removed", onMemberRemoved);
+  sock.off("chat:group_created", onGroupCreated);
   sock.off("chat:group_updated", onGroupUpdated);
+  sock.off("chat:allowed_roles_updated", onAllowedRolesUpdated);
+  sock.off("chat:mention", onMention);
 
   sock.on("chat:message", onMessage);
   sock.on("chat:read", onRead);
@@ -57,7 +66,10 @@ const bindChatEventListeners = (sock) => {
   sock.on("unauthenticated", onAuthFail);
   sock.on("chat:member_added", onMemberAdded);
   sock.on("chat:member_removed", onMemberRemoved);
+  sock.on("chat:group_created", onGroupCreated);
   sock.on("chat:group_updated", onGroupUpdated);
+  sock.on("chat:allowed_roles_updated", onAllowedRolesUpdated);
+  sock.on("chat:mention", onMention);
 };
 
 /**
@@ -94,12 +106,13 @@ export const leaveChatRoom = (chatId) => {
   sock.emit("leaveChat", { chatId });
 };
 
-export const sendChatMessageSocket = ({ message, chatId, contactUserId }) => {
+export const sendChatMessageSocket = ({ message, chatId, contactUserId, mentions }) => {
   const sock = getSosSocket();
   if (!sock?.connected) return false;
   const payload = { message };
   if (chatId) payload.chatId = chatId;
   if (contactUserId != null) payload.contactUserId = String(contactUserId);
+  if (Array.isArray(mentions) && mentions.length > 0) payload.mentions = mentions;
   sock.emit("chat:send", payload);
   return true;
 };
@@ -151,7 +164,22 @@ export const onChatMemberRemoved = (listener) => {
   return () => memberRemovedListeners.delete(listener);
 };
 
+export const onChatGroupCreated = (listener) => {
+  groupCreatedListeners.add(listener);
+  return () => groupCreatedListeners.delete(listener);
+};
+
 export const onChatGroupUpdated = (listener) => {
   groupUpdatedListeners.add(listener);
   return () => groupUpdatedListeners.delete(listener);
+};
+
+export const onChatAllowedRolesUpdated = (listener) => {
+  allowedRolesUpdatedListeners.add(listener);
+  return () => allowedRolesUpdatedListeners.delete(listener);
+};
+
+export const onChatMention = (listener) => {
+  mentionListeners.add(listener);
+  return () => mentionListeners.delete(listener);
 };

@@ -5,9 +5,14 @@ import Swal from "sweetalert2";
 import {
   addGHMoreServices,
   createGHServiceRecord,
+  deleteGHSingleService,
   fetchGHServiceCatalog,
+  fetchGHServiceDetails,
   fetchGHServicesList,
+  updateGHSingleService,
 } from "../../../services/guestHouseServicesApi";
+
+const ITEM_STATUSES = ["In Progress", "Completed", "Cancelled", "Pending"];
 
 export default function AddServicesModal({ open, onClose, record = null, onSuccess }) {
   const [loading, setLoading] = useState(false);
@@ -19,6 +24,19 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
   // Master catalog presets
   const [catalogList, setCatalogList] = useState([]);
+
+  // Existing already-attached services for the selected booking
+  const [existingServices, setExistingServices] = useState([]);
+  const [loadingExisting, setLoadingExisting] = useState(false);
+  const [editingExistingId, setEditingExistingId] = useState(null);
+  const [editExistingForm, setEditExistingForm] = useState({
+    unit_price: "",
+    quantity: 1,
+    discount_percentage: 0,
+    status: "In Progress",
+    notes: "",
+  });
+  const [savingExistingId, setSavingExistingId] = useState(null);
 
   // 2. Services & Amenities rows
   const [services, setServices] = useState([
@@ -50,6 +68,18 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
     },
   ]);
 
+  // 4. Physiotherapy Bills rows
+  const [physioServices, setPhysioServices] = useState([
+    {
+      physiotherapy_name: "",
+      code: "SVC-PHYSIO",
+      price_per_session: "",
+      sessions: 1,
+      disc: 0,
+      notes: "",
+    },
+  ]);
+
   // Overall discount
   const [overallDiscount, setOverallDiscount] = useState(0);
 
@@ -60,11 +90,19 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
       if (record) {
         setSelectedBooking(record);
-        setBookingIdInput(record.booking_id || (record.id ? `GH-${record.id}` : record.guestHouseServiceId || ""));
+        const recId = record.booking_id || (record.id ? `GH-${record.id}` : record.guestHouseServiceId || "");
+        setBookingIdInput(recId);
+        setExistingServices(Array.isArray(record.services) ? record.services : []);
+        const fetchId = record.booking_id || record.id || record._id || record.guestHouseServiceId;
+        if (fetchId) {
+          loadExistingServices(fetchId);
+        }
       } else {
         setSelectedBooking(null);
         setBookingIdInput("");
+        setExistingServices([]);
       }
+      setEditingExistingId(null);
 
       setServices([
         {
@@ -92,9 +130,39 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
           notes: "",
         },
       ]);
+      setPhysioServices([
+        {
+          physiotherapy_name: "",
+          code: "SVC-PHYSIO",
+          price_per_session: "",
+          sessions: 1,
+          disc: 0,
+          notes: "",
+        },
+      ]);
       setOverallDiscount(0);
     }
   }, [open, record]);
+
+  const loadExistingServices = async (identifier) => {
+    if (!identifier) {
+      setExistingServices([]);
+      return;
+    }
+    setLoadingExisting(true);
+    try {
+      const details = await fetchGHServiceDetails(identifier);
+      if (details && Array.isArray(details.services)) {
+        setExistingServices(details.services);
+      } else {
+        setExistingServices([]);
+      }
+    } catch (e) {
+      console.warn("Could not load existing services:", e);
+    } finally {
+      setLoadingExisting(false);
+    }
+  };
 
   const loadActiveBookings = async () => {
     try {
@@ -155,6 +223,13 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
     );
     setSelectedBooking(found || null);
     setBookingIdInput(found ? found.booking_id || found.id : val);
+    setEditingExistingId(null);
+    if (found) {
+      setExistingServices(Array.isArray(found.services) ? found.services : []);
+      loadExistingServices(found.booking_id || found.id);
+    } else {
+      setExistingServices([]);
+    }
   };
 
   const handleBookingIdChange = (e) => {
@@ -166,6 +241,107 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
         String(b.id) === val.trim()
     );
     setSelectedBooking(found || null);
+    setEditingExistingId(null);
+    if (found) {
+      setExistingServices(Array.isArray(found.services) ? found.services : []);
+      loadExistingServices(found.booking_id || found.id);
+    } else if (!val.trim()) {
+      setExistingServices([]);
+    }
+  };
+
+  const getActiveBookingIdentifier = () => {
+    return (
+      bookingIdInput ||
+      selectedBooking?.booking_id ||
+      selectedBooking?.id ||
+      record?.booking_id ||
+      record?.id ||
+      ""
+    ).trim();
+  };
+
+  const startEditExisting = (svc) => {
+    const svcId = svc.id || svc._id || svc.serviceId;
+    setEditingExistingId(svcId);
+    setEditExistingForm({
+      unit_price: svc.unit_price !== undefined ? svc.unit_price : svc.price ?? "",
+      quantity: svc.quantity ?? 1,
+      discount_percentage: svc.discount_percentage ?? 0,
+      status: svc.status || "In Progress",
+      notes: svc.notes || svc.description || "",
+    });
+  };
+
+  const cancelEditExisting = () => {
+    setEditingExistingId(null);
+  };
+
+  const handleSaveExisting = async (svc) => {
+    const identifier = getActiveBookingIdentifier();
+    const svcId = svc.id || svc._id || svc.serviceId;
+    if (!identifier || !svcId) return;
+
+    setSavingExistingId(svcId);
+    try {
+      await updateGHSingleService(identifier, svcId, {
+        unit_price: Number(editExistingForm.unit_price) || 0,
+        quantity: Math.max(1, Number(editExistingForm.quantity) || 1),
+        discount_percentage: Number(editExistingForm.discount_percentage) || 0,
+        status: editExistingForm.status,
+        notes: editExistingForm.notes.trim() || undefined,
+      });
+      setEditingExistingId(null);
+      await loadExistingServices(identifier);
+      if (onSuccess) onSuccess();
+      Swal.fire({
+        title: "Service Updated!",
+        text: `"${svc.service_name || svc.serviceName || "Service"}" has been updated.`,
+        icon: "success",
+        timer: 1300,
+        showConfirmButton: false,
+      });
+    } catch (err) {
+      Swal.fire("Error", typeof err === "string" ? err : err?.message || "Failed to update service", "error");
+    } finally {
+      setSavingExistingId(null);
+    }
+  };
+
+  const handleDeleteExisting = async (svc) => {
+    const identifier = getActiveBookingIdentifier();
+    const svcId = svc.id || svc._id || svc.serviceId;
+    if (!identifier || !svcId) return;
+    const sName = svc.service_name || svc.serviceName || "Service Item";
+
+    const result = await Swal.fire({
+      title: "Remove Service Item?",
+      text: `Are you sure you want to remove "${sName}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      confirmButtonText: "Yes, Delete",
+    });
+
+    if (result.isConfirmed) {
+      setSavingExistingId(svcId);
+      try {
+        await deleteGHSingleService(identifier, svcId);
+        await loadExistingServices(identifier);
+        if (onSuccess) onSuccess();
+        Swal.fire({
+          title: "Removed!",
+          text: `"${sName}" removed successfully.`,
+          icon: "success",
+          timer: 1300,
+          showConfirmButton: false,
+        });
+      } catch (err) {
+        Swal.fire("Error", typeof err === "string" ? err : err?.message || "Failed to remove item", "error");
+      } finally {
+        setSavingExistingId(null);
+      }
+    }
   };
 
   // --- Amenity Service Handlers ---
@@ -302,26 +478,75 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
     setFoodServices((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // --- 4. Physiotherapy Bills Handlers ---
+  const handlePhysioChange = (index, field, value) => {
+    setPhysioServices((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [field]: value };
+      return next;
+    });
+  };
+
+  const addPhysioRow = () => {
+    setPhysioServices((prev) => [
+      ...prev,
+      {
+        physiotherapy_name: "",
+        code: "SVC-PHYSIO",
+        price_per_session: "",
+        sessions: 1,
+        disc: 0,
+        notes: "",
+      },
+    ]);
+  };
+
+  const removePhysioRow = (index) => {
+    if (physioServices.length === 1) {
+      setPhysioServices([
+        {
+          physiotherapy_name: "",
+          code: "SVC-PHYSIO",
+          price_per_session: "",
+          sessions: 1,
+          disc: 0,
+          notes: "",
+        },
+      ]);
+      return;
+    }
+    setPhysioServices((prev) => prev.filter((_, i) => i !== index));
+  };
+
   // --- Toggle & Active State Handlers for Presets & Pills ---
+  const matchesServiceRow = (rowName, rowCode, targetName, targetCode) => {
+    const rName = (rowName || "").trim().toLowerCase();
+    const rCode = (rowCode || "").trim().toLowerCase();
+    // Ignore empty placeholder rows (e.g. default food row with serviceCode="SVC-FOOD" and empty serviceName)
+    if (!rName) return false;
+    return (targetName && rName === targetName) || (targetCode && rCode === targetCode);
+  };
+
+  const isAlreadyAttachedPreset = (cat) => {
+    const catName = (cat.service_name || cat.name || "").trim().toLowerCase();
+    const catCode = (cat.service_code || cat.code || "").trim().toLowerCase();
+    return existingServices.some((s) =>
+      matchesServiceRow(s.service_name || s.serviceName, s.service_code || s.serviceCode, catName, catCode)
+    );
+  };
+
   const isCatalogPresetActive = (cat) => {
     const catName = (cat.service_name || cat.name || "").trim().toLowerCase();
     const catCode = (cat.service_code || cat.code || "").trim().toLowerCase();
 
-    const inAmenities = services.some((s) => {
-      const sName = (s.serviceName || "").trim().toLowerCase();
-      const sCode = (s.serviceCode || "").trim().toLowerCase();
-      return (catName && sName === catName) || (catCode && sCode === catCode);
-    });
-
+    const inAmenities = services.some((s) =>
+      matchesServiceRow(s.serviceName, s.serviceCode, catName, catCode)
+    );
     if (inAmenities) return true;
 
-    const inFood = foodServices.some((f) => {
-      const fName = (f.serviceName || "").trim().toLowerCase();
-      const fCode = (f.serviceCode || "").trim().toLowerCase();
-      return (catName && fName === catName) || (catCode && fCode === catCode);
-    });
-
-    return inFood;
+    return foodServices.some((f) =>
+      matchesServiceRow(f.serviceName, f.serviceCode, catName, catCode)
+    );
   };
 
   const handleToggleCatalogPreset = (cat) => {
@@ -329,22 +554,18 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
     const catCode = (cat.service_code || cat.code || "").trim().toLowerCase();
 
     // If already in amenities, remove it
-    const aIdx = services.findIndex((s) => {
-      const sName = (s.serviceName || "").trim().toLowerCase();
-      const sCode = (s.serviceCode || "").trim().toLowerCase();
-      return (catName && sName === catName) || (catCode && sCode === catCode);
-    });
+    const aIdx = services.findIndex((s) =>
+      matchesServiceRow(s.serviceName, s.serviceCode, catName, catCode)
+    );
     if (aIdx !== -1) {
       removeRow(aIdx);
       return;
     }
 
     // If already in food, remove it
-    const fIdx = foodServices.findIndex((f) => {
-      const fName = (f.serviceName || "").trim().toLowerCase();
-      const fCode = (f.serviceCode || "").trim().toLowerCase();
-      return (catName && fName === catName) || (catCode && fCode === catCode);
-    });
+    const fIdx = foodServices.findIndex((f) =>
+      matchesServiceRow(f.serviceName, f.serviceCode, catName, catCode)
+    );
     if (fIdx !== -1) {
       removeFoodRow(fIdx);
       return;
@@ -373,21 +594,17 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
   const isAmenityPillActive = (pill) => {
     const pillName = (pill.name || "").trim().toLowerCase();
     const pillCode = (pill.code || "").trim().toLowerCase();
-    return services.some((s) => {
-      const sName = (s.serviceName || "").trim().toLowerCase();
-      const sCode = (s.serviceCode || "").trim().toLowerCase();
-      return (pillName && sName === pillName) || (pillCode && sCode === pillCode);
-    });
+    return services.some((s) =>
+      matchesServiceRow(s.serviceName, s.serviceCode, pillName, pillCode)
+    );
   };
 
   const handleToggleAmenityPill = (pill) => {
     const pillName = (pill.name || "").trim().toLowerCase();
     const pillCode = (pill.code || "").trim().toLowerCase();
-    const idx = services.findIndex((s) => {
-      const sName = (s.serviceName || "").trim().toLowerCase();
-      const sCode = (s.serviceCode || "").trim().toLowerCase();
-      return (pillName && sName === pillName) || (pillCode && sCode === pillCode);
-    });
+    const idx = services.findIndex((s) =>
+      matchesServiceRow(s.serviceName, s.serviceCode, pillName, pillCode)
+    );
     if (idx !== -1) {
       removeRow(idx);
     } else {
@@ -403,21 +620,17 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
   const isFoodPillActive = (pill) => {
     const pillName = (pill.name || "").trim().toLowerCase();
     const pillCode = (pill.code || "").trim().toLowerCase();
-    return foodServices.some((f) => {
-      const fName = (f.serviceName || "").trim().toLowerCase();
-      const fCode = (f.serviceCode || "").trim().toLowerCase();
-      return (pillName && fName === pillName) || (pillCode && fCode === pillCode);
-    });
+    return foodServices.some((f) =>
+      matchesServiceRow(f.serviceName, f.serviceCode, pillName, pillCode)
+    );
   };
 
   const handleToggleFoodPill = (pill) => {
     const pillName = (pill.name || "").trim().toLowerCase();
     const pillCode = (pill.code || "").trim().toLowerCase();
-    const idx = foodServices.findIndex((f) => {
-      const fName = (f.serviceName || "").trim().toLowerCase();
-      const fCode = (f.serviceCode || "").trim().toLowerCase();
-      return (pillName && fName === pillName) || (pillCode && fCode === pillCode);
-    });
+    const idx = foodServices.findIndex((f) =>
+      matchesServiceRow(f.serviceName, f.serviceCode, pillName, pillCode)
+    );
     if (idx !== -1) {
       removeFoodRow(idx);
     } else {
@@ -439,7 +652,15 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
   const amenitiesSubtotal = calculateListTotal(services);
   const foodSubtotal = calculateListTotal(foodServices);
-  const grossTotal = amenitiesSubtotal + foodSubtotal;
+  const physioSubtotal = physioServices.reduce((sum, item) => {
+    if (!item.physiotherapy_name?.trim() && !item.price_per_session) return sum;
+    const p = Number(item.price_per_session) || 0;
+    const s = Number(item.sessions) || 1;
+    const d = Number(item.disc) || 0;
+    const base = p * s;
+    return sum + (d ? base - (base * d) / 100 : base);
+  }, 0);
+  const grossTotal = amenitiesSubtotal + foodSubtotal + physioSubtotal;
 
   const discountVal = Number(overallDiscount) || 0;
   const finalCost = discountVal
@@ -465,10 +686,26 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
     const validAmenities = services.filter((s) => s.serviceName.trim() && Number(s.price) >= 0);
     const validFood = foodServices.filter((s) => s.serviceName.trim() && Number(s.price) >= 0);
+    const partialPhysio = physioServices.some(
+      (p) =>
+        (p.physiotherapy_name.trim() && (p.price_per_session === "" || p.price_per_session == null)) ||
+        (!p.physiotherapy_name.trim() && p.price_per_session !== "" && p.price_per_session != null)
+    );
+    if (partialPhysio) {
+      Swal.fire(
+        "Validation Error",
+        "Please enter both Physiotherapy name and Price/Session for each physiotherapy row.",
+        "warning"
+      );
+      return;
+    }
+    const validPhysio = physioServices.filter(
+      (p) => p.physiotherapy_name.trim() && p.price_per_session !== "" && Number(p.price_per_session) >= 0
+    );
     const allAddOns = [...validAmenities, ...validFood];
 
-    if (allAddOns.length === 0) {
-      Swal.fire("Validation Error", "Please provide at least one valid service or meal with a name and price.", "warning");
+    if (allAddOns.length === 0 && validPhysio.length === 0) {
+      Swal.fire("Validation Error", "Please provide at least one valid service, meal, or physiotherapy item with a name and price.", "warning");
       return;
     }
 
@@ -477,22 +714,49 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
       const payload = {
         booking_id: targetBookingId,
         discount_percentage: discountVal,
-        services: allAddOns.map((s) => ({
-          service_name: s.serviceName.trim(),
-          serviceName: s.serviceName.trim(),
-          service_code: s.serviceCode?.trim() || undefined,
-          serviceCode: s.serviceCode?.trim() || undefined,
-          category: s.serviceCode?.startsWith("SVC-FOOD") ? "food" : "amenity",
-          unit_price: Number(s.price),
-          price: Number(s.price),
-          quantity: Number(s.quantity) || 1,
-          duration: s.duration,
-          discount_percentage: Number(s.discount_percentage) || 0,
-          startDate: s.startDate || undefined,
-          endDate: s.endDate || undefined,
-          dietary_requirements: s.notes?.trim() || undefined,
-          notes: s.notes?.trim() || undefined,
-        })),
+        services: [
+          ...allAddOns.map((s) => ({
+            service_name: s.serviceName.trim(),
+            serviceName: s.serviceName.trim(),
+            service_code: s.serviceCode?.trim() || undefined,
+            serviceCode: s.serviceCode?.trim() || undefined,
+            category: s.serviceCode?.startsWith("SVC-FOOD") ? "food" : "amenity",
+            unit_price: Number(s.price),
+            price: Number(s.price),
+            quantity: Number(s.quantity) || 1,
+            duration: s.duration,
+            discount_percentage: Number(s.discount_percentage) || 0,
+            startDate: s.startDate || undefined,
+            endDate: s.endDate || undefined,
+            dietary_requirements: s.notes?.trim() || undefined,
+            notes: s.notes?.trim() || undefined,
+          })),
+          ...validPhysio.map((p) => ({
+            service_name: p.physiotherapy_name.trim(),
+            serviceName: p.physiotherapy_name.trim(),
+            service_code: p.code?.trim() || "SVC-PHYSIO",
+            serviceCode: p.code?.trim() || "SVC-PHYSIO",
+            category: "physiotherapy",
+            unit_price: Number(p.price_per_session),
+            price: Number(p.price_per_session),
+            quantity: Number(p.sessions) || 1,
+            duration: "Session",
+            discount_percentage: Number(p.disc) || 0,
+            notes: p.notes?.trim() || undefined,
+          })),
+        ],
+        ...(validPhysio.length > 0
+          ? {
+              physiotherapy: validPhysio.map((p) => ({
+                physiotherapy_name: p.physiotherapy_name.trim(),
+                code: p.code?.trim() || "SVC-PHYSIO",
+                price_per_session: Number(p.price_per_session),
+                sessions: Number(p.sessions) || 1,
+                disc: Number(p.disc) || 0,
+                notes: p.notes?.trim() || undefined,
+              })),
+            }
+          : {}),
       };
 
       // Call add-service or create endpoint
@@ -503,9 +767,10 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
         await createGHServiceRecord(payload);
       }
 
+      const totalCount = allAddOns.length + validPhysio.length;
       Swal.fire({
         title: "Services Attached!",
-        text: `Successfully linked ${allAddOns.length} service(s) to booking ${targetBookingId}.`,
+        text: `Successfully linked ${totalCount} service(s) to booking ${targetBookingId}.`,
         icon: "success",
         timer: 1800,
         showConfirmButton: false,
@@ -655,33 +920,279 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
             )}
           </div>
 
+          {/* Already Attached Services (View, Edit & Delete existing items) */}
+          {(selectedBooking || bookingIdInput.trim()) && (
+            <div className="card border-0 shadow-sm p-3 mb-3 bg-white" style={{ borderRadius: "10px" }}>
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <h6 className="fw-bold text-dark mb-0" style={{ fontSize: "14px" }}>
+                  <i className="fa fa-list-check text-success me-2" />
+                  Already Attached Services ({existingServices.length})
+                </h6>
+                <small className="text-muted">Edit or remove existing services below</small>
+              </div>
+
+              {loadingExisting ? (
+                <div className="text-center py-3 text-muted small">
+                  <i className="fa fa-spinner fa-spin me-1" /> Loading existing services...
+                </div>
+              ) : existingServices.length === 0 ? (
+                <div className="text-muted small py-2">
+                  No services attached to this booking yet. Use presets or rows below to add new services.
+                </div>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: "12.5px" }}>
+                    <thead className="table-light">
+                      <tr>
+                        <th>#</th>
+                        <th>Service</th>
+                        <th>Code</th>
+                        <th>Unit Price (₹)</th>
+                        <th>Qty</th>
+                        <th>Disc %</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th className="text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {existingServices.map((svc, idx) => {
+                        const svcId = svc.id || svc._id || svc.serviceId || idx;
+                        const isEditing = editingExistingId === svcId;
+                        const isSaving = savingExistingId === svcId;
+                        const uPrice = Number(
+                          isEditing
+                            ? editExistingForm.unit_price
+                            : svc.unit_price !== undefined
+                            ? svc.unit_price
+                            : svc.price || 0
+                        );
+                        const qty = Number(isEditing ? editExistingForm.quantity : svc.quantity || 1);
+                        const disc = Number(
+                          isEditing ? editExistingForm.discount_percentage : svc.discount_percentage || 0
+                        );
+                        const rowBase = uPrice * qty;
+                        const computedTotal = Math.max(0, rowBase - (rowBase * disc) / 100);
+                        const displayTotal =
+                          !isEditing && svc.final_price !== undefined
+                            ? Number(svc.final_price)
+                            : computedTotal;
+
+                        return (
+                          <tr key={svcId}>
+                            <td className="text-muted">{idx + 1}</td>
+                            <td>
+                              <strong className="text-dark d-block">
+                                {svc.service_name || svc.serviceName || "Service"}
+                              </strong>
+                              {isEditing ? (
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm mt-1"
+                                  placeholder="Notes..."
+                                  value={editExistingForm.notes}
+                                  onChange={(e) =>
+                                    setEditExistingForm((prev) => ({ ...prev, notes: e.target.value }))
+                                  }
+                                />
+                              ) : (
+                                (svc.notes || svc.description) && (
+                                  <small className="text-muted">{svc.notes || svc.description}</small>
+                                )
+                              )}
+                            </td>
+                            <td>
+                              <span className="badge bg-light text-muted border">
+                                {svc.service_code || svc.serviceCode || "-"}
+                              </span>
+                            </td>
+                            <td style={{ width: "100px" }}>
+                              {isEditing ? (
+                                <input
+                                  type="number"
+                                  className="form-control form-control-sm"
+                                  min="0"
+                                  step="any"
+                                  value={editExistingForm.unit_price}
+                                  onChange={(e) =>
+                                    setEditExistingForm((prev) => ({ ...prev, unit_price: e.target.value }))
+                                  }
+                                />
+                              ) : (
+                                `₹${uPrice.toLocaleString()}`
+                              )}
+                            </td>
+                            <td style={{ width: "75px" }}>
+                              {isEditing ? (
+                                <input
+                                  type="number"
+                                  className="form-control form-control-sm"
+                                  min="1"
+                                  value={editExistingForm.quantity}
+                                  onChange={(e) =>
+                                    setEditExistingForm((prev) => ({ ...prev, quantity: e.target.value }))
+                                  }
+                                />
+                              ) : (
+                                qty
+                              )}
+                            </td>
+                            <td style={{ width: "80px" }}>
+                              {isEditing ? (
+                                <input
+                                  type="number"
+                                  className="form-control form-control-sm"
+                                  min="0"
+                                  max="100"
+                                  step="any"
+                                  value={editExistingForm.discount_percentage}
+                                  onChange={(e) =>
+                                    setEditExistingForm((prev) => ({
+                                      ...prev,
+                                      discount_percentage: e.target.value,
+                                    }))
+                                  }
+                                />
+                              ) : disc ? (
+                                `${disc}%`
+                              ) : (
+                                "-"
+                              )}
+                            </td>
+                            <td className="fw-bold text-success">₹{displayTotal.toLocaleString()}</td>
+                            <td style={{ width: "125px" }}>
+                              {isEditing ? (
+                                <select
+                                  className="form-select form-select-sm"
+                                  value={editExistingForm.status}
+                                  onChange={(e) =>
+                                    setEditExistingForm((prev) => ({ ...prev, status: e.target.value }))
+                                  }
+                                >
+                                  {ITEM_STATUSES.map((st) => (
+                                    <option key={st} value={st}>
+                                      {st}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span
+                                  className={`badge ${
+                                    svc.status === "Completed"
+                                      ? "bg-success"
+                                      : svc.status === "Cancelled"
+                                      ? "bg-danger"
+                                      : "bg-info text-white"
+                                  }`}
+                                  style={{ fontSize: "10.5px" }}
+                                >
+                                  {svc.status || "In Progress"}
+                                </span>
+                              )}
+                            </td>
+                            <td className="text-end text-nowrap">
+                              {isEditing ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-success btn-sm py-0 px-2 me-1"
+                                    disabled={isSaving}
+                                    onClick={() => handleSaveExisting(svc)}
+                                    title="Save changes"
+                                  >
+                                    {isSaving ? (
+                                      <i className="fa fa-spinner fa-spin" />
+                                    ) : (
+                                      <i className="fa fa-check" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                    disabled={isSaving}
+                                    onClick={cancelEditExisting}
+                                    title="Cancel edit"
+                                  >
+                                    <i className="fa fa-times" />
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm text-primary p-1 me-1"
+                                    disabled={isSaving}
+                                    onClick={() => startEditExisting(svc)}
+                                    title="Edit Service Item"
+                                  >
+                                    <i className="fa fa-edit" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm text-danger p-1"
+                                    disabled={isSaving}
+                                    onClick={() => handleDeleteExisting(svc)}
+                                    title="Delete Service Item"
+                                  >
+                                    <i className="fa fa-trash-alt" />
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Quick Catalog Presets (Screenshot 2) */}
           <div className="card border-0 shadow-sm p-3 mb-3 bg-white" style={{ borderRadius: "10px" }}>
             <div className="d-flex justify-content-between align-items-center mb-2">
               <span className="small fw-bold text-dark">
                 <i className="fa fa-tags text-primary me-1" /> Quick Catalog Presets
               </span>
-              <small className="text-muted">Click to add service item</small>
+              <small className="text-muted">Click to add new service item</small>
             </div>
 
             <div className="d-flex flex-wrap gap-2">
               {displayCatalog.map((cat) => {
                 const active = isCatalogPresetActive(cat);
+                const alreadyAdded = isAlreadyAttachedPreset(cat);
                 return (
                   <button
                     key={cat.id || cat.service_code || cat.service_name}
                     type="button"
                     className={`gh-catalog-preset-btn ${active ? "active" : ""}`}
                     onClick={() => handleToggleCatalogPreset(cat)}
-                    title={active ? `Active: Click to remove ${cat.service_name}` : `Click to add ${cat.service_name}`}
+                    title={
+                      active
+                        ? `Selected to add: Click to remove ${cat.service_name}`
+                        : alreadyAdded
+                        ? `Already attached to booking (click to add another)`
+                        : `Click to add ${cat.service_name}`
+                    }
                   >
                     {active ? (
                       <i className="fa fa-check me-1" style={{ fontSize: "11px" }} />
+                    ) : alreadyAdded ? (
+                      <i className="fa fa-check-circle text-success me-1" style={{ fontSize: "11px" }} />
                     ) : null}
                     <span>{cat.service_name}</span>
                     <strong>
                       ₹{Number(cat.default_price || cat.price || 0).toLocaleString()}
                     </strong>
+                    {alreadyAdded && !active && (
+                      <span
+                        className="badge bg-success-subtle text-success border border-success-subtle ms-1"
+                        style={{ fontSize: "9.5px", padding: "1px 5px" }}
+                      >
+                        Added
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1020,6 +1531,150 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
             </div>
           </div>
 
+          {/* 4. Physiotherapy Bills */}
+          <div className="card border-0 shadow-sm p-3 mb-3 bg-white" style={{ borderRadius: "10px" }}>
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <div className="d-flex align-items-center gap-2">
+                <h6 className="fw-bold text-dark mb-0" style={{ fontSize: "14px" }}>
+                  <i className="fa fa-heartbeat text-info me-2" />
+                  4. Physiotherapy Bills ({physioServices.length})
+                </h6>
+                <span className="badge bg-light text-muted border fw-normal" style={{ fontSize: "11px" }}>
+                  Optional - add physiotherapy sessions
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-outline-warning btn-sm text-dark d-flex align-items-center gap-1"
+                onClick={addPhysioRow}
+              >
+                <i className="fa fa-plus" /> Add Record
+              </button>
+            </div>
+
+            <div className="d-flex flex-column gap-3 mt-2">
+              {physioServices.map((item, idx) => {
+                const rowBase = (Number(item.price_per_session) || 0) * (Number(item.sessions) || 1);
+                const rowDisc = ((Number(item.disc) || 0) * rowBase) / 100;
+                const rowFinal = Math.max(0, rowBase - rowDisc);
+
+                return (
+                  <div key={idx} className="p-3 border rounded bg-light">
+                    <div className="d-flex justify-content-between align-items-center mb-1">
+                      <span className="badge bg-info text-white" style={{ fontSize: "10.5px" }}>
+                        Physiotherapy #{idx + 1}
+                      </span>
+                      {(physioServices.length > 1 || item.physiotherapy_name || item.price_per_session) && (
+                        <button
+                          type="button"
+                          className="gh-btn-remove-row"
+                          onClick={() => removePhysioRow(idx)}
+                          title="Remove this physiotherapy record"
+                        >
+                          <i className="fa fa-trash-alt" />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="row g-2 align-items-center">
+                      <div className="col-md-3">
+                        <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
+                          Physiotherapy:
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="e.g. Knee Rehab Physiotherapy"
+                          value={item.physiotherapy_name}
+                          onChange={(e) => handlePhysioChange(idx, "physiotherapy_name", e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-md-2">
+                        <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
+                          Code:
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="SVC-PHYSIO"
+                          value={item.code}
+                          onChange={(e) => handlePhysioChange(idx, "code", e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-md-2">
+                        <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
+                          Price/Session (₹):
+                        </label>
+                        <input
+                          type="number"
+                          className="form-control form-control-sm"
+                          min="0"
+                          step="any"
+                          placeholder="Price"
+                          value={item.price_per_session}
+                          onChange={(e) => handlePhysioChange(idx, "price_per_session", e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-md-1">
+                        <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
+                          Sessions:
+                        </label>
+                        <input
+                          type="number"
+                          className="form-control form-control-sm"
+                          min="1"
+                          value={item.sessions}
+                          onChange={(e) => handlePhysioChange(idx, "sessions", e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-md-1">
+                        <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
+                          Discount %:
+                        </label>
+                        <input
+                          type="number"
+                          className="form-control form-control-sm"
+                          min="0"
+                          max="100"
+                          step="any"
+                          value={item.disc}
+                          onChange={(e) => handlePhysioChange(idx, "disc", e.target.value)}
+                        />
+                      </div>
+
+                      <div className="col-md-3 text-end">
+                        <label className="form-label text-muted mb-0 d-block" style={{ fontSize: "11px" }}>
+                          Total:
+                        </label>
+                        <strong className="text-success small d-block">
+                          ₹{rowFinal.toLocaleString()}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="row g-2 mt-1">
+                      <div className="col-md-12">
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Physiotherapy notes (e.g. Morning knee exercises)..."
+                          value={item.notes}
+                          onChange={(e) => handlePhysioChange(idx, "notes", e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Overall Services Discount (%) and Final Services Cost Breakdown */}
           <div className="card border-0 shadow-sm p-3 mb-3 bg-white" style={{ borderRadius: "10px" }}>
             <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -1029,6 +1684,9 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                 </div>
                 <div className="small text-muted">
                   Food & Meals: <strong className="text-dark">₹{foodSubtotal.toLocaleString()}</strong>
+                </div>
+                <div className="small text-muted">
+                  Physiotherapy: <strong className="text-dark">₹{physioSubtotal.toLocaleString()}</strong>
                 </div>
                 <div className="d-flex align-items-center gap-2">
                   <label className="form-label small fw-semibold text-dark mb-0">

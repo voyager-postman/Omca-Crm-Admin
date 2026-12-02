@@ -262,6 +262,10 @@ export function AdminLogin(props) {
           details: {
             _id: validId || cleanRefId || "referral_user",
             id: validId || cleanRefId || "referral_user",
+            staffUserId: details.staffUserId,
+            source: details.source,
+            staffRole: details.staffRole,
+            isReferrer: Boolean(details.isReferrer),
             referral_id: cleanRefId,
             name: details.name || "Referral Partner",
             email:

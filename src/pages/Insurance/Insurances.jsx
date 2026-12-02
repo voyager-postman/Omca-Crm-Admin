@@ -1435,7 +1435,7 @@ export default function Insurances() {
                   <h4>{detailInsurance?.name || myName}</h4>
                   <div className="d-flex align-items-center gap-3 mt-2 flex-wrap">
                     <span className="badge bg-light text-dark font-monospace">
-                      Insurance ID: {detailInsurance?.insurance_id || myInsuranceId || "—"}
+                      Organization ID: {detailInsurance?.organization_id || detailInsurance?.insurance_id || myInsuranceId || "—"}
                     </span>
                     {(detailInsurance?.phone || localStorage.getItem("phone")) && (
                       <span>
@@ -2074,10 +2074,8 @@ export default function Insurances() {
                 <table className="table insurance-table">
                   <thead>
                     <tr>
-                      <th>Insurance ID</th>
-                      <th>Partner Name</th>
-                      <th>Contact Info</th>
-                      <th>Email</th>
+                      <th>Partner / Organization</th>
+                      <th>Contact</th>
                       <th>Status</th>
                       <th>Linked Patients</th>
                       <th>Joined Date</th>
@@ -2087,14 +2085,14 @@ export default function Insurances() {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan="8" className="text-center py-5">
+                        <td colSpan="6" className="text-center py-5">
                           <CircularProgress size={36} />
                           <div className="mt-2 text-muted">Loading insurances...</div>
                         </td>
                       </tr>
                     ) : displayedInsurances.length === 0 ? (
                       <tr>
-                        <td colSpan="8" className="text-center py-5 text-muted">
+                        <td colSpan="6" className="text-center py-5 text-muted">
                           <i className="fa fa-folder-open-o fa-3x mb-2 text-secondary" />
                           <p className="mb-2">
                             {hasActiveFilter
@@ -2134,32 +2132,32 @@ export default function Insurances() {
                             className={item.isUnread ? "unread-row" : undefined}
                           >
                             <td>
-                              <span
-                                className="insurance-id-tag"
-                                style={{ cursor: "pointer" }}
-                                onClick={() => handleOpenDetails(item, matchingPatients)}
-                                title="Click to view partner details & patients"
-                              >
-                                {item.insurance_id || item.organization_id || `INS-${item.id}`}
-                              </span>
-                              <UnreadDot unread={item.isUnread === true} />
-                            </td>
-                            <td>
-                              <strong
-                                style={{
-                                  cursor: "pointer",
-                                  color: "#0284c7",
-                                }}
-                                onClick={() => handleOpenDetails(item, matchingPatients)}
-                                onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
-                                onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
-                                title="Click to view partner details & patients"
-                              >
-                                {item.name}
-                              </strong>
+                              <div className="d-flex align-items-center gap-2 flex-wrap">
+                                <span
+                                  className="insurance-id-tag"
+                                  style={{ cursor: "pointer" }}
+                                  onClick={() => handleOpenDetails(item, matchingPatients)}
+                                  title="Click to view partner details & patients"
+                                >
+                                  {item.organization_id || item.insurance_id || `INS-${item.id}`}
+                                </span>
+                                <strong
+                                  style={{
+                                    cursor: "pointer",
+                                    color: "#0284c7",
+                                  }}
+                                  onClick={() => handleOpenDetails(item, matchingPatients)}
+                                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
+                                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
+                                  title="Click to view partner details & patients"
+                                >
+                                  {item.name}
+                                </strong>
+                                <UnreadDot unread={item.isUnread === true} />
+                              </div>
                               {(item.organization_name || item.company_name) &&
                                 (item.organization_name || item.company_name) !== item.name && (
-                                  <div className="text-muted small">
+                                  <div className="text-muted small mt-1">
                                     {item.organization_name || item.company_name}
                                   </div>
                                 )}
@@ -2173,14 +2171,13 @@ export default function Insurances() {
                                 {item.phone_code ? `${item.phone_code} ` : ""}
                                 {item.phone}
                               </div>
-                            </td>
-                            <td>
-                              {item.email ? (
-                                <a href={`mailto:${item.email}`} className="text-decoration-none">
-                                  {item.email}
-                                </a>
-                              ) : (
-                                <span className="text-muted">—</span>
+                              {item.email && (
+                                <div className="small mt-1">
+                                  <i className="fa fa-envelope-o text-muted me-1" />
+                                  <a href={`mailto:${item.email}`} className="text-decoration-none">
+                                    {item.email}
+                                  </a>
+                                </div>
                               )}
                             </td>
                             <td>

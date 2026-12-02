@@ -2018,10 +2018,8 @@ export default function Referrals() {
                 <table className="table referral-table">
                   <thead>
                     <tr>
-                      <th>Referral ID</th>
-                      <th>Partner Name</th>
-                      <th>Contact Info</th>
-                      <th>Email</th>
+                      <th>Partner</th>
+                      <th>Contact</th>
                       <th>Status</th>
                       <th>Linked Patients</th>
                       <th>Joined Date</th>
@@ -2031,14 +2029,14 @@ export default function Referrals() {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan="8" className="text-center py-5">
+                        <td colSpan="6" className="text-center py-5">
                           <CircularProgress size={36} />
                           <div className="mt-2 text-muted">Loading referrals...</div>
                         </td>
                       </tr>
                     ) : displayedReferrals.length === 0 ? (
                       <tr>
-                        <td colSpan="8" className="text-center py-5 text-muted">
+                        <td colSpan="6" className="text-center py-5 text-muted">
                           <i className="fa fa-folder-open-o fa-3x mb-2 text-secondary" />
                           <p className="mb-2">
                             {hasActiveFilter
@@ -2078,31 +2076,42 @@ export default function Referrals() {
                             className={item.isUnread ? "unread-row" : undefined}
                           >
                             <td>
-                              <span
-                                className="referral-id-tag"
-                                style={{ cursor: "pointer" }}
-                                onClick={() => handleOpenDetails(item, matchingPatients)}
-                                title="Click to view partner details & patients"
-                              >
-                                {item.referral_id || `REF-${item.id}`}
-                              </span>
-                              <UnreadDot unread={item.isUnread === true} />
-                            </td>
-                            <td>
-                              <strong
-                                style={{
-                                  cursor: "pointer",
-                                  color: "#0284c7",
-                                }}
-                                onClick={() => handleOpenDetails(item, matchingPatients)}
-                                onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
-                                onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
-                                title="Click to view partner details & patients"
-                              >
-                                {item.name}
-                              </strong>
+                              <div className="d-flex align-items-center gap-2 flex-wrap">
+                                <span
+                                  className="referral-id-tag"
+                                  style={{ cursor: "pointer" }}
+                                  onClick={() => handleOpenDetails(item, matchingPatients)}
+                                  title="Click to view partner details & patients"
+                                >
+                                  {item.referral_id || `REF-${item.id}`}
+                                </span>
+                                <strong
+                                  style={{
+                                    cursor: "pointer",
+                                    color: "#0284c7",
+                                  }}
+                                  onClick={() => handleOpenDetails(item, matchingPatients)}
+                                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
+                                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
+                                  title="Click to view partner details & patients"
+                                >
+                                  {item.name}
+                                </strong>
+                                <UnreadDot unread={item.isUnread === true} />
+                              </div>
+                              {item.is_staff_referrer && (
+                                <div className="mt-1">
+                                  <span
+                                    className="badge bg-info-subtle text-info-emphasis border"
+                                    style={{ fontSize: "11px" }}
+                                  >
+                                    Staff Referrer
+                                    {item.staff_role ? ` • ${item.staff_role}` : ""}
+                                  </span>
+                                </div>
+                              )}
                               {item.role && (
-                                <div className="text-muted small">Role: {item.role}</div>
+                                <div className="text-muted small mt-1">Role: {item.role}</div>
                               )}
                             </td>
                             <td>
@@ -2111,14 +2120,13 @@ export default function Referrals() {
                                 {item.phone_code ? `${item.phone_code} ` : ""}
                                 {item.phone}
                               </div>
-                            </td>
-                            <td>
-                              {item.email ? (
-                                <a href={`mailto:${item.email}`} className="text-decoration-none">
-                                  {item.email}
-                                </a>
-                              ) : (
-                                <span className="text-muted">—</span>
+                              {item.email && (
+                                <div className="small mt-1">
+                                  <i className="fa fa-envelope-o text-muted me-1" />
+                                  <a href={`mailto:${item.email}`} className="text-decoration-none">
+                                    {item.email}
+                                  </a>
+                                </div>
                               )}
                             </td>
                             <td>

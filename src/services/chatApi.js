@@ -153,20 +153,24 @@ export const startChat = async (contactUserId, userId = crmUserId()) => {
   return unwrap(response) || response.data;
 };
 
-/** POST /chat/send — Supports text and multipart/form-data attachments */
+/** POST /chat/send — Supports text and multipart/form-data attachments + optional mentions */
 export const sendChatMessageRest = async ({
   message,
   chatId,
   contactUserId,
   attachment,
+  mentions,
   userId = crmUserId(),
 }) => {
+  const safeMentions = Array.isArray(mentions) && mentions.length > 0 ? mentions : null;
+
   if (attachment) {
     const formData = new FormData();
     if (userId) formData.append("userId", userId);
     if (chatId) formData.append("chatId", chatId);
     if (contactUserId != null) formData.append("contactUserId", String(contactUserId));
     if (message) formData.append("message", message);
+    if (safeMentions) formData.append("mentions", JSON.stringify(safeMentions));
     formData.append("attachment", attachment);
 
     const response = await axios.post(`${baseurl}chat/send`, formData, {
@@ -182,11 +186,40 @@ export const sendChatMessageRest = async ({
   if (message) body.message = message;
   if (chatId) body.chatId = chatId;
   if (contactUserId != null) body.contactUserId = String(contactUserId);
+  if (safeMentions) body.mentions = safeMentions;
 
   const response = await axios.post(`${baseurl}chat/send`, body, {
     headers: authHeaders(),
   });
   return unwrap(response) || response.data;
+};
+
+/** GET /chat/group/:chatId/members — Taggable group members for @autocomplete */
+export const fetchTaggableGroupMembers = async ({
+  chatId,
+  userId = crmUserId(),
+  search = "",
+  includeSelf = false,
+}) => {
+  if (!chatId) return [];
+  const params = {
+    includeSelf: String(includeSelf),
+  };
+  if (userId) params.userId = String(userId);
+  if (search && search.trim()) params.search = search.trim();
+
+  const response = await axios.get(
+    `${baseurl}chat/group/${encodeURIComponent(chatId)}/members`,
+    {
+      params,
+      headers: authHeaders(),
+    },
+  );
+  const rawList =
+    response?.data?.data ||
+    unwrap(response) ||
+    [];
+  return Array.isArray(rawList) ? rawList : [];
 };
 
 /** POST /chat/group/create (supports JSON or multipart/form-data with optional groupLogo & memberIds) */
@@ -307,6 +340,11 @@ export const addGroupMembers = async ({
     },
     { headers: authHeaders() },
   );
+  if (response?.data?.success === false) {
+    const err = new Error(response.data.message || "Failed to add members");
+    err.response = response;
+    throw err;
+  }
   return unwrap(response) || response.data;
 };
 
@@ -437,4 +475,73 @@ export const fetchPotentialMembers = async (search = "") => {
     console.error("Failed to fetch potential members:", err);
     return [];
   }
+};
+
+/** GET /crm/chat-allowed-roles */
+export const fetchPatientChatAllowedRoles = async () => {
+  const response = await axios.get(`${baseurl}crm/chat-allowed-roles`, {
+    headers: authHeaders(),
+  });
+  if (response?.data?.success === false) {
+    const err = new Error(response.data.message || "Failed to fetch patient chat allowed roles");
+    err.response = response;
+    throw err;
+  }
+  const top = response?.data || {};
+  const nested = top?.data || {};
+  return {
+    allowedRoles: Array.isArray(nested.allowedRoles)
+      ? nested.allowedRoles
+      : Array.isArray(top.allowedRoles)
+      ? top.allowedRoles
+      : [],
+    availableRoles: Array.isArray(nested.availableRoles)
+      ? nested.availableRoles
+      : Array.isArray(top.availableRoles)
+      ? top.availableRoles
+      : [],
+    defaultRoles: Array.isArray(nested.defaultRoles)
+      ? nested.defaultRoles
+      : Array.isArray(top.defaultRoles)
+      ? top.defaultRoles
+      : [],
+    updatedAt: nested.updatedAt ?? top.updatedAt ?? null,
+    updatedBy: nested.updatedBy ?? top.updatedBy ?? null,
+  };
+};
+
+/** PUT /crm/chat-allowed-roles */
+export const updatePatientChatAllowedRoles = async (allowedRoles) => {
+  const response = await axios.put(
+    `${baseurl}crm/chat-allowed-roles`,
+    { allowedRoles },
+    { headers: authHeaders() },
+  );
+  if (response?.data?.success === false) {
+    const err = new Error(response.data.message || "Failed to update patient chat allowed roles");
+    err.response = response;
+    throw err;
+  }
+  const top = response?.data || {};
+  const nested = top?.data || {};
+  return {
+    ...top,
+    allowedRoles: Array.isArray(nested.allowedRoles)
+      ? nested.allowedRoles
+      : Array.isArray(top.allowedRoles)
+      ? top.allowedRoles
+      : allowedRoles,
+    availableRoles: Array.isArray(nested.availableRoles)
+      ? nested.availableRoles
+      : Array.isArray(top.availableRoles)
+      ? top.availableRoles
+      : [],
+    defaultRoles: Array.isArray(nested.defaultRoles)
+      ? nested.defaultRoles
+      : Array.isArray(top.defaultRoles)
+      ? top.defaultRoles
+      : [],
+    updatedAt: nested.updatedAt ?? top.updatedAt ?? null,
+    updatedBy: nested.updatedBy ?? top.updatedBy ?? null,
+  };
 };

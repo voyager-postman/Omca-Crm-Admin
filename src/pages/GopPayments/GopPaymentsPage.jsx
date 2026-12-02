@@ -507,7 +507,7 @@ export default function GopPaymentsPage() {
                               </button>
                             )}
 
-                            {p.status !== "Settled" && p.status !== "Rejected" && (
+                            {p.status === "Approved" && (
                               <button
                                 type="button"
                                 className="btn btn-success btn-sm py-0 px-2 text-nowrap"

@@ -27,6 +27,7 @@ export default function EditStayInfoModal({
     rooms: 1,
     adults: 1,
     children: 0,
+    amount: "",
     payment_status: "Pending",
     status: "Pending",
     notes: "",
@@ -83,6 +84,12 @@ export default function EditStayInfoModal({
         rooms: record.rooms ?? 1,
         adults: record.adults ?? 1,
         children: record.children ?? 0,
+        amount:
+          record.amount ??
+          record.room_amount ??
+          record.room_payment_amount ??
+          record.payment_amount ??
+          "",
         payment_status: record.payment_status || "Pending",
         status: record.status || "Pending",
         notes: record.notes || record.remarks || "",
@@ -120,6 +127,7 @@ export default function EditStayInfoModal({
         rooms: formData.rooms,
         adults: formData.adults,
         children: formData.children,
+        amount: formData.amount,
         payment_status: formData.payment_status,
         status: formData.status,
         remarks: formData.notes,
@@ -328,7 +336,21 @@ export default function EditStayInfoModal({
               />
             </div>
 
-            <div className="col-md-6">
+            <div className="col-md-4">
+              <label className="form-label small fw-bold text-dark">Amount (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="amount"
+                placeholder="e.g. 3500.50"
+                value={formData.amount}
+                onChange={handleChange}
+                className="form-control"
+              />
+            </div>
+
+            <div className="col-md-4">
               <label className="form-label small fw-bold text-dark">Payment Status</label>
               <select
                 name="payment_status"
@@ -342,7 +364,7 @@ export default function EditStayInfoModal({
               </select>
             </div>
 
-            <div className="col-md-6">
+            <div className="col-md-4">
               <label className="form-label small fw-bold text-dark">Booking Status</label>
               <select
                 name="status"

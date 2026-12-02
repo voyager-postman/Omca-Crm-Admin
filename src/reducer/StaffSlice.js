@@ -119,6 +119,32 @@ export const ActiveStaffUser = createAsyncThunk(
   }
 );
 
+export const ToggleStaffReferrer = createAsyncThunk(
+  "staff/ToggleStaffReferrer",
+  async ({ id, isReferrer } = {}, { rejectWithValue }) => {
+    try {
+      const body =
+        isReferrer !== undefined ? { isReferrer: Boolean(isReferrer) } : {};
+      const response = await axios.post(
+        `${baseurl}toggle_staff_referrer/${encodeURIComponent(id)}`,
+        body,
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+      return response.data;
+    } catch (err) {
+      console.error("Error toggling staff referrer:", err.response?.data?.message);
+      return rejectWithValue(
+        err.response?.data || { message: "Failed to update referrer access" }
+      );
+    }
+  }
+);
+
 export const DeleteStaff = createAsyncThunk('staff/DeleteStaff',
   async (staffID, { rejectWithValue }) => {
       try {
@@ -229,6 +255,20 @@ const staffUserslice = createSlice({
       .addCase(DeleteStaff.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      })
+      .addCase(ToggleStaffReferrer.fulfilled, (state, action) => {
+        const updated = action.payload?.data;
+        if (!updated?._id) return;
+        state.staff = state.staff.map((user) =>
+          String(user._id) === String(updated._id)
+            ? {
+                ...user,
+                isReferrer: updated.isReferrer,
+                referral_id: updated.referral_id ?? user.referral_id,
+                referralId: updated.referralId ?? user.referralId,
+              }
+            : user
+        );
       })
   }
 })

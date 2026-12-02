@@ -10,12 +10,15 @@ import {
   fetchAllChatMessages,
   fetchChatUsers,
   fetchPotentialMembers,
+  fetchTaggableGroupMembers,
   handleChatApiError,
   markChatReadRest,
   removeGroupMember,
   sendChatMessageRest,
   startChat,
   updateGroupLogo,
+  fetchPatientChatAllowedRoles,
+  updatePatientChatAllowedRoles,
 } from "../../services/chatApi";
 import { markRecordRead } from "../../services/unreadApi";
 import { UnreadDot } from "../../components/NewTag";
@@ -27,14 +30,22 @@ import {
   onChatRead,
   onChatMemberAdded,
   onChatMemberRemoved,
+  onChatGroupCreated,
   onChatGroupUpdated,
+  onChatAllowedRolesUpdated,
+  onChatMention,
   onPresenceUpdate,
   requestPresence,
   sendChatMessageSocket,
   isChatSocketConnected,
 } from "../../services/chatSocket";
 import { onSosSocketStatus } from "../../services/sosSocket";
-import { getToken, getUserId } from "../../utils/authStorage";
+import {
+  getToken,
+  getUserId,
+  isAdminUser,
+  isSubAdminUser,
+} from "../../utils/authStorage";
 import { image } from "../../Basurl/Baseurl";
 import EmojiPicker from "emoji-picker-react";
 import "./Messages.css";
@@ -403,10 +414,10 @@ const normalizeChat = (item = {}) => {
   const profileImage = isGroup
     ? item.groupLogo || item.profileImage || null
     : other.profileImage ||
-      other.profile_image ||
-      other.image ||
-      item.profileImage ||
-      null;
+    other.profile_image ||
+    other.image ||
+    item.profileImage ||
+    null;
 
   const role =
     other.role ||
@@ -746,10 +757,34 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     }
   }
 
+  const messageType =
+    msg.messageType || msg.type || (callInfo ? "call" : "text");
+  const isSystemTextPattern =
+    isGroup &&
+    !attachment &&
+    !callInfo &&
+    (
+      /^.+\s+created\s+group\s+/i.test(text) ||
+      /^.+\s+added\s+.+\s+to\s+the\s+group$/i.test(text) ||
+      /^.+\s+removed\s+.+\s+from\s+the\s+group$/i.test(text) ||
+      /^.+\s+left\s+the\s+group$/i.test(text) ||
+      /^.+\s+(updated|changed|renamed)\s+(the\s+)?group/i.test(text)
+    );
+  const isSystemMessage =
+    msg.isSystemMessage === true ||
+    msg.isSystemMessage === "true" ||
+    ["group_created", "member_added", "member_removed", "group_updated"].includes(
+      String(messageType).toLowerCase(),
+    ) ||
+    isSystemTextPattern;
+
   return {
     _id: msgId,
     chatId: msg.chatId,
     message: text,
+    type: msg.type || messageType,
+    messageType,
+    isSystemMessage,
     callInfo,
     attachment,
     attachmentName,
@@ -762,9 +797,54 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     receiverRole,
     isRead,
     isGroup,
+    mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
     createdAt,
     mine,
   };
+};
+
+const renderMessageWithMentions = (text, mentions = [], isMine = false, selfUserId = "") => {
+  if (!text) return null;
+  if (!Array.isArray(mentions) || mentions.length === 0) {
+    return text;
+  }
+
+  const tokens = mentions
+    .map((m) => ({
+      ...m,
+      token: m?.mentionText || (m?.name ? `@${m.name}` : ""),
+    }))
+    .filter((m) => m.token);
+
+  if (tokens.length === 0) return text;
+
+  // Sort longest token first so "@TestUser VISHAL" matches before "@TestUser"
+  const sorted = [...tokens].sort((a, b) => b.token.length - a.token.length);
+  const escaped = sorted.map((m) => m.token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const regex = new RegExp(`(${escaped.join("|")})`, "gi");
+  const parts = String(text).split(regex);
+
+  return parts.map((part, idx) => {
+    const matched = sorted.find(
+      (m) => m.token.toLowerCase() === part.toLowerCase(),
+    );
+    if (!matched) {
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    }
+    const isSelf =
+      selfUserId &&
+      matched.userId != null &&
+      String(matched.userId) === String(selfUserId);
+    return (
+      <span
+        key={idx}
+        className={`crm-chat-mention-tag ${isMine ? "is-mine" : ""} ${isSelf ? "is-self" : ""}`}
+        title={matched.role ? `${matched.name} (${matched.role})` : matched.name}
+      >
+        {part}
+      </span>
+    );
+  });
 };
 
 const dedupeMessageList = (list = []) => {
@@ -914,6 +994,14 @@ export default function Messages() {
   }, [activeChat?.chatId]);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
+  const draftInputRef = useRef(null);
+  const [mentionPopupOpen, setMentionPopupOpen] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionAnchorIndex, setMentionAnchorIndex] = useState(-1);
+  const [mentionMembers, setMentionMembers] = useState([]);
+  const [mentionLoading, setMentionLoading] = useState(false);
+  const [mentionActiveIdx, setMentionActiveIdx] = useState(0);
+  const [selectedMentions, setSelectedMentions] = useState([]);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const [attachmentPreview, setAttachmentPreview] = useState(null);
   const [search, setSearch] = useState("");
@@ -986,6 +1074,7 @@ export default function Messages() {
   const [isAddMemberSectionOpen, setIsAddMemberSectionOpen] = useState(false);
   const [addMemberSelectedIds, setAddMemberSelectedIds] = useState([]);
   const [addingMembers, setAddingMembers] = useState(false);
+  const [addMemberError, setAddMemberError] = useState("");
   const [addMemberSearch, setAddMemberSearch] = useState("");
   const [addMemberType, setAddMemberType] = useState("all"); // 'all' | 'staff' | 'patient'
   const [addMemberUsers, setAddMemberUsers] = useState([]);
@@ -993,6 +1082,17 @@ export default function Messages() {
   const [addMemberPage, setAddMemberPage] = useState(1);
   const [addMemberHasMore, setAddMemberHasMore] = useState(false);
   const [addMemberLoadingMore, setAddMemberLoadingMore] = useState(false);
+
+  // Patient Chat Allowed Roles (Admin / Sub-Admin)
+  const canManagePatientChatRoles = isAdminUser() || isSubAdminUser();
+  const [isChatRolesModalOpen, setIsChatRolesModalOpen] = useState(false);
+  const [chatRolesLoading, setChatRolesLoading] = useState(false);
+  const [chatRolesSaving, setChatRolesSaving] = useState(false);
+  const [chatRolesError, setChatRolesError] = useState("");
+  const [availableChatRoles, setAvailableChatRoles] = useState([]);
+  const [defaultChatRoles, setDefaultChatRoles] = useState([]);
+  const [selectedChatRoles, setSelectedChatRoles] = useState([]);
+  const [chatRolesMeta, setChatRolesMeta] = useState({ updatedAt: null, updatedBy: null });
 
   // Emoji picker state
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -1042,10 +1142,10 @@ export default function Messages() {
           status: fresh.status,
           otherUser: curr.otherUser
             ? {
-                ...curr.otherUser,
-                isOnline: fresh.isOnline,
-                status: fresh.status,
-              }
+              ...curr.otherUser,
+              isOnline: fresh.isOnline,
+              status: fresh.status,
+            }
             : curr.otherUser,
         };
       });
@@ -1492,10 +1592,10 @@ export default function Messages() {
         setOutgoingCall((prev) =>
           prev
             ? {
-                ...prev,
-                callId: payload.callId,
-                statusText: "Ringing...",
-              }
+              ...prev,
+              callId: payload.callId,
+              statusText: "Ringing...",
+            }
             : null
         );
       }
@@ -1562,7 +1662,7 @@ export default function Messages() {
         toast.info(msg, { toastId, autoClose: 3500 });
       }
       if (crmUserId) {
-        fetchMissedCallsCount(crmUserId).then((cnt) => setMissedCallsCount(cnt)).catch(() => {});
+        fetchMissedCallsCount(crmUserId).then((cnt) => setMissedCallsCount(cnt)).catch(() => { });
       }
     });
 
@@ -1662,6 +1762,19 @@ export default function Messages() {
       setMessages((prev) =>
         prev.map((m) => (m.mine ? { ...m, isRead: true } : m)),
       );
+    });
+
+    const unsubMention = onChatMention((payload) => {
+      if (!payload) return;
+      const chatId = payload.chatId;
+      const senderId = String(payload.senderUserId || "");
+      if (senderId && senderId === String(crmUserId)) return;
+      if (activeChatIdRef.current !== chatId) {
+        const sender = payload.senderName || "Someone";
+        const grp = payload.groupName || "Group";
+        const preview = payload.message ? `: ${String(payload.message).slice(0, 60)}` : "";
+        toast.info(`${sender} mentioned you in ${grp}${preview}`);
+      }
     });
 
     const unsubPresence = onPresenceUpdate((p) => {
@@ -1795,6 +1908,28 @@ export default function Messages() {
       }
     });
 
+    const unsubGroupCreated = onChatGroupCreated((payload) => {
+      const groupData = payload?.data || payload;
+      const chatId = groupData?.chatId;
+      if (!chatId) {
+        loadChatList();
+        return;
+      }
+      const normalizedGroup = normalizeChat({
+        ...groupData,
+        isGroup: true,
+        status: "group",
+      });
+      setChats((prev) => {
+        if (prev.some((c) => c.chatId === chatId)) {
+          return prev.map((c) =>
+            c.chatId === chatId ? { ...c, ...normalizedGroup } : c,
+          );
+        }
+        return [normalizedGroup, ...prev];
+      });
+    });
+
     const unsubGroupUpdated = onChatGroupUpdated((payload) => {
       const { chatId, chatName, groupLogo } = payload || {};
       if (!chatId) return;
@@ -1826,14 +1961,30 @@ export default function Messages() {
       });
     });
 
+    const unsubAllowedRoles = onChatAllowedRolesUpdated((payload) => {
+      if (Array.isArray(payload?.allowedRoles)) {
+        setSelectedChatRoles(payload.allowedRoles);
+      }
+      if (payload?.updatedAt !== undefined) {
+        setChatRolesMeta((prev) => ({
+          ...prev,
+          updatedAt: payload.updatedAt,
+        }));
+      }
+      loadChatList();
+    });
+
     return () => {
       unsubStatus();
       unsubMsg();
       unsubRead();
+      unsubMention();
       unsubPresence();
       unsubMemberAdded();
       unsubMemberRemoved();
+      unsubGroupCreated();
       unsubGroupUpdated();
+      unsubAllowedRoles();
       unsubRinging();
       unsubAccepted();
       unsubRejected();
@@ -1851,7 +2002,7 @@ export default function Messages() {
     if (crmUserId) {
       fetchMissedCallsCount(crmUserId)
         .then((cnt) => setMissedCallsCount(cnt))
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [crmUserId]);
 
@@ -2335,6 +2486,137 @@ export default function Messages() {
     });
   }, [chats, search, chatFilterTab]);
 
+  // Reset @mention state when switching chats
+  useEffect(() => {
+    setMentionPopupOpen(false);
+    setMentionQuery("");
+    setMentionAnchorIndex(-1);
+    setMentionMembers([]);
+    setMentionActiveIdx(0);
+    setSelectedMentions([]);
+  }, [activeChat?.chatId]);
+
+  // Fetch taggable group members when @mention popup is open
+  useEffect(() => {
+    if (!mentionPopupOpen || !activeChat?.isGroup || !activeChat?.chatId) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setMentionLoading(true);
+      try {
+        const members = await fetchTaggableGroupMembers({
+          chatId: activeChat.chatId,
+          userId: crmUserId,
+          search: mentionQuery,
+          includeSelf: false,
+        });
+        if (!cancelled) {
+          setMentionMembers(members);
+          setMentionActiveIdx(0);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.warn("Failed to fetch taggable group members:", err);
+          setMentionMembers([]);
+        }
+      } finally {
+        if (!cancelled) setMentionLoading(false);
+      }
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [mentionPopupOpen, mentionQuery, activeChat?.chatId, activeChat?.isGroup, crmUserId]);
+
+  const handleDraftChange = (e) => {
+    const val = e.target.value;
+    setDraft(val);
+
+    if (!activeChat?.isGroup) {
+      if (mentionPopupOpen) setMentionPopupOpen(false);
+      return;
+    }
+
+    const cursorPos = e.target.selectionStart ?? val.length;
+    const textBeforeCursor = val.slice(0, cursorPos);
+    const match = textBeforeCursor.match(/(?:^|\s)@([^\s@]{0,40})$/);
+    if (match) {
+      const query = match[1] || "";
+      const atIdx = textBeforeCursor.lastIndexOf("@");
+      setMentionAnchorIndex(atIdx);
+      setMentionQuery(query);
+      setMentionPopupOpen(true);
+    } else if (mentionPopupOpen) {
+      setMentionPopupOpen(false);
+      setMentionQuery("");
+      setMentionAnchorIndex(-1);
+    }
+  };
+
+  const handleSelectMentionMember = (member) => {
+    if (!member) return;
+    const mentionText = member.mentionText || `@${member.name}`;
+    const inputEl = draftInputRef.current;
+    const cursorPos = inputEl?.selectionStart ?? draft.length;
+    const startIdx = mentionAnchorIndex >= 0 ? mentionAnchorIndex : draft.lastIndexOf("@", cursorPos);
+
+    if (startIdx >= 0) {
+      const before = draft.slice(0, startIdx);
+      const after = draft.slice(cursorPos);
+      const nextDraft = `${before}${mentionText} ${after}`;
+      setDraft(nextDraft);
+      const nextCursor = before.length + mentionText.length + 1;
+      setTimeout(() => {
+        if (draftInputRef.current) {
+          draftInputRef.current.focus();
+          draftInputRef.current.setSelectionRange(nextCursor, nextCursor);
+        }
+      }, 0);
+    } else {
+      setDraft((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${mentionText} `);
+    }
+
+    setSelectedMentions((prev) => {
+      const uid = String(member.userId);
+      if (prev.some((m) => String(m.userId) === uid)) return prev;
+      return [
+        ...prev,
+        {
+          userId: uid,
+          db: member.db,
+          name: member.name,
+          role: member.role,
+          mentionText,
+        },
+      ];
+    });
+    setMentionPopupOpen(false);
+    setMentionQuery("");
+    setMentionAnchorIndex(-1);
+  };
+
+  const handleComposerKeyDown = (e) => {
+    if (!mentionPopupOpen || mentionMembers.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setMentionActiveIdx((prev) => (prev + 1) % mentionMembers.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setMentionActiveIdx((prev) => (prev - 1 + mentionMembers.length) % mentionMembers.length);
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      e.preventDefault();
+      const chosen = mentionMembers[mentionActiveIdx] || mentionMembers[0];
+      if (chosen) handleSelectMentionMember(chosen);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setMentionPopupOpen(false);
+    }
+  };
+
   const handleSend = async (e) => {
     e?.preventDefault?.();
     const text = draft.trim();
@@ -2350,9 +2632,21 @@ export default function Messages() {
       return;
     }
 
+    const activeMentions = activeChat.isGroup
+      ? selectedMentions.filter((m) =>
+          text.toLowerCase().includes((m.mentionText || `@${m.name}`).toLowerCase()),
+        )
+      : [];
+    const mentionPayload = activeMentions.map((m) => ({
+      userId: m.userId,
+      mentionText: m.mentionText,
+    }));
+
     sendingRef.current = true;
     setSending(true);
     setDraft("");
+    setSelectedMentions([]);
+    setMentionPopupOpen(false);
     setShowEmojiPicker(false);
     handleClearAttachment();
 
@@ -2373,6 +2667,7 @@ export default function Messages() {
         isMine: true,
         isRead: false,
         isGroup: activeChat.isGroup,
+        mentions: activeMentions,
       },
       crmUserId,
     );
@@ -2400,6 +2695,7 @@ export default function Messages() {
           chatId: activeChat.chatId,
           contactUserId: activeChat.otherUser?.userId,
           attachment: file,
+          mentions: mentionPayload,
           userId: crmUserId,
         });
         const confirmedRaw =
@@ -2439,6 +2735,7 @@ export default function Messages() {
             message: text,
             chatId: activeChat.chatId,
             contactUserId: activeChat.otherUser?.userId,
+            mentions: mentionPayload,
           });
         }
         if (!sent) {
@@ -2446,6 +2743,7 @@ export default function Messages() {
             message: text,
             chatId: activeChat.chatId,
             contactUserId: activeChat.otherUser?.userId,
+            mentions: mentionPayload,
             userId: crmUserId,
           });
           const confirmedRaw =
@@ -2549,7 +2847,10 @@ export default function Messages() {
             : [String(crmUserId), ...selectedMemberIds.map(String)],
       });
 
-      setChats((prev) => [newGroup, ...prev]);
+      setChats((prev) => [
+        newGroup,
+        ...prev.filter((c) => c.chatId !== newGroup.chatId),
+      ]);
       await openConversation(newGroup);
     } catch (err) {
       console.error(err);
@@ -2570,8 +2871,8 @@ export default function Messages() {
         ...(removeLogo
           ? { groupLogo: "" }
           : file
-          ? { groupLogo: file }
-          : { groupLogo: activeChat.groupLogo || activeChat.profileImage || "" }),
+            ? { groupLogo: file }
+            : { groupLogo: activeChat.groupLogo || activeChat.profileImage || "" }),
         ...(rename !== undefined && String(rename).trim()
           ? { chatName: String(rename).trim() }
           : {}),
@@ -2599,8 +2900,8 @@ export default function Messages() {
         removeLogo
           ? "Group logo removed"
           : file
-          ? "Group logo updated"
-          : "Group details updated",
+            ? "Group logo updated"
+            : "Group details updated",
       );
     } catch (err) {
       console.error("Failed to update group logo/name:", err);
@@ -2614,16 +2915,28 @@ export default function Messages() {
   const handleAddMembersToActiveGroup = async () => {
     if (!activeChat?.chatId || addMemberSelectedIds.length === 0) return;
     setAddingMembers(true);
+    setAddMemberError("");
     try {
       const res = await addGroupMembers({
         userId: crmUserId,
         chatId: activeChat.chatId,
         memberIds: addMemberSelectedIds,
       });
+      if (res?.success === false) {
+        const errMsg = res?.message || "Failed to add members";
+        setAddMemberError(errMsg);
+        toast.error(errMsg);
+        Swal.fire({ icon: "error", title: "Cannot Add Member", text: errMsg });
+        return;
+      }
       if (res?.addedCount === 0) {
-        toast.info(res?.message || "All specified members are already in the group");
+        const infoMsg = res?.message || "All specified members are already in the group";
+        toast.info(infoMsg);
+        Swal.fire({ icon: "info", title: "Already in Group", text: infoMsg, timer: 1800, showConfirmButton: false });
       } else {
-        toast.success(res?.message || "Members added to group successfully!");
+        const successMsg = res?.message || "Members added to group successfully!";
+        toast.success(successMsg);
+        Swal.fire({ icon: "success", title: "Member Added", text: successMsg, timer: 1600, showConfirmButton: false });
       }
       const responseParticipants = Array.isArray(res?.participants)
         ? res.participants
@@ -2631,33 +2944,115 @@ export default function Messages() {
       const updatedMemberIds = responseParticipants
         ? responseParticipants.map((p) => String(p.userId || p.user_id || p._id || p.id))
         : Array.from(
-            new Set([...(activeChat.memberIds || []), ...addMemberSelectedIds]),
-          );
+          new Set([...(activeChat.memberIds || []), ...addMemberSelectedIds]),
+        );
+      const sysMsg = res?.systemMessage
+        ? normalizeMessage(res.systemMessage, crmUserId)
+        : null;
+      if (sysMsg && sysMsg._id && !seenMessageIdsRef.current.has(sysMsg._id)) {
+        seenMessageIdsRef.current.add(sysMsg._id);
+        setMessages((prev) => mergeIncomingMessage(prev, sysMsg));
+      }
       setActiveChat((prev) => ({
         ...prev,
         memberIds: updatedMemberIds,
         ...(responseParticipants ? { members: responseParticipants } : {}),
+        ...(sysMsg?.message ? { lastMessage: sysMsg.message, lastMessageAt: sysMsg.createdAt } : {}),
       }));
       setChats((prev) =>
         prev.map((c) =>
           c.chatId === activeChat.chatId
             ? {
-                ...c,
-                memberIds: updatedMemberIds,
-                ...(responseParticipants ? { members: responseParticipants } : {}),
-              }
+              ...c,
+              memberIds: updatedMemberIds,
+              ...(responseParticipants ? { members: responseParticipants } : {}),
+              ...(sysMsg?.message ? { lastMessage: sysMsg.message, lastMessageAt: sysMsg.createdAt } : {}),
+            }
             : c,
         ),
       );
       setAddMemberSelectedIds([]);
       setAddMemberSearch("");
+      setAddMemberError("");
       setIsAddMemberSectionOpen(false);
     } catch (err) {
       console.error("Error adding members to group:", err);
       const { message: errMsg } = handleChatApiError(err, "Failed to add members");
+      setAddMemberError(errMsg);
       toast.error(errMsg);
+      Swal.fire({ icon: "error", title: "Cannot Add Member", text: errMsg });
     } finally {
       setAddingMembers(false);
+    }
+  };
+
+  // Patient Chat Allowed Roles handlers
+  const openChatRolesModal = async () => {
+    setIsChatRolesModalOpen(true);
+    setChatRolesLoading(true);
+    setChatRolesError("");
+    try {
+      const data = await fetchPatientChatAllowedRoles();
+      setAvailableChatRoles(data.availableRoles || []);
+      setDefaultChatRoles(data.defaultRoles || []);
+      setSelectedChatRoles(data.allowedRoles || []);
+      setChatRolesMeta({
+        updatedAt: data.updatedAt || null,
+        updatedBy: data.updatedBy || null,
+      });
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(
+        err,
+        "Failed to load patient chat allowed roles",
+      );
+      setChatRolesError(errMsg);
+    } finally {
+      setChatRolesLoading(false);
+    }
+  };
+
+  const handleToggleChatRole = (roleName) => {
+    setChatRolesError("");
+    setSelectedChatRoles((prev) =>
+      prev.includes(roleName)
+        ? prev.filter((r) => r !== roleName)
+        : [...prev, roleName],
+    );
+  };
+
+  const handleResetDefaultChatRoles = () => {
+    if (defaultChatRoles.length === 0) return;
+    setChatRolesError("");
+    setSelectedChatRoles([...defaultChatRoles]);
+  };
+
+  const handleSaveChatRoles = async () => {
+    if (selectedChatRoles.length === 0) {
+      setChatRolesError("allowedRoles must contain at least one valid staff role");
+      return;
+    }
+    setChatRolesSaving(true);
+    setChatRolesError("");
+    try {
+      const res = await updatePatientChatAllowedRoles(selectedChatRoles);
+      setSelectedChatRoles(res.allowedRoles || selectedChatRoles);
+      if (res.availableRoles?.length) setAvailableChatRoles(res.availableRoles);
+      if (res.defaultRoles?.length) setDefaultChatRoles(res.defaultRoles);
+      setChatRolesMeta({
+        updatedAt: res.updatedAt || null,
+        updatedBy: res.updatedBy || null,
+      });
+      toast.success(res?.message || "Patient chat allowed roles updated successfully");
+      setIsChatRolesModalOpen(false);
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(
+        err,
+        "Failed to update patient chat allowed roles",
+      );
+      setChatRolesError(errMsg);
+      toast.error(errMsg);
+    } finally {
+      setChatRolesSaving(false);
     }
   };
 
@@ -2856,6 +3251,16 @@ export default function Messages() {
                     >
                       <i className="fa fa-users" /> New Group
                     </button>
+                    {canManagePatientChatRoles && (
+                      <button
+                        type="button"
+                        className="crm-chat-new-group-btn"
+                        onClick={openChatRolesModal}
+                        title="Configure staff roles patients can message"
+                      >
+                        <i className="fa fa-user-shield" /> Chat Roles
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -3226,7 +3631,16 @@ export default function Messages() {
                               </div>
                             )}
 
-                            {isCallEvent ? (
+                            {msg.isSystemMessage ? (
+                              <div className="crm-chat-system-msg text-center my-2 px-3">
+                                <span
+                                  className="badge bg-light text-muted border fw-normal px-3 py-1"
+                                  style={{ fontSize: "11.5px", borderRadius: "12px", whiteSpace: "normal" }}
+                                >
+                                  {msg.message}
+                                </span>
+                              </div>
+                            ) : isCallEvent ? (
                               <CallCardMessage
                                 msg={msg}
                                 currentUserId={crmUserId}
@@ -3308,7 +3722,16 @@ export default function Messages() {
                                   )}
 
                                   {/* Text message */}
-                                  {msg.message && <p>{msg.message}</p>}
+                                  {msg.message && (
+                                    <p>
+                                      {renderMessageWithMentions(
+                                        msg.message,
+                                        msg.mentions,
+                                        msg.mine,
+                                        crmUserId,
+                                      )}
+                                    </p>
+                                  )}
 
                                   <div className="crm-chat-meta">
                                     <time>{formatTime(msg.createdAt)}</time>
@@ -3327,6 +3750,68 @@ export default function Messages() {
                   {/* Composer with Attachment & Emoji support */}
                   {!userRemovedFromActiveChat && (
                     <div className="crm-chat-composer-wrap">
+                      {/* Group @Mention Autocomplete Popover */}
+                      {mentionPopupOpen && activeChat?.isGroup && (
+                        <div className="crm-chat-mention-popover">
+                          <div className="crm-chat-mention-popover-head">
+                            <span>
+                              <i className="fa fa-at me-1" /> Mention group member
+                            </span>
+                            {mentionLoading && (
+                              <i className="fa fa-spinner fa-spin" />
+                            )}
+                          </div>
+                          {!mentionLoading && mentionMembers.length === 0 ? (
+                            <div className="crm-chat-mention-empty">
+                              No matching members found
+                            </div>
+                          ) : (
+                            <div className="crm-chat-mention-list">
+                              {mentionMembers.map((member, idx) => (
+                                <button
+                                  key={`${member.userId}-${idx}`}
+                                  type="button"
+                                  className={`crm-chat-mention-item ${
+                                    idx === mentionActiveIdx ? "active" : ""
+                                  }`}
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    handleSelectMentionMember(member);
+                                  }}
+                                >
+                                  <ChatAvatar
+                                    name={member.name}
+                                    src={member.profileImage}
+                                    size="sm"
+                                  />
+                                  <div className="crm-chat-mention-meta">
+                                    <div className="crm-chat-mention-name-row">
+                                      <span className="crm-chat-mention-name">
+                                        {member.name}
+                                      </span>
+                                      {member.role && (
+                                        <RoleBadge role={member.role} size="xs" />
+                                      )}
+                                    </div>
+                                    {member.email && (
+                                      <div className="crm-chat-mention-email">
+                                        {member.email}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {member.isOnline && (
+                                    <span
+                                      className="crm-chat-mention-online"
+                                      title="Online"
+                                    />
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {/* Emoji Picker Popover */}
                       {showEmojiPicker && (
                         <div
@@ -3411,14 +3896,18 @@ export default function Messages() {
                         </button>
 
                         <input
+                          ref={draftInputRef}
                           type="text"
                           placeholder={
                             attachmentFile
                               ? "Add a caption (optional)…"
-                              : "Type a message…"
+                              : activeChat?.isGroup
+                                ? "Type a message… (use @ to mention)"
+                                : "Type a message…"
                           }
                           value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
+                          onChange={handleDraftChange}
+                          onKeyDown={handleComposerKeyDown}
                           disabled={sending}
                           autoComplete="off"
                         />
@@ -3646,7 +4135,7 @@ export default function Messages() {
                                   )}
                                   {cand.role &&
                                     String(cand.role).toLowerCase() !==
-                                      String(cand.userType || "").toLowerCase() && (
+                                    String(cand.userType || "").toLowerCase() && (
                                       <RoleBadge role={cand.role} size="sm" />
                                     )}
                                   {cand.userType && (
@@ -3795,22 +4284,25 @@ export default function Messages() {
                   <label className="mb-0 fw-bold">
                     Group Members ({activeChat.memberIds?.length || 0})
                   </label>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-primary py-0 px-2"
-                    style={{ fontSize: "12px", borderRadius: "4px" }}
-                    onClick={() => {
-                      setIsAddMemberSectionOpen((prev) => !prev);
-                      setAddMemberSearch("");
-                    }}
-                  >
-                    <i className={`fa ${isAddMemberSectionOpen ? "fa-minus" : "fa-plus"} me-1`} />
-                    {isAddMemberSectionOpen ? "Hide" : "Add Members"}
-                  </button>
+                  {String(activeChat.admin) === String(crmUserId) && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary py-0 px-2"
+                      style={{ fontSize: "12px", borderRadius: "4px" }}
+                      onClick={() => {
+                        setIsAddMemberSectionOpen((prev) => !prev);
+                        setAddMemberSearch("");
+                        setAddMemberError("");
+                      }}
+                    >
+                      <i className={`fa ${isAddMemberSectionOpen ? "fa-minus" : "fa-plus"} me-1`} />
+                      {isAddMemberSectionOpen ? "Hide" : "Add Members"}
+                    </button>
+                  )}
                 </div>
 
                 {/* Add Member inline selector */}
-                {isAddMemberSectionOpen && (
+                {String(activeChat.admin) === String(crmUserId) && isAddMemberSectionOpen && (
                   <div className="p-2 border rounded bg-light mb-3">
                     <small className="fw-semibold text-primary d-block mb-1">
                       Select Users to Add to Group:
@@ -3888,6 +4380,7 @@ export default function Messages() {
                                   className="d-flex align-items-center gap-2 p-1 border-bottom"
                                   style={{ cursor: "pointer" }}
                                   onClick={() => {
+                                    setAddMemberError("");
                                     setAddMemberSelectedIds((prev) =>
                                       prev.includes(String(cand.userId))
                                         ? prev.filter((id) => id !== String(cand.userId))
@@ -3908,7 +4401,7 @@ export default function Messages() {
                                       </span>
                                       {cand.role &&
                                         String(cand.role).toLowerCase() !==
-                                          String(cand.userType || "").toLowerCase() && (
+                                        String(cand.userType || "").toLowerCase() && (
                                           <RoleBadge role={cand.role} size="sm" />
                                         )}
                                       {cand.userType && (
@@ -3944,6 +4437,12 @@ export default function Messages() {
                         );
                       })()}
                     </div>
+                    {addMemberError && (
+                      <div className="alert alert-danger py-1 px-2 mt-2 mb-0" style={{ fontSize: "12px" }}>
+                        <i className="fa fa-exclamation-circle me-1" />
+                        {addMemberError}
+                      </div>
+                    )}
                     {addMemberSelectedIds.length > 0 && (
                       <button
                         type="button"
@@ -4110,27 +4609,24 @@ export default function Messages() {
               <div className="crm-user-filter-tabs">
                 <button
                   type="button"
-                  className={`crm-user-filter-tab ${
-                    newChatType === "all" ? "active" : ""
-                  }`}
+                  className={`crm-user-filter-tab ${newChatType === "all" ? "active" : ""
+                    }`}
                   onClick={() => setNewChatType("all")}
                 >
                   <i className="fa fa-th-large me-1" /> All Users
                 </button>
                 <button
                   type="button"
-                  className={`crm-user-filter-tab ${
-                    newChatType === "staff" ? "active" : ""
-                  }`}
+                  className={`crm-user-filter-tab ${newChatType === "staff" ? "active" : ""
+                    }`}
                   onClick={() => setNewChatType("staff")}
                 >
                   <i className="fa fa-user-tie me-1" /> Staff
                 </button>
                 <button
                   type="button"
-                  className={`crm-user-filter-tab ${
-                    newChatType === "patient" ? "active" : ""
-                  }`}
+                  className={`crm-user-filter-tab ${newChatType === "patient" ? "active" : ""
+                    }`}
                   onClick={() => setNewChatType("patient")}
                 >
                   <i className="fa fa-user-injured me-1" /> Patients
@@ -4193,9 +4689,8 @@ export default function Messages() {
                       return (
                         <div
                           key={user.userId}
-                          className={`crm-chat-user-item ${
-                            isSelf ? "is-self" : ""
-                          }`}
+                          className={`crm-chat-user-item ${isSelf ? "is-self" : ""
+                            }`}
                           onClick={() => {
                             if (!isSelf) handleSelectUserForChat(user);
                           }}
@@ -4203,9 +4698,8 @@ export default function Messages() {
                           <div className="crm-chat-avatar-wrap">
                             <ChatAvatar name={user.name} src={user.image} />
                             <span
-                              className={`crm-chat-status-dot ${
-                                user.isOnline ? "online" : "offline"
-                              }`}
+                              className={`crm-chat-status-dot ${user.isOnline ? "online" : "offline"
+                                }`}
                             />
                           </div>
                           <div className="crm-chat-user-info">
@@ -4304,6 +4798,139 @@ export default function Messages() {
                 onClick={() => setIsNewChatOpen(false)}
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PATIENT CHAT ALLOWED ROLES MODAL (Admin / Sub-Admin) */}
+      {isChatRolesModalOpen && (
+        <div
+          className="crm-chat-modal-backdrop"
+          onClick={() => !chatRolesSaving && setIsChatRolesModalOpen(false)}
+        >
+          <div
+            className="crm-chat-modal"
+            style={{ maxWidth: "460px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="crm-chat-modal-header">
+              <div>
+                <h4 className="mb-0">Patient Chat Allowed Roles</h4>
+                <small className="text-muted">
+                  Select which CRM staff roles patients are allowed to message 1-on-1.
+                </small>
+              </div>
+              <button
+                type="button"
+                className="crm-chat-modal-close"
+                onClick={() => !chatRolesSaving && setIsChatRolesModalOpen(false)}
+                aria-label="Close"
+              >
+                <i className="fa fa-times" />
+              </button>
+            </div>
+
+            <div className="crm-chat-modal-body">
+              {chatRolesError && (
+                <div className="alert alert-danger py-2 px-3 mb-3" style={{ fontSize: "12.5px" }}>
+                  <i className="fa fa-exclamation-circle me-1" />
+                  {chatRolesError}
+                </div>
+              )}
+
+              {chatRolesLoading ? (
+                <div className="text-center py-4 text-muted">
+                  <i className="fa fa-spinner fa-spin me-2" />
+                  Loading roles...
+                </div>
+              ) : (
+                <>
+                  <div className="d-flex justify-content-between align-items-center mb-2">
+                    <span className="small fw-semibold text-dark">
+                      Staff Roles ({selectedChatRoles.length} selected)
+                    </span>
+                    {defaultChatRoles.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-link p-0"
+                        style={{ fontSize: "12px" }}
+                        onClick={handleResetDefaultChatRoles}
+                        disabled={chatRolesSaving}
+                      >
+                        Reset to Defaults
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="border rounded p-2 bg-light" style={{ maxHeight: "260px", overflowY: "auto" }}>
+                    {availableChatRoles.length === 0 ? (
+                      <div className="text-muted small text-center py-2">
+                        No roles available.
+                      </div>
+                    ) : (
+                      availableChatRoles.map((roleName) => {
+                        const checked = selectedChatRoles.includes(roleName);
+                        return (
+                          <label
+                            key={roleName}
+                            className="d-flex align-items-center gap-2 p-2 mb-1 rounded bg-white border"
+                            style={{ cursor: "pointer", fontSize: "13px" }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleToggleChatRole(roleName)}
+                              disabled={chatRolesSaving}
+                            />
+                            <span className="fw-semibold text-dark flex-grow-1">{roleName}</span>
+                            {defaultChatRoles.includes(roleName) && (
+                              <span className="badge bg-light text-muted border" style={{ fontSize: "10px" }}>
+                                Default
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {(chatRolesMeta.updatedAt || chatRolesMeta.updatedBy) && (
+                    <div className="text-muted mt-2" style={{ fontSize: "11px" }}>
+                      Last updated
+                      {chatRolesMeta.updatedBy ? ` by ${chatRolesMeta.updatedBy}` : ""}
+                      {chatRolesMeta.updatedAt
+                        ? ` on ${new Date(chatRolesMeta.updatedAt).toLocaleString()}`
+                        : ""}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="crm-chat-modal-footer d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn btn-light btn-sm px-3"
+                onClick={() => setIsChatRolesModalOpen(false)}
+                disabled={chatRolesSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm px-4"
+                onClick={handleSaveChatRoles}
+                disabled={chatRolesLoading || chatRolesSaving}
+              >
+                {chatRolesSaving ? (
+                  <>
+                    <i className="fa fa-spinner fa-spin me-1" /> Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
               </button>
             </div>
           </div>
