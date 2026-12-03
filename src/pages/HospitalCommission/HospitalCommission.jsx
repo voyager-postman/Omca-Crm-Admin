@@ -983,15 +983,18 @@ export default function HospitalCommission() {
                         Hospital {appliedReportFilters.sortBy === "hospital_name" ? (appliedReportFilters.sortOrder === "asc" ? "↑" : "↓") : ""}
                       </th>
                       <th>Treatment</th>
+                      <th style={{ cursor: "pointer" }} onClick={() => handleSortReport("createdAt")}>
+                        Date {appliedReportFilters.sortBy === "createdAt" ? (appliedReportFilters.sortOrder === "asc" ? "↑" : "↓") : ""}
+                      </th>
                       <th className="text-end" style={{ cursor: "pointer" }} onClick={() => handleSortReport("total_bills")}>
-                        Total Bills
+                        Bills
                       </th>
                       <th className="text-end" style={{ cursor: "pointer" }} onClick={() => handleSortReport("total_payment")}>
-                        Total Payment
+                        Payment
                       </th>
                       <th className="text-center">Comm %</th>
                       <th className="text-end" style={{ cursor: "pointer" }} onClick={() => handleSortReport("omca_commission")}>
-                        OMCA Commission
+                        OMCA Comm.
                       </th>
                       <th className="text-end" style={{ cursor: "pointer" }} onClick={() => handleSortReport("paid_commission")}>
                         Paid
@@ -1006,37 +1009,60 @@ export default function HospitalCommission() {
                   <tbody>
                     {reportLoading ? (
                       <tr>
-                        <td colSpan="12" className="text-center py-5">
+                        <td colSpan="13" className="text-center py-5">
                           <CircularProgress size={32} />
                           <div className="text-muted small mt-2">Loading OMCA commission report...</div>
                         </td>
                       </tr>
                     ) : reportRows.length === 0 ? (
                       <tr>
-                        <td colSpan="12" className="text-center py-5 text-muted">
+                        <td colSpan="13" className="text-center py-5 text-muted">
                           No commission records found for the selected filters.
                         </td>
                       </tr>
                     ) : (
                       reportRows.map((row, idx) => (
                         <tr key={`${row.patient_id}-${row.treatment_id}-${idx}`}>
-                          <td>
-                            <div className="fw-bold text-dark">{row.patient_name || "—"}</div>
-                            <small className="text-muted font-monospace">{row.patient_id}</small>
+                          <td className="hc-col-patient">
+                            <div className="fw-bold text-dark hc-ellipsis" title={row.patient_name || ""}>
+                              {row.patient_name || "—"}
+                            </div>
+                            <small className="text-muted font-monospace hc-ellipsis">{row.patient_id}</small>
                           </td>
-                          <td>
-                            <div>{row.city || "—"}</div>
-                            <small className="text-muted">{row.country || "—"}</small>
+                          <td className="hc-col-location">
+                            <div className="hc-ellipsis" title={row.city || ""}>{row.city || "—"}</div>
+                            <small className="text-muted hc-ellipsis" title={row.country || ""}>{row.country || "—"}</small>
                           </td>
-                          <td>
-                            <div className="fw-semibold">{row.hospital_name || "—"}</div>
-                            {row.hospital_city && <small className="text-muted">{row.hospital_city}</small>}
+                          <td className="hc-col-hospital">
+                            <div className="fw-semibold hc-ellipsis" title={row.hospital_name || ""}>
+                              {row.hospital_name || "—"}
+                            </div>
+                            {row.hospital_city && (
+                              <small className="text-muted hc-ellipsis" title={row.hospital_city}>
+                                {row.hospital_city}
+                              </small>
+                            )}
                           </td>
-                          <td>
-                            <div className="fw-semibold">{row.treatment_name || "—"}</div>
-                            <small className="text-muted font-monospace">
+                          <td className="hc-col-treatment">
+                            <div className="fw-semibold hc-ellipsis" title={row.treatment_name || ""}>
+                              {row.treatment_name || "—"}
+                            </div>
+                            <small
+                              className="text-muted font-monospace hc-ellipsis"
+                              title={`${row.treatment_id || ""} ${row.treatment_status ? `• ${row.treatment_status}` : ""}`}
+                            >
                               {row.treatment_id} {row.treatment_status ? `• ${row.treatment_status}` : ""}
                             </small>
+                          </td>
+                          <td className="text-nowrap">
+                            {formatDateDisplay(
+                              row.date ||
+                                row.createdAt ||
+                                row.created_at ||
+                                row.treatment_date ||
+                                row.bill_date ||
+                                row.updatedAt,
+                            )}
                           </td>
                           <td className="text-end fw-semibold">₹{formatMoney(row.total_bills)}</td>
                           <td className="text-end text-primary fw-semibold">₹{formatMoney(row.total_payment)}</td>

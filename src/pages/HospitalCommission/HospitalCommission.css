@@ -131,25 +131,50 @@
 
 .hc-table {
   margin-bottom: 0;
-  font-size: 13px;
+  font-size: 12px;
+  width: 100%;
 }
 
 .hc-table thead th {
   background: #f8fafc;
   color: #334155;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 10.5px;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
   border-bottom: 2px solid #e2e8f0;
   white-space: nowrap;
-  padding: 12px 12px;
+  padding: 10px 6px;
+  vertical-align: middle;
 }
 
 .hc-table tbody td {
   vertical-align: middle;
-  padding: 11px 12px;
+  padding: 8px 6px;
   border-color: #f1f5f9;
+}
+
+.hc-ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hc-col-patient .hc-ellipsis {
+  max-width: 135px;
+}
+
+.hc-col-location .hc-ellipsis {
+  max-width: 85px;
+}
+
+.hc-col-hospital .hc-ellipsis {
+  max-width: 145px;
+}
+
+.hc-col-treatment .hc-ellipsis {
+  max-width: 145px;
 }
 
 .hc-status-badge {

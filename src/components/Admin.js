@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import { Outlet, useLocation } from 'react-router-dom';
 import { getAuthSessionId } from '../utils/authStorage';
+import OmcaPageLoader from './OmcaPageLoader';
 
 export default function AdminLayout() {
   const sessionKey = localStorage.getItem("_id") || getAuthSessionId() || "guest";
@@ -35,7 +36,9 @@ export default function AdminLayout() {
     <div className="main-wrapper">
       <Navbar key={`navbar-${sessionKey}`} />
       <Sidebar key={`sidebar-${sessionKey}`} />
-      <Outlet key={`outlet-${sessionKey}`} />
+      <Suspense fallback={<OmcaPageLoader inLayout />}>
+        <Outlet key={`outlet-${sessionKey}`} />
+      </Suspense>
       <div 
         className="sidebar-overlay" 
         onClick={handleOverlayClick}

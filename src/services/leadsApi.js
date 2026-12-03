@@ -594,8 +594,6 @@ export const normalizeLeadItem = (item = {}, type = "campaign") => {
       item.contact_email,
     ),
     phone: pickFirst(item.full_phone, item.fullPhone, phone),
-    phoneNumber,
-    countryCode,
     country: getCountryNameFromPhone(
       countryCode,
       pickFirst(item.full_phone, item.fullPhone, phone),
@@ -620,7 +618,6 @@ export const normalizeLeadItem = (item = {}, type = "campaign") => {
     leadSource: pickFirst(item.lead_source, item.leadSource, source),
     channelType: pickFirst(item.channel_type, traits._internal_lead_source),
     sourceUrl: pickFirst(traits.source_url, item.source_url),
-    sourceId: pickFirst(traits.source_id, item.source_id),
     alreadyExists,
     status,
     statusNotes: pickFirst(

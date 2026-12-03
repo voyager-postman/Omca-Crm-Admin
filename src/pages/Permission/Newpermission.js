@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import OmcaPageLoader from "../../components/OmcaPageLoader";
 import { useSelector, useDispatch } from "react-redux";
 import { GetAllNewPermission } from "../../reducer/NewpermissonsSlice";
 import { NewUpdatePermission } from "../../reducer/NewpermissonsSlice";
@@ -440,8 +441,16 @@ export default function PermissionPage() {
     }
   };
 
-  if (loading && activeTab === "endpoints") return <p>Loading...</p>;
-  if (error && activeTab === "endpoints") return <p>Error: {error}</p>;
+  if (loading && activeTab === "endpoints") return <OmcaPageLoader inLayout />;
+  if (error && activeTab === "endpoints") {
+    return (
+      <div className="page-wrapper">
+        <div className="content">
+          <div className="alert alert-danger m-3">Error: {error}</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-wrapper">

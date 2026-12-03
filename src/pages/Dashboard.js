@@ -9,7 +9,6 @@ import Swal from "sweetalert2";
 import { toast } from "react-toastify";
 import CaseListModal from "../components/Dashboard/CaseListModal";
 import TravelStatusModal from "../components/Common/TravelStatusModal";
-import DashboardAnalytics from "../components/Dashboard/DashboardAnalytics";
 import ActionRequiredSection, {
   mergeActionRequiredItems,
 } from "../components/Dashboard/ActionRequiredSection";
@@ -66,7 +65,6 @@ import {
 import {
   fetchMyCrmDashboardPermissions,
   extractPermissionsList,
-  isCrmDashboardSectionAllowed,
   isCrmDashboardAnySectionAllowed,
   isCrmDashboardItemAllowed,
 } from "../services/dashboardPermissionsApi";

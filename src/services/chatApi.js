@@ -153,16 +153,30 @@ export const startChat = async (contactUserId, userId = crmUserId()) => {
   return unwrap(response) || response.data;
 };
 
-/** POST /chat/send — Supports text and multipart/form-data attachments + optional mentions */
+/** POST /chat/send — Supports text and multipart/form-data attachments + optional mentions & WhatsApp */
 export const sendChatMessageRest = async ({
   message,
   chatId,
   contactUserId,
   attachment,
   mentions,
+  mentionedUserIds,
+  sendWhatsApp = false,
+  whatsappMode = "message",
+  targetUserIds,
   userId = crmUserId(),
 }) => {
   const safeMentions = Array.isArray(mentions) && mentions.length > 0 ? mentions : null;
+  const safeMentionedIds =
+    Array.isArray(mentionedUserIds) && mentionedUserIds.length > 0
+      ? mentionedUserIds.map(String)
+      : safeMentions
+        ? safeMentions.map((m) => String(typeof m === "object" ? m.userId : m)).filter(Boolean)
+        : null;
+  const safeTargets =
+    Array.isArray(targetUserIds) && targetUserIds.length > 0
+      ? targetUserIds.map(String)
+      : null;
 
   if (attachment) {
     const formData = new FormData();
@@ -171,6 +185,12 @@ export const sendChatMessageRest = async ({
     if (contactUserId != null) formData.append("contactUserId", String(contactUserId));
     if (message) formData.append("message", message);
     if (safeMentions) formData.append("mentions", JSON.stringify(safeMentions));
+    if (safeMentionedIds) formData.append("mentionedUserIds", JSON.stringify(safeMentionedIds));
+    if (sendWhatsApp) {
+      formData.append("sendWhatsApp", "true");
+      formData.append("whatsappMode", whatsappMode || "message");
+      if (safeTargets) formData.append("targetUserIds", JSON.stringify(safeTargets));
+    }
     formData.append("attachment", attachment);
 
     const response = await axios.post(`${baseurl}chat/send`, formData, {
@@ -187,11 +207,136 @@ export const sendChatMessageRest = async ({
   if (chatId) body.chatId = chatId;
   if (contactUserId != null) body.contactUserId = String(contactUserId);
   if (safeMentions) body.mentions = safeMentions;
+  if (safeMentionedIds) body.mentionedUserIds = safeMentionedIds;
+  if (sendWhatsApp) {
+    body.sendWhatsApp = true;
+    body.whatsappMode = whatsappMode || "message";
+    if (safeTargets) body.targetUserIds = safeTargets;
+  }
 
   const response = await axios.post(`${baseurl}chat/send`, body, {
     headers: authHeaders(),
   });
   return unwrap(response) || response.data;
+};
+
+/** POST /chat/messages/:messageId/send-whatsapp — Forward specific chat message to WhatsApp */
+export const sendMessageToWhatsApp = async ({
+  messageId,
+  userId = crmUserId(),
+  mode = "message",
+  targetUserIds,
+}) => {
+  if (!messageId) throw new Error("Valid messageId is required");
+  const body = {
+    userId: String(userId),
+    mode,
+  };
+  if (Array.isArray(targetUserIds) && targetUserIds.length > 0) {
+    body.targetUserIds = targetUserIds.map(String);
+  }
+  const response = await axios.post(
+    `${baseurl}chat/messages/${encodeURIComponent(messageId)}/send-whatsapp`,
+    body,
+    { headers: authHeaders() },
+  );
+  return response.data;
+};
+
+/** POST /chat/notify-whatsapp — Send standard OMCA app communication alert on WhatsApp */
+export const notifyChatWhatsApp = async ({
+  chatId,
+  contactUserId,
+  targetUserIds,
+  userId = crmUserId(),
+}) => {
+  const body = { userId: String(userId) };
+  if (chatId) body.chatId = chatId;
+  if (contactUserId != null) body.contactUserId = String(contactUserId);
+  if (Array.isArray(targetUserIds) && targetUserIds.length > 0) {
+    body.targetUserIds = targetUserIds.map(String);
+  }
+  const response = await axios.post(`${baseurl}chat/notify-whatsapp`, body, {
+    headers: authHeaders(),
+  });
+  return response.data;
+};
+
+/** PUT /chat/messages/:messageId — Edit a sent chat message */
+export const editChatMessageRest = async ({
+  messageId,
+  message,
+  userId = crmUserId(),
+}) => {
+  if (!messageId) throw new Error("Valid messageId is required");
+  const response = await axios.put(
+    `${baseurl}chat/messages/${encodeURIComponent(messageId)}`,
+    { userId: String(userId), message },
+    { headers: authHeaders() },
+  );
+  return unwrap(response) || response.data;
+};
+
+/** DELETE /chat/messages/:messageId — Delete a chat message ('everyone' | 'me') */
+export const deleteChatMessageRest = async ({
+  messageId,
+  deleteFor = "everyone",
+  userId = crmUserId(),
+}) => {
+  if (!messageId) throw new Error("Valid messageId is required");
+  const response = await axios.delete(
+    `${baseurl}chat/messages/${encodeURIComponent(messageId)}`,
+    {
+      data: { userId: String(userId), deleteFor },
+      headers: authHeaders(),
+    },
+  );
+  return unwrap(response) || response.data;
+};
+
+/** DELETE /chat/:chatId — Delete a conversation ('me' | 'everyone') */
+export const deleteChatConversationRest = async ({
+  chatId,
+  deleteFor = "me",
+  userId = crmUserId(),
+}) => {
+  if (!chatId) throw new Error("Valid chatId is required");
+  const response = await axios.delete(
+    `${baseurl}chat/${encodeURIComponent(chatId)}`,
+    {
+      data: {
+        userId: String(userId),
+        chatId,
+        deleteFor,
+      },
+      headers: authHeaders(),
+    },
+  );
+  return unwrap(response) || response.data;
+};
+
+/** POST /chat/list/delete — Delete selected chats or clear entire chat list */
+export const deleteChatListRest = async ({
+  chatIds = [],
+  deleteAll = false,
+  chatType = "all",
+  deleteFor = "me",
+  userId = crmUserId(),
+} = {}) => {
+  const body = {
+    userId: String(userId),
+    deleteFor,
+  };
+  if (deleteAll) {
+    body.deleteAll = true;
+    body.chatType = chatType || "all";
+  } else if (Array.isArray(chatIds) && chatIds.length > 0) {
+    body.chatIds = chatIds;
+  }
+  const response = await axios.post(`${baseurl}chat/list/delete`, body, {
+    headers: authHeaders(),
+  });
+  return response.data;
 };
 
 /** GET /chat/group/:chatId/members — Taggable group members for @autocomplete */

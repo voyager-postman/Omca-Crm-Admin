@@ -626,6 +626,7 @@ export default function Patient() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [onVaue, setOnVaue] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [seekerStatus, setSeekerStatus] = React.useState({});
   const [treatmentname, setTreatmentname] = useState([]);
   const { toPDF, targetRef } = usePDF({ filename: "Patient.pdf" });
@@ -1428,7 +1429,7 @@ export default function Patient() {
     return {
       page: overrides.page ?? page,
       limit: overrides.limit ?? rowsPerPage,
-      search: overrides.search ?? searchTerm,
+      search: overrides.search ?? debouncedSearchTerm,
       p_status: overrides.p_status ?? appliedFilters.p_status,
       patient_type_new:
         overrides.patient_type_new ?? appliedFilters.patient_type_new,
@@ -1519,13 +1520,25 @@ export default function Patient() {
   }, [typeFromUrl]);
 
   useEffect(() => {
+    const trimmed = searchTerm.trim();
+    if (!trimmed) {
+      setDebouncedSearchTerm("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearchTerm(trimmed);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
     if (!showActions) return;
     fetchPatientsList();
   }, [
     dispatch,
     page,
     rowsPerPage,
-    searchTerm,
+    debouncedSearchTerm,
     appliedFilters,
     orderBy,
     order,
@@ -2631,7 +2644,14 @@ export default function Patient() {
                       endAdornment: (
                         <InputAdornment position="end">
                           {searchTerm && (
-                            <IconButton onClick={() => setSearchTerm("")} size="small">
+                            <IconButton
+                              onClick={() => {
+                                setSearchTerm("");
+                                setDebouncedSearchTerm("");
+                                setPage(1);
+                              }}
+                              size="small"
+                            >
                               <ClearIcon fontSize="small" />
                             </IconButton>
                           )}

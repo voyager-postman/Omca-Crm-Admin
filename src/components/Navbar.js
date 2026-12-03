@@ -9,7 +9,7 @@ import { baseurl } from "../Basurl/Baseurl";
 import axios from "axios";
 import { useSelector } from "react-redux";
 import { GetUserData, clearUser } from "../reducer/userSlice";
-import { clearAuth, clearKnownUserId, isSocialMediaRole } from "../utils/authStorage";
+import { clearAuth, clearKnownUserId } from "../utils/authStorage";
 import { image } from "../Basurl/Baseurl";
 import EmergencyAlertModal from "../pages/EmergencyAlertModal";
 import { fetchSosDashboardAlerts } from "../services/sosApi";
@@ -64,7 +64,7 @@ const SOS_POLL_MS = 25000;
 export default function Navbar({ onDashboardRefresh } = {}) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { getuser, loading, error } = useSelector((state) => state.getuser);
+  const { getuser } = useSelector((state) => state.getuser);
   useEffect(() => {
     dispatch(GetUserData());
   }, [dispatch]);

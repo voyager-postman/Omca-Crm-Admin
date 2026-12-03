@@ -16,6 +16,11 @@ const groupCreatedListeners = new Set();
 const groupUpdatedListeners = new Set();
 const allowedRolesUpdatedListeners = new Set();
 const mentionListeners = new Set();
+const whatsappStatusListeners = new Set();
+const messageEditedListeners = new Set();
+const messageDeletedListeners = new Set();
+const conversationDeletedListeners = new Set();
+const chatListDeletedListeners = new Set();
 
 const notify = (set, payload) => {
   set.forEach((fn) => {
@@ -39,6 +44,11 @@ const onGroupCreated = (payload) => notify(groupCreatedListeners, payload);
 const onGroupUpdated = (payload) => notify(groupUpdatedListeners, payload);
 const onAllowedRolesUpdated = (payload) => notify(allowedRolesUpdatedListeners, payload);
 const onMention = (payload) => notify(mentionListeners, payload);
+const onWhatsAppStatus = (payload) => notify(whatsappStatusListeners, payload);
+const onMessageEdited = (payload) => notify(messageEditedListeners, payload);
+const onMessageDeleted = (payload) => notify(messageDeletedListeners, payload);
+const handleConversationDeleted = (payload) => notify(conversationDeletedListeners, payload);
+const handleChatListDeleted = (payload) => notify(chatListDeletedListeners, payload);
 
 /** Bind (or re-bind) chat events on the shared CRM socket. */
 const bindChatEventListeners = (sock) => {
@@ -57,6 +67,11 @@ const bindChatEventListeners = (sock) => {
   sock.off("chat:group_updated", onGroupUpdated);
   sock.off("chat:allowed_roles_updated", onAllowedRolesUpdated);
   sock.off("chat:mention", onMention);
+  sock.off("chat:whatsapp_status", onWhatsAppStatus);
+  sock.off("chat:message_edited", onMessageEdited);
+  sock.off("chat:message_deleted", onMessageDeleted);
+  sock.off("chat:conversation_deleted", handleConversationDeleted);
+  sock.off("chat:chat_list_deleted", handleChatListDeleted);
 
   sock.on("chat:message", onMessage);
   sock.on("chat:read", onRead);
@@ -70,6 +85,11 @@ const bindChatEventListeners = (sock) => {
   sock.on("chat:group_updated", onGroupUpdated);
   sock.on("chat:allowed_roles_updated", onAllowedRolesUpdated);
   sock.on("chat:mention", onMention);
+  sock.on("chat:whatsapp_status", onWhatsAppStatus);
+  sock.on("chat:message_edited", onMessageEdited);
+  sock.on("chat:message_deleted", onMessageDeleted);
+  sock.on("chat:conversation_deleted", handleConversationDeleted);
+  sock.on("chat:chat_list_deleted", handleChatListDeleted);
 };
 
 /**
@@ -106,13 +126,16 @@ export const leaveChatRoom = (chatId) => {
   sock.emit("leaveChat", { chatId });
 };
 
-export const sendChatMessageSocket = ({ message, chatId, contactUserId, mentions }) => {
+export const sendChatMessageSocket = ({ message, chatId, contactUserId, mentions, mentionedUserIds }) => {
   const sock = getSosSocket();
   if (!sock?.connected) return false;
   const payload = { message };
   if (chatId) payload.chatId = chatId;
   if (contactUserId != null) payload.contactUserId = String(contactUserId);
   if (Array.isArray(mentions) && mentions.length > 0) payload.mentions = mentions;
+  if (Array.isArray(mentionedUserIds) && mentionedUserIds.length > 0) {
+    payload.mentionedUserIds = mentionedUserIds.map(String);
+  }
   sock.emit("chat:send", payload);
   return true;
 };
@@ -182,4 +205,29 @@ export const onChatAllowedRolesUpdated = (listener) => {
 export const onChatMention = (listener) => {
   mentionListeners.add(listener);
   return () => mentionListeners.delete(listener);
+};
+
+export const onChatWhatsAppStatus = (listener) => {
+  whatsappStatusListeners.add(listener);
+  return () => whatsappStatusListeners.delete(listener);
+};
+
+export const onChatMessageEdited = (listener) => {
+  messageEditedListeners.add(listener);
+  return () => messageEditedListeners.delete(listener);
+};
+
+export const onChatMessageDeleted = (listener) => {
+  messageDeletedListeners.add(listener);
+  return () => messageDeletedListeners.delete(listener);
+};
+
+export const onChatConversationDeleted = (listener) => {
+  conversationDeletedListeners.add(listener);
+  return () => conversationDeletedListeners.delete(listener);
+};
+
+export const onChatListDeleted = (listener) => {
+  chatListDeletedListeners.add(listener);
+  return () => chatListDeletedListeners.delete(listener);
 };

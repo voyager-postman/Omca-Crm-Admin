@@ -162,7 +162,7 @@ export const PATIENT_AGING_STAGE_OPTIONS = [
   "Passed Away",
   "Cancel",
   "Treatment Completed",
-  "Waiting for Report",
+  "Waiting for Reports",
   "Waiting for Treatment Plan",
   "Waiting for Full Quotation",
   "Waiting for Foundation",
@@ -184,6 +184,8 @@ const AGING_STAGE_ALIASES = {
   passedaway: "Passed Away",
   "treatment completed": "Treatment Completed",
   "treatment_completed": "Treatment Completed",
+  "waiting for report": "Waiting for Reports",
+  "waiting for reports": "Waiting for Reports",
   none: "None",
 };
 

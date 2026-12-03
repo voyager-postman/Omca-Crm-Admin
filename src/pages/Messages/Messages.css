@@ -905,7 +905,7 @@
 .crm-chat-attachment-image-wrap {
   border-radius: 10px;
   overflow: hidden;
-  max-width: 100%;
+  max-width: min(260px, 100%);
   cursor: pointer;
   position: relative;
   border: 1px solid rgba(0, 0, 0, 0.08);
@@ -915,8 +915,9 @@
 
 .crm-chat-attachment-image {
   display: block;
-  max-width: 100%;
-  max-height: 280px;
+  width: 100%;
+  max-width: 260px;
+  max-height: 200px;
   object-fit: cover;
   transition: transform 0.2s ease;
 }
@@ -1080,7 +1081,7 @@
   }
 }
 
-.crm-chat-modal > form {
+.crm-chat-modal>form {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -1656,7 +1657,7 @@
     overflow: hidden;
   }
 
-  .crm-messages-layout > .content {
+  .crm-messages-layout>.content {
     height: calc(100vh - 60px);
     height: calc(100dvh - 60px);
     max-height: calc(100vh - 60px);
@@ -1768,7 +1769,7 @@
    Small Mobile Screens (Phones max-width: 576px)
    ========================================================================== */
 @media (max-width: 576px) {
-  .crm-messages-layout > .content {
+  .crm-messages-layout>.content {
     padding: 4px 6px 6px;
     height: calc(100vh - 54px);
     height: calc(100dvh - 54px);
@@ -1876,7 +1877,7 @@
     max-width: 360px;
   }
 
-  .crm-chat-emoji-picker-container > div {
+  .crm-chat-emoji-picker-container>div {
     width: 100% !important;
   }
 
@@ -2164,4 +2165,394 @@
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 4px;
+}
+
+/* Chat List System Preview & @Mention Badge */
+.crm-chat-preview-system {
+  font-style: italic;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.crm-chat-mention-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(2, 132, 199, 0.14);
+  color: #0284c7;
+  flex-shrink: 0;
+}
+
+.crm-chat-mention-badge.is-me {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* Chat-to-WhatsApp Actions & Delivery Indicator */
+.crm-chat-header-whatsapp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #86efac;
+  background: #f0fdf4;
+  color: #128c7e;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.crm-chat-header-whatsapp-btn i {
+  color: #25d366;
+  font-size: 14px;
+}
+
+.crm-chat-header-whatsapp-btn:hover:not(:disabled) {
+  background: #dcfce7;
+  border-color: #25d366;
+}
+
+.crm-chat-header-whatsapp-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.crm-chat-wa-sent-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
+.crm-chat-wa-sent-indicator .fa-check {
+  font-size: 8px;
+}
+
+.crm-chat-bubble-row.theirs .crm-chat-wa-sent-indicator {
+  color: #16a34a;
+}
+
+.crm-chat-bubble-row.mine .crm-chat-wa-sent-indicator {
+  color: #e0f2fe;
+}
+
+.crm-chat-bubble-hover-actions {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  margin: 0 8px;
+  padding: 3px 5px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.crm-chat-bubble-row.mine .crm-chat-bubble-hover-actions {
+  order: -1;
+}
+
+.crm-chat-bubble-row:hover .crm-chat-bubble-hover-actions,
+.crm-chat-bubble-hover-actions.is-busy {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.crm-chat-wa-hover-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #16a34a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.crm-chat-wa-hover-btn:hover:not(:disabled) {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.crm-chat-wa-toggle-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.crm-chat-wa-toggle-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #25d366;
+}
+
+.crm-chat-wa-toggle-btn.active {
+  background: #25d366;
+  color: #ffffff;
+}
+
+/* Edit & Delete Message Styles */
+.crm-chat-deleted-text {
+  font-style: italic;
+  opacity: 0.78;
+  font-size: 13px;
+}
+
+.crm-chat-edited-tag {
+  font-size: 10px;
+  font-style: italic;
+  opacity: 0.78;
+  margin-right: 4px;
+}
+
+.crm-chat-inline-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 280px;
+  width: 100%;
+}
+
+.crm-chat-inline-edit-textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.4;
+  font-size: 13.5px;
+  border-radius: 8px;
+}
+
+.crm-chat-inline-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.crm-chat-action-hover-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.crm-chat-action-hover-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  color: #0284c7;
+}
+
+.crm-chat-action-hover-btn.is-danger:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* Multi-select / Clear Chat List Bar */
+.crm-chat-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.crm-chat-bulk-bar .btn {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.crm-chat-select-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+
+.crm-chat-select-check input {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: #0284c7;
+}
+
+.crm-chat-list-item.is-selected {
+  background: #eff6ff;
+}
+
+/* MS Teams-style Message Context Dropdown Menu */
+.crm-chat-bubble-row {
+  position: relative;
+  z-index: 1;
+}
+
+.crm-chat-bubble-row.has-open-menu {
+  z-index: 100;
+}
+
+.crm-chat-bubble-hover-actions {
+  position: relative;
+}
+
+.crm-chat-msg-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  min-width: 180px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+  padding: 5px;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crm-chat-msg-menu.open-down {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.crm-chat-msg-menu.is-mine {
+  right: 0;
+}
+
+.crm-chat-msg-menu.is-theirs {
+  left: 0;
+}
+
+.crm-chat-msg-menu-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.crm-chat-msg-menu-item i {
+  width: 15px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.crm-chat-msg-menu-item:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.crm-chat-msg-menu-item.is-danger {
+  color: #dc2626;
+}
+
+.crm-chat-msg-menu-item.is-danger i {
+  color: #dc2626;
+}
+
+.crm-chat-msg-menu-item.is-danger:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.crm-chat-msg-menu-divider {
+  height: 1px;
+  background: #e2e8f0;
+  margin: 3px 6px;
+}
+
+/* Sidebar Conversation Row Hover Delete Button */
+.crm-chat-list-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11.5px;
+  padding: 0;
+  margin-left: 4px;
+  opacity: 0;
+  pointer-events: none;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.crm-chat-list-item:hover .crm-chat-list-delete-btn,
+.crm-chat-list-item:focus-within .crm-chat-list-delete-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.crm-chat-list-delete-btn:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* Group Sender Online/Offline Dot */
+.crm-chat-sender-presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.crm-chat-sender-presence-dot.online {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+}
+
+.crm-chat-sender-presence-dot.offline {
+  background: #cbd5e1;
 }

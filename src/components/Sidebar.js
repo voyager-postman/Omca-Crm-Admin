@@ -13,7 +13,6 @@ import { fetchAndApplyUserDetails } from "../services/userDetailsService";
 import {
   ACTIVITY_LOG_PERMISSION,
   hasActivityLogPermission,
-  hasDirectorMessagesPermission,
   hasReferralPermission,
   hasInsurancePermission,
   DIRECTOR_MESSAGES_PERMISSIONS,
@@ -213,6 +212,18 @@ export default function Sidebar() {
         permissions.includes("/app_users") ||
         permissions.includes("App_Users"),
     },
+    // {
+    //   path: "/OMCAF_Members",
+    //   actualPath: "/Admin/omcaf-members",
+    //   icon: "fa-id-card",
+    //   label: "OMCAF Members",
+    //   condition:
+    //     role === "Admin" ||
+    //     permissions.includes("/OMCAF_Members") ||
+    //     permissions.includes("/omcaf_members") ||
+    //     permissions.includes("/omcaf-members") ||
+    //     permissions.includes("OMCAF_Members"),
+    // },
     {
       path: "/Enquiries",
       actualPath: "/Admin/Inquiry",

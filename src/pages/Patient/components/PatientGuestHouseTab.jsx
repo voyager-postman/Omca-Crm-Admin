@@ -837,7 +837,9 @@ export default function PatientGuestHouseTab({ patient, patientId, userId }) {
                       {/* Status */}
                       <td>
                         <div>{getStatusBadge(rec.status)}</div>
-                        {rec.overall_payment_status && (
+                        {rec.overall_payment_status &&
+                          String(rec.overall_payment_status).trim().toLowerCase() !==
+                            String(rec.status || "").trim().toLowerCase() && (
                           <div className="mt-1">
                             <span
                               className={`badge ${

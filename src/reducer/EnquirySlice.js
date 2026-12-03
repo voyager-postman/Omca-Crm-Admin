@@ -287,7 +287,6 @@ export const ImportEnquirys = createAsyncThunk(
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("token")}`,
-            "Content-Type": "application/json",
             "Content-Type": "multipart/form-data",
           },
         }

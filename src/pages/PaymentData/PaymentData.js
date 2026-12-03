@@ -1215,6 +1215,11 @@ const INITIAL_FILTERS = {
   hospital: null,
   patient: null,
   treatment: null,
+  filterType: "all",
+  date: "",
+  startDate: "",
+  endDate: "",
+  dateField: "payment_Date",
 };
 
 export default function PaymentData() {
@@ -1343,6 +1348,19 @@ export default function PaymentData() {
       params.overall = sels.overall;
     } else if (params.treatment_id || params.patientId) {
       params.overall = "treatments";
+    }
+
+    if (sels.date) params.date = sels.date;
+    if (sels.startDate) params.startDate = sels.startDate;
+    if (sels.endDate) params.endDate = sels.endDate;
+    if (sels.filterType && sels.filterType !== "all") {
+      params.filterType = sels.filterType;
+    }
+    const hasDateFilter =
+      Boolean(sels.date || sels.startDate || sels.endDate) ||
+      Boolean(sels.filterType && sels.filterType !== "all");
+    if (hasDateFilter && sels.dateField) {
+      params.dateField = sels.dateField;
     }
 
     return omitEmpty(params);
@@ -3032,6 +3050,143 @@ export default function PaymentData() {
                           sx={autocompleteSx}
                         />
                       )}
+                    />
+                  </div>
+                </div>
+
+                {/* 6. Date Preset Filter */}
+                <div className="col-lg-2 col-md-4 col-sm-6 col-12">
+                  <div className="field-set">
+                    <label
+                      style={{
+                        color: "#1e3a8a",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        marginBottom: "6px",
+                        display: "block",
+                      }}
+                    >
+                      Date Preset
+                    </label>
+                    <select
+                      className="form-select form-select-sm"
+                      style={{ height: "40px", borderRadius: "6px", fontSize: "13px" }}
+                      value={filters.filterType || "all"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFilters((prev) => ({
+                          ...prev,
+                          filterType: val,
+                          date: "",
+                          startDate: "",
+                          endDate: "",
+                        }));
+                      }}
+                    >
+                      <option value="all">All Time</option>
+                      <option value="today">Today</option>
+                      <option value="yesterday">Yesterday</option>
+                      <option value="this_week">This Week</option>
+                      <option value="this_month">This Month</option>
+                      <option value="last_month">Last Month</option>
+                      <option value="this_year">This Year</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* 7. From Date */}
+                <div className="col-lg-2 col-md-4 col-sm-6 col-12">
+                  <div className="field-set">
+                    <label
+                      style={{
+                        color: "#1e3a8a",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        marginBottom: "6px",
+                        display: "block",
+                      }}
+                    >
+                      From Date
+                    </label>
+                    <input
+                      type="date"
+                      className="form-control form-control-sm"
+                      style={{ height: "40px", borderRadius: "6px", fontSize: "13px" }}
+                      value={filters.startDate || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFilters((prev) => ({
+                          ...prev,
+                          startDate: val,
+                          date: "",
+                          filterType: "all",
+                        }));
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* 8. To Date */}
+                <div className="col-lg-2 col-md-4 col-sm-6 col-12">
+                  <div className="field-set">
+                    <label
+                      style={{
+                        color: "#1e3a8a",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        marginBottom: "6px",
+                        display: "block",
+                      }}
+                    >
+                      To Date
+                    </label>
+                    <input
+                      type="date"
+                      className="form-control form-control-sm"
+                      style={{ height: "40px", borderRadius: "6px", fontSize: "13px" }}
+                      value={filters.endDate || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFilters((prev) => ({
+                          ...prev,
+                          endDate: val,
+                          date: "",
+                          filterType: "all",
+                        }));
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* 9. Single Date */}
+                <div className="col-lg-2 col-md-4 col-sm-6 col-12">
+                  <div className="field-set">
+                    <label
+                      style={{
+                        color: "#1e3a8a",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        marginBottom: "6px",
+                        display: "block",
+                      }}
+                    >
+                      Single Date
+                    </label>
+                    <input
+                      type="date"
+                      className="form-control form-control-sm"
+                      style={{ height: "40px", borderRadius: "6px", fontSize: "13px" }}
+                      value={filters.date || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFilters((prev) => ({
+                          ...prev,
+                          date: val,
+                          startDate: "",
+                          endDate: "",
+                          filterType: "all",
+                        }));
+                      }}
                     />
                   </div>
                 </div>

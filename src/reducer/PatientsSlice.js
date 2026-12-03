@@ -340,7 +340,6 @@ export const PainDService = createAsyncThunk(
       const response = await axios.post(`${baseurl}paid_service}`, {
         headers: {
           "Authorization": `Bearer ${localStorage.getItem("token")}`,
-          "Content-Type": "application/json",
           "Content-Type": "multipart/form-data",
         },
       });
@@ -441,16 +440,23 @@ const patientSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(GetAllPatients.pending, (state) => {
+      .addCase(GetAllPatients.pending, (state, action) => {
         state.loading = true;
         state.error = null;
+        state.activeRequestId = action.meta.requestId;
       })
      .addCase(GetAllPatients.fulfilled, (state, action) => {
+        if (state.activeRequestId && state.activeRequestId !== action.meta.requestId) {
+          return;
+        }
         state.loading = false;
         state.patient = action.payload.details;
         state.pagination = action.payload.pagination;
       })
       .addCase(GetAllPatients.rejected, (state, action) => {
+        if (state.activeRequestId && state.activeRequestId !== action.meta.requestId) {
+          return;
+        }
         state.loading = false;
         state.error = action.payload;
       })

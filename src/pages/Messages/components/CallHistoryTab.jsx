@@ -66,11 +66,8 @@ const CallHistoryTab = ({ onStartCall, onMissedCountChange }) => {
 
   // Mark missed calls read on tab mount
   useEffect(() => {
-    markMissedCallsRead()
-      .then(() => {
-        if (onMissedCountChange) onMissedCountChange(0);
-      })
-      .catch(() => {});
+    if (onMissedCountChange) onMissedCountChange(0);
+    markMissedCallsRead().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -1,100 +1,101 @@
 import "./App.css";
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from "react-router-dom";
-import React, { useState } from "react";
+import React, { Suspense, lazy } from "react";
 import { AdminLogin } from "./pages/authentication/AdminLogin";
 import { Forgot } from "./pages/authentication/Forgot";
-import Dashboard from "./pages/Dashboard";
-import Patient from "./pages/Patient/Patient";
-import Appointment from "./pages/Appointments/Appointments";
-import History from "./pages/History";
-import Reports from "./pages/Reports";
-import Earnings from "./pages/Earning";
-import PaymentData from "./pages/PaymentData/PaymentData";
-import HospitalCommission from "./pages/HospitalCommission/HospitalCommission";
-import GopPaymentsPage from "./pages/GopPayments/GopPaymentsPage";
-import EmployeeActivityDashboard from "./pages/ActivityLog/EmployeeActivityDashboard";
-import Inquiry from "./pages/Inquiry";
-import Treatments from "./pages/Treatments/Treatments";
-import Hospitals from "./pages/Hospitals/Hospitals";
-import Countries from "./pages/Countries/Countries";
-import Staff from "./pages/Staff/Staff";
-import Notifications from "./pages/Notifications";
-import Settings from "./pages/Settings";
-import Profile from "./pages/Profile";
-import EditProfile from "./pages/EditProfile";
-import AddAppointments from "./pages/Appointments/AddAppointments";
-import EditAppointments from "./pages/Appointments/EditAppointments";
-import AddPatient from "./pages/Patient/AddPatient";
-import EditPatient from "./pages/Patient/EditPatient";
-import AddTreatments from "./pages/Treatments/AddTreatments";
-import EditTreatments from "./pages/Treatments/EditTreatments";
-import AddStaff from "./pages/Staff/AddStaff";
-import EditStaff from "./pages/Staff/EditStaff";
-import AddCountries from "./pages/Countries/AddCountries";
-import EditCountries from "./pages/Countries/EditCountries";
-import AddHospitals from "./pages/Hospitals/AddHospitals";
-import EditHospitals from "./pages/Hospitals/EditHospitals";
 import { Provider } from "react-redux";
 import { store } from "./store/store";
 import Main from "./components/Admin";
 import Protected from "./components/Protected";
-import Permission from "../src/pages/Permission/Permission";
-import PatientDetail from "./pages/Patient/PatientDetail";
-import AddEnquiry from "./pages/Enquiry/AddEnquiry";
-import EditEnquiry from "./pages/Enquiry/EditEnquiry";
-import AddPatientTreatment from "./pages/Patient/AddPatientTreatment";
-import Services from "./pages/Services Section/AllServices";
-import AddServices from "../src/pages/Services Section/AddServices";
-import ChnagePassword from "./pages/ChnagePassword";
-import { AuthOpt } from "./pages/authentication/AuthOpt";
-import { ResetPassword } from "./pages/authentication/ResetPassword";
-import EnquiryDetail from "./pages/Enquiry/EnquiryDetail";
-import Newpermission from "./pages/Permission/Newpermission";
-import EditService from "./pages/Services Section/EditService";
-import Totaluser from "./pages/Hospitals/Totaluser";
-import PAymentpdf from "./pages/Patient/PAymentpdf";
-import Pagefilterdata from "./pages/Pagefilterdata";
-import ActivityTracker from "./pages/ActivityTracker";
-import ActivityUser from "./pages/ActivityUser";
-import Currency from "./pages/Currency/Currency";
-import Addcurrency from "./pages/Currency/Addcurrency";
-import EditCurrency from "./pages/Currency/EditCurrency";
-import GerGeneralEnquiry from "./pages/Genera Enquiry/GerGeneralEnquiry";
-import EditPatientTreatment from "./pages/Patient/EditPatientTreatment";
 import IdleLogout from "./Idlegout";
 import SessionSync from "./components/SessionSync";
-import Ambulanceserviceview from "./pages/Enquiry/Ambulanceserviceview";
-import EnquiryDetailAmbulance from "./pages/Enquiry/EnquiryDetailAmbulance";
-import AmbulanceRequestForm from "./pages/Enquiry/AmbulanceRequestForm";
-import AirAmbulanceRequestForm from "./pages/Enquiry/AirAmbulanceRequestForm";
-import TreatmentEstimateForm from "./pages/Enquiry/TreatmentEstimateForm";
-import Airambulanceview from "./pages/Enquiry/Airambulanceview";
-import Medicalescortservice from "./pages/Enquiry/Medicalescortservice";
-import SosDetail from "./pages/Enquiry/SosDetail";
-import GerGeneraalEnquiry from "./pages/Genera Enquiry/GerGeneralEnquiry";
-import GeneralEnquiryRequestForm from "./pages/Genera Enquiry/GeneralEnquiryRequestForm";
-import ActivityLog from "./pages/ActivityLog/ActivityLog";
-import ActivityLogDetail from "./pages/ActivityLog/ActivityLogDetail";
-import Roles from "./pages/Roles/Roles";
-import Nopermission from "./pages/Nopermission";
-import Messages from "./pages/Messages/Messages";
-import PatientTravel from "./pages/Patient/PatientTravel";
-import GuestHouses from "./pages/GuestHouses/GuestHouses";
-import Orders from "./pages/Orders/Orders";
-import OrderDetail from "./pages/Orders/OrderDetail";
-import CreateOrder from "./pages/Orders/CreateOrder";
-import DirectorMessages from "./pages/DirectorMessages/DirectorMessages";
-import Referrals from "./pages/Referral/Referrals";
-import Insurances from "./pages/Insurance/Insurances";
-import Physiotherapy from "./pages/Physiotherapy/Physiotherapy";
-import GuestHouseServices from "./pages/GuestHouseServices/GuestHouseServices";
-import AppUsers from "./pages/AppUsers/AppUsers";
-import PartnerRolesStaffPage from "./pages/PartnerAccess/PartnerRolesStaffPage";
+import { AuthOpt } from "./pages/authentication/AuthOpt";
+import { ResetPassword } from "./pages/authentication/ResetPassword";
 import GlobalCallNotificationManager from "./components/GlobalCallNotificationManager";
 import ErrorBoundary from "./components/ErrorBoundary";
+import OmcaPageLoader from "./components/OmcaPageLoader";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Patient = lazy(() => import("./pages/Patient/Patient"));
+const Appointment = lazy(() => import("./pages/Appointments/Appointments"));
+const History = lazy(() => import("./pages/History"));
+const Reports = lazy(() => import("./pages/Reports"));
+const Earnings = lazy(() => import("./pages/Earning"));
+const PaymentData = lazy(() => import("./pages/PaymentData/PaymentData"));
+const HospitalCommission = lazy(() => import("./pages/HospitalCommission/HospitalCommission"));
+const GopPaymentsPage = lazy(() => import("./pages/GopPayments/GopPaymentsPage"));
+const EmployeeActivityDashboard = lazy(() => import("./pages/ActivityLog/EmployeeActivityDashboard"));
+const Inquiry = lazy(() => import("./pages/Inquiry"));
+const Treatments = lazy(() => import("./pages/Treatments/Treatments"));
+const Hospitals = lazy(() => import("./pages/Hospitals/Hospitals"));
+const Countries = lazy(() => import("./pages/Countries/Countries"));
+const Staff = lazy(() => import("./pages/Staff/Staff"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Profile = lazy(() => import("./pages/Profile"));
+const EditProfile = lazy(() => import("./pages/EditProfile"));
+const AddAppointments = lazy(() => import("./pages/Appointments/AddAppointments"));
+const EditAppointments = lazy(() => import("./pages/Appointments/EditAppointments"));
+const AddPatient = lazy(() => import("./pages/Patient/AddPatient"));
+const EditPatient = lazy(() => import("./pages/Patient/EditPatient"));
+const AddTreatments = lazy(() => import("./pages/Treatments/AddTreatments"));
+const EditTreatments = lazy(() => import("./pages/Treatments/EditTreatments"));
+const AddStaff = lazy(() => import("./pages/Staff/AddStaff"));
+const EditStaff = lazy(() => import("./pages/Staff/EditStaff"));
+const AddCountries = lazy(() => import("./pages/Countries/AddCountries"));
+const EditCountries = lazy(() => import("./pages/Countries/EditCountries"));
+const AddHospitals = lazy(() => import("./pages/Hospitals/AddHospitals"));
+const EditHospitals = lazy(() => import("./pages/Hospitals/EditHospitals"));
+const Permission = lazy(() => import("../src/pages/Permission/Permission"));
+const PatientDetail = lazy(() => import("./pages/Patient/PatientDetail"));
+const AddEnquiry = lazy(() => import("./pages/Enquiry/AddEnquiry"));
+const EditEnquiry = lazy(() => import("./pages/Enquiry/EditEnquiry"));
+const AddPatientTreatment = lazy(() => import("./pages/Patient/AddPatientTreatment"));
+const Services = lazy(() => import("./pages/Services Section/AllServices"));
+const AddServices = lazy(() => import("../src/pages/Services Section/AddServices"));
+const ChnagePassword = lazy(() => import("./pages/ChnagePassword"));
+const EnquiryDetail = lazy(() => import("./pages/Enquiry/EnquiryDetail"));
+const Newpermission = lazy(() => import("./pages/Permission/Newpermission"));
+const EditService = lazy(() => import("./pages/Services Section/EditService"));
+const Totaluser = lazy(() => import("./pages/Hospitals/Totaluser"));
+const PAymentpdf = lazy(() => import("./pages/Patient/PAymentpdf"));
+const Pagefilterdata = lazy(() => import("./pages/Pagefilterdata"));
+const ActivityTracker = lazy(() => import("./pages/ActivityTracker"));
+const ActivityUser = lazy(() => import("./pages/ActivityUser"));
+const Currency = lazy(() => import("./pages/Currency/Currency"));
+const Addcurrency = lazy(() => import("./pages/Currency/Addcurrency"));
+const EditCurrency = lazy(() => import("./pages/Currency/EditCurrency"));
+const EditPatientTreatment = lazy(() => import("./pages/Patient/EditPatientTreatment"));
+const Ambulanceserviceview = lazy(() => import("./pages/Enquiry/Ambulanceserviceview"));
+const EnquiryDetailAmbulance = lazy(() => import("./pages/Enquiry/EnquiryDetailAmbulance"));
+const AmbulanceRequestForm = lazy(() => import("./pages/Enquiry/AmbulanceRequestForm"));
+const AirAmbulanceRequestForm = lazy(() => import("./pages/Enquiry/AirAmbulanceRequestForm"));
+const TreatmentEstimateForm = lazy(() => import("./pages/Enquiry/TreatmentEstimateForm"));
+const Airambulanceview = lazy(() => import("./pages/Enquiry/Airambulanceview"));
+const Medicalescortservice = lazy(() => import("./pages/Enquiry/Medicalescortservice"));
+const SosDetail = lazy(() => import("./pages/Enquiry/SosDetail"));
+const GerGeneraalEnquiry = lazy(() => import("./pages/Genera Enquiry/GerGeneralEnquiry"));
+const GeneralEnquiryRequestForm = lazy(() => import("./pages/Genera Enquiry/GeneralEnquiryRequestForm"));
+const ActivityLog = lazy(() => import("./pages/ActivityLog/ActivityLog"));
+const ActivityLogDetail = lazy(() => import("./pages/ActivityLog/ActivityLogDetail"));
+const Roles = lazy(() => import("./pages/Roles/Roles"));
+const Nopermission = lazy(() => import("./pages/Nopermission"));
+const Messages = lazy(() => import("./pages/Messages/Messages"));
+const PatientTravel = lazy(() => import("./pages/Patient/PatientTravel"));
+const GuestHouses = lazy(() => import("./pages/GuestHouses/GuestHouses"));
+const Orders = lazy(() => import("./pages/Orders/Orders"));
+const OrderDetail = lazy(() => import("./pages/Orders/OrderDetail"));
+const CreateOrder = lazy(() => import("./pages/Orders/CreateOrder"));
+const DirectorMessages = lazy(() => import("./pages/DirectorMessages/DirectorMessages"));
+const Referrals = lazy(() => import("./pages/Referral/Referrals"));
+const Insurances = lazy(() => import("./pages/Insurance/Insurances"));
+const Physiotherapy = lazy(() => import("./pages/Physiotherapy/Physiotherapy"));
+const GuestHouseServices = lazy(() => import("./pages/GuestHouseServices/GuestHouseServices"));
+const AppUsers = lazy(() => import("./pages/AppUsers/AppUsers"));
+const OmcafMembers = lazy(() => import("./pages/OmcafMembers/OmcafMembers"));
+const PartnerRolesStaffPage = lazy(() => import("./pages/PartnerAccess/PartnerRolesStaffPage"));
 
 function App() {
-  console.log("22/04/25");
   return (
     <>
       <Provider store={store}>
@@ -103,6 +104,7 @@ function App() {
             <IdleLogout timeout={900000} />
             <SessionSync />
             <GlobalCallNotificationManager />
+            <Suspense fallback={<OmcaPageLoader />}>
             <Routes>
             <Route path="/" element={<AdminLogin />} />
             <Route path="/referral-login" element={<AdminLogin initialTab="referral" />} />
@@ -132,6 +134,8 @@ function App() {
               />
               <Route index path="/Admin/app-users" element={<AppUsers />} />
               <Route index path="/Admin/App_Users" element={<AppUsers />} />
+              <Route index path="/Admin/omcaf-members" element={<OmcafMembers />} />
+              <Route index path="/Admin/OMCAF_Members" element={<OmcafMembers />} />
               <Route index path="/Admin/partner-roles-staff" element={<PartnerRolesStaffPage />} />
               <Route index path="/Admin/patients" element={<Patient />} />
               <Route index path="/Admin/patient-travel" element={<PatientTravel />} />
@@ -460,6 +464,7 @@ function App() {
               element={<OrderDetailsRedirect />}
             />
           </Routes>
+          </Suspense>
           </ErrorBoundary>
         </Router>
       </Provider>

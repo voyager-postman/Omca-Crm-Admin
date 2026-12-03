@@ -45,7 +45,7 @@ export const fetchCallHistory = async ({
         filter,
       },
       headers: authHeaders(),
-      timeout: 2000,
+      timeout: 8000,
     });
     return response?.data || { success: true, data: [], pagination: {} };
   } catch (err) {
@@ -68,7 +68,7 @@ export const fetchMissedCallsCount = async (userId = crmUserId()) => {
     const response = await axios.get(`${baseurl}call/missed-count`, {
       params: { userId: String(userId) },
       headers: authHeaders(),
-      timeout: 2000,
+      timeout: 8000,
     });
     return response?.data?.data?.missedCount ?? response?.data?.missedCount ?? 0;
   } catch (_) {
@@ -88,11 +88,12 @@ export const markMissedCallsRead = async ({ userId = crmUserId(), callId } = {})
     if (callId) payload.callId = callId;
     const response = await axios.post(`${baseurl}call/mark-read`, payload, {
       headers: authHeaders(),
-      timeout: 2000,
+      timeout: 8000,
     });
     return response?.data || { success: true };
-  } catch (_) {
-    return { success: true };
+  } catch (err) {
+    console.warn("markMissedCallsRead failed:", err?.message);
+    return { success: false };
   }
 };
 

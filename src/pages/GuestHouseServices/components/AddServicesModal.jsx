@@ -33,6 +33,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
     unit_price: "",
     quantity: 1,
     discount_percentage: 0,
+    date: "",
     status: "In Progress",
     notes: "",
   });
@@ -76,12 +77,14 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
       price_per_session: "",
       sessions: 1,
       disc: 0,
+      date: new Date().toISOString().slice(0, 10),
       notes: "",
     },
   ]);
 
   // Overall discount
   const [overallDiscount, setOverallDiscount] = useState(0);
+  const [initialOverallDiscount, setInitialOverallDiscount] = useState(0);
 
   useEffect(() => {
     if (open) {
@@ -137,10 +140,15 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
           price_per_session: "",
           sessions: 1,
           disc: 0,
+          date: new Date().toISOString().slice(0, 10),
           notes: "",
         },
       ]);
-      setOverallDiscount(0);
+      const initDisc = record
+        ? Number(record.discount_percentage ?? record.services_discount_pct ?? 0)
+        : 0;
+      setOverallDiscount(initDisc);
+      setInitialOverallDiscount(initDisc);
     }
   }, [open, record]);
 
@@ -156,6 +164,11 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
         setExistingServices(details.services);
       } else {
         setExistingServices([]);
+      }
+      if (details && (details.discount_percentage !== undefined || details.services_discount_pct !== undefined)) {
+        const fetchedDisc = Number(details.discount_percentage ?? details.services_discount_pct ?? 0);
+        setOverallDiscount(fetchedDisc);
+        setInitialOverallDiscount(fetchedDisc);
       }
     } catch (e) {
       console.warn("Could not load existing services:", e);
@@ -263,11 +276,13 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
   const startEditExisting = (svc) => {
     const svcId = svc.id || svc._id || svc.serviceId;
+    const rawDate = svc.date || svc.service_date || svc.start_date || "";
     setEditingExistingId(svcId);
     setEditExistingForm({
       unit_price: svc.unit_price !== undefined ? svc.unit_price : svc.price ?? "",
       quantity: svc.quantity ?? 1,
       discount_percentage: svc.discount_percentage ?? 0,
+      date: rawDate ? String(rawDate).slice(0, 10) : "",
       status: svc.status || "In Progress",
       notes: svc.notes || svc.description || "",
     });
@@ -288,6 +303,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
         unit_price: Number(editExistingForm.unit_price) || 0,
         quantity: Math.max(1, Number(editExistingForm.quantity) || 1),
         discount_percentage: Number(editExistingForm.discount_percentage) || 0,
+        ...(editExistingForm.date ? { date: editExistingForm.date } : {}),
         status: editExistingForm.status,
         notes: editExistingForm.notes.trim() || undefined,
       });
@@ -496,6 +512,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
         price_per_session: "",
         sessions: 1,
         disc: 0,
+        date: new Date().toISOString().slice(0, 10),
         notes: "",
       },
     ]);
@@ -510,6 +527,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
           price_per_session: "",
           sessions: 1,
           disc: 0,
+          date: new Date().toISOString().slice(0, 10),
           notes: "",
         },
       ]);
@@ -660,12 +678,21 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
     const base = p * s;
     return sum + (d ? base - (base * d) / 100 : base);
   }, 0);
+  const existingSubtotal = existingServices.reduce((sum, svc) => {
+    if (svc.final_price !== undefined) return sum + (Number(svc.final_price) || 0);
+    const uPrice = Number(svc.unit_price !== undefined ? svc.unit_price : svc.price || 0);
+    const qty = Number(svc.quantity || 1);
+    const disc = Number(svc.discount_percentage || 0);
+    const base = uPrice * qty;
+    return sum + Math.max(0, base - (base * disc) / 100);
+  }, 0);
   const grossTotal = amenitiesSubtotal + foodSubtotal + physioSubtotal;
+  const combinedGross = existingSubtotal + grossTotal;
 
   const discountVal = Number(overallDiscount) || 0;
   const finalCost = discountVal
-    ? Math.max(0, grossTotal - (grossTotal * discountVal) / 100)
-    : grossTotal;
+    ? Math.max(0, combinedGross - (combinedGross * discountVal) / 100)
+    : combinedGross;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -703,9 +730,12 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
       (p) => p.physiotherapy_name.trim() && p.price_per_session !== "" && Number(p.price_per_session) >= 0
     );
     const allAddOns = [...validAmenities, ...validFood];
+    const hasNewItems = allAddOns.length > 0 || validPhysio.length > 0;
+    const discountChanged =
+      existingServices.length > 0 && discountVal !== Number(initialOverallDiscount);
 
-    if (allAddOns.length === 0 && validPhysio.length === 0) {
-      Swal.fire("Validation Error", "Please provide at least one valid service, meal, or physiotherapy item with a name and price.", "warning");
+    if (!hasNewItems && !discountChanged) {
+      Swal.fire("Validation Error", "Please provide at least one valid service, meal, or physiotherapy item with a name and price, or update the Overall Discount.", "warning");
       return;
     }
 
@@ -726,6 +756,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
             quantity: Number(s.quantity) || 1,
             duration: s.duration,
             discount_percentage: Number(s.discount_percentage) || 0,
+            date: s.startDate || undefined,
             startDate: s.startDate || undefined,
             endDate: s.endDate || undefined,
             dietary_requirements: s.notes?.trim() || undefined,
@@ -742,6 +773,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
             quantity: Number(p.sessions) || 1,
             duration: "Session",
             discount_percentage: Number(p.disc) || 0,
+            date: p.date || undefined,
             notes: p.notes?.trim() || undefined,
           })),
         ],
@@ -753,6 +785,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                 price_per_session: Number(p.price_per_session),
                 sessions: Number(p.sessions) || 1,
                 disc: Number(p.disc) || 0,
+                date: p.date || undefined,
                 notes: p.notes?.trim() || undefined,
               })),
             }
@@ -769,8 +802,10 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
       const totalCount = allAddOns.length + validPhysio.length;
       Swal.fire({
-        title: "Services Attached!",
-        text: `Successfully linked ${totalCount} service(s) to booking ${targetBookingId}.`,
+        title: hasNewItems ? "Services Attached!" : "Overall Discount Updated!",
+        text: hasNewItems
+          ? `Successfully linked ${totalCount} service(s) to booking ${targetBookingId}.`
+          : `Overall discount updated to ${discountVal}% for booking ${targetBookingId}.`,
         icon: "success",
         timer: 1800,
         showConfirmButton: false,
@@ -950,6 +985,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                         <th>Unit Price (₹)</th>
                         <th>Qty</th>
                         <th>Disc %</th>
+                        <th>Date</th>
                         <th>Total</th>
                         <th>Status</th>
                         <th className="text-end">Actions</th>
@@ -1057,6 +1093,23 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                                 `${disc}%`
                               ) : (
                                 "-"
+                              )}
+                            </td>
+                            <td className="text-nowrap" style={{ width: "130px" }}>
+                              {isEditing ? (
+                                <input
+                                  type="date"
+                                  className="form-control form-control-sm"
+                                  value={editExistingForm.date}
+                                  onChange={(e) =>
+                                    setEditExistingForm((prev) => ({
+                                      ...prev,
+                                      date: e.target.value,
+                                    }))
+                                  }
+                                />
+                              ) : (
+                                svc.date || svc.service_date || svc.start_date || "-"
                               )}
                             </td>
                             <td className="fw-bold text-success">₹{displayTotal.toLocaleString()}</td>
@@ -1348,9 +1401,18 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                       </div>
                     </div>
 
-                    {/* Bottom inputs line: Specific notes/instructions */}
-                    <div className="row g-2 mt-1">
-                      <div className="col-md-12">
+                    {/* Bottom inputs line: Date & Specific notes/instructions */}
+                    <div className="row g-2 mt-1 align-items-center">
+                      <div className="col-md-3">
+                        <input
+                          type="date"
+                          className="form-control form-control-sm"
+                          title="Service Date"
+                          value={item.startDate || ""}
+                          onChange={(e) => handleServiceChange(idx, "startDate", e.target.value)}
+                        />
+                      </div>
+                      <div className="col-md-9">
                         <input
                           type="text"
                           className="form-control form-control-sm"
@@ -1514,8 +1576,17 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                       </div>
                     </div>
 
-                    <div className="row g-2 mt-1">
-                      <div className="col-md-12">
+                    <div className="row g-2 mt-1 align-items-center">
+                      <div className="col-md-3">
+                        <input
+                          type="date"
+                          className="form-control form-control-sm"
+                          title="Meal Date"
+                          value={item.startDate || ""}
+                          onChange={(e) => handleFoodChange(idx, "startDate", e.target.value)}
+                        />
+                      </div>
+                      <div className="col-md-9">
                         <input
                           type="text"
                           className="form-control form-control-sm"
@@ -1658,8 +1729,17 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                       </div>
                     </div>
 
-                    <div className="row g-2 mt-1">
-                      <div className="col-md-12">
+                    <div className="row g-2 mt-1 align-items-center">
+                      <div className="col-md-3">
+                        <input
+                          type="date"
+                          className="form-control form-control-sm"
+                          title="Physiotherapy Date"
+                          value={item.date || ""}
+                          onChange={(e) => handlePhysioChange(idx, "date", e.target.value)}
+                        />
+                      </div>
+                      <div className="col-md-9">
                         <input
                           type="text"
                           className="form-control form-control-sm"
@@ -1679,6 +1759,11 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
           <div className="card border-0 shadow-sm p-3 mb-3 bg-white" style={{ borderRadius: "10px" }}>
             <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
               <div className="d-flex align-items-center gap-3 flex-wrap">
+                {existingServices.length > 0 && (
+                  <div className="small text-muted">
+                    Existing: <strong className="text-dark">₹{existingSubtotal.toLocaleString()}</strong>
+                  </div>
+                )}
                 <div className="small text-muted">
                   Amenities: <strong className="text-dark">₹{amenitiesSubtotal.toLocaleString()}</strong>
                 </div>

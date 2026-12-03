@@ -18,16 +18,20 @@ export default function EditServiceItemModal({
     price: "",
     quantity: 1,
     discount_percentage: 0,
+    date: "",
     status: "In Progress",
     notes: "",
   });
 
   useEffect(() => {
     if (serviceItem) {
+      const rawDate =
+        serviceItem.date || serviceItem.service_date || serviceItem.start_date || "";
       setFormData({
         price: serviceItem.unit_price ?? serviceItem.price ?? "",
         quantity: serviceItem.quantity ?? 1,
         discount_percentage: serviceItem.discount_percentage ?? 0,
+        date: rawDate ? String(rawDate).slice(0, 10) : "",
         status: serviceItem.status || "In Progress",
         notes: serviceItem.notes || serviceItem.description || "",
       });
@@ -56,6 +60,7 @@ export default function EditServiceItemModal({
         unit_price: Number(formData.price),
         quantity: Number(formData.quantity),
         discount_percentage: Number(formData.discount_percentage) || 0,
+        ...(formData.date ? { date: formData.date } : {}),
         status: formData.status,
         notes: formData.notes.trim() || undefined,
       });
@@ -178,6 +183,19 @@ export default function EditServiceItemModal({
                 max="100"
                 step="any"
                 value={formData.discount_percentage}
+                onChange={handleChange}
+              />
+            </div>
+
+            <div className="col-md-6">
+              <label className="form-label small fw-semibold text-dark">
+                Service Date
+              </label>
+              <input
+                type="date"
+                name="date"
+                className="form-control form-control-sm"
+                value={formData.date}
                 onChange={handleChange}
               />
             </div>

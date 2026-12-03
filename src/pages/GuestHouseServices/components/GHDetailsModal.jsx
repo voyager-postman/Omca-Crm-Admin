@@ -178,7 +178,9 @@ export default function GHDetailsModal({
       : Math.max(0, roomStayCharge - roomPaid)
   );
 
-  const servicesDiscountPct = Number(record?.services_discount_pct || 0);
+  const servicesDiscountPct = Number(
+    record?.discount_percentage ?? record?.services_discount_pct ?? 0
+  );
   const servicesFinal = Number(
     record?.services_final_amount !== undefined
       ? record.services_final_amount
@@ -445,7 +447,12 @@ export default function GHDetailsModal({
                       <div className="col">
                         <div className="p-2 rounded bg-light border">
                           <small className="text-muted d-block" style={{ fontSize: "10.5px" }}>
-                            Services {servicesDiscountPct > 0 ? `(-${servicesDiscountPct}%)` : ""}
+                            Services{" "}
+                            {servicesDiscountPct > 0 && (
+                              <span className="badge bg-success-subtle text-success border border-success-subtle ms-1" style={{ fontSize: "9.5px" }}>
+                                -{servicesDiscountPct}% Disc
+                              </span>
+                            )}
                           </small>
                           <strong className="fs-6 text-dark">₹{servicesFinal.toLocaleString()}</strong>
                           <span className="d-block text-muted" style={{ fontSize: "10px" }}>
@@ -589,9 +596,12 @@ export default function GHDetailsModal({
                                   ₹{fPrice.toLocaleString()}
                                 </td>
                                 <td className="small text-muted text-nowrap">
-                                  {svc.start_date || svc.end_date
-                                    ? `${svc.start_date || ""} → ${svc.end_date || ""}`
-                                    : "-"}
+                                  {(() => {
+                                    const startD = svc.date || svc.service_date || svc.start_date || "";
+                                    const endD = svc.end_date || "";
+                                    if (startD && endD && startD !== endD) return `${startD} → ${endD}`;
+                                    return startD || endD || "-";
+                                  })()}
                                 </td>
                                 <td>
                                   <span

@@ -5,6 +5,10 @@ import Swal from "sweetalert2";
 import {
   addGroupMembers,
   createGroupChat,
+  deleteChatConversationRest,
+  deleteChatListRest,
+  deleteChatMessageRest,
+  editChatMessageRest,
   fetchChatList,
   fetchChatMessages,
   fetchAllChatMessages,
@@ -13,8 +17,10 @@ import {
   fetchTaggableGroupMembers,
   handleChatApiError,
   markChatReadRest,
+  notifyChatWhatsApp,
   removeGroupMember,
   sendChatMessageRest,
+  sendMessageToWhatsApp,
   startChat,
   updateGroupLogo,
   fetchPatientChatAllowedRoles,
@@ -34,7 +40,13 @@ import {
   onChatGroupUpdated,
   onChatAllowedRolesUpdated,
   onChatMention,
+  onChatWhatsAppStatus,
+  onChatMessageEdited,
+  onChatMessageDeleted,
+  onChatConversationDeleted,
+  onChatListDeleted,
   onPresenceUpdate,
+  onPresenceOnlineUsers,
   requestPresence,
   sendChatMessageSocket,
   isChatSocketConnected,
@@ -376,6 +388,17 @@ export const UserTypeBadge = ({ type, db, size = "" }) => {
   );
 };
 
+const isGroupSystemText = (text = "") => {
+  if (!text) return false;
+  return (
+    /^.+\s+created\s+group\s+/i.test(text) ||
+    /^.+\s+added\s+.+\s+to\s+the\s+group$/i.test(text) ||
+    /^.+\s+removed\s+.+\s+from\s+the\s+group$/i.test(text) ||
+    /^.+\s+left\s+the\s+group$/i.test(text) ||
+    /^.+\s+(updated|changed|renamed)\s+(the\s+)?group/i.test(text)
+  );
+};
+
 const normalizeChat = (item = {}) => {
   const isGroup = !!(
     item.isGroup ||
@@ -487,6 +510,29 @@ const normalizeChat = (item = {}) => {
       : [];
   })();
 
+  const rawLastMsg = item.lastMessage || (item.attachment ? "📎 Attachment" : "");
+  const rawLastMsgType = String(
+    item.lastMessageType || item.lastMsgType || item.messageType || "",
+  )
+    .toLowerCase()
+    .trim();
+  const isSystemLastMsg =
+    item.isSystemMessage === true ||
+    item.isSystemMessage === "true" ||
+    item.lastMessageIsSystem === true ||
+    item.lastMessageIsSystem === "true" ||
+    ["group_created", "member_added", "member_removed", "group_updated", "system"].includes(
+      rawLastMsgType,
+    ) ||
+    isGroupSystemText(rawLastMsg);
+  const lastMessageMentionedUserIds = Array.isArray(item.lastMessageMentionedUserIds)
+    ? item.lastMessageMentionedUserIds.map(String)
+    : [];
+  const lastMessageHasMentions =
+    Boolean(item.lastMessageHasMentions) ||
+    rawLastMsgType === "group_mention" ||
+    lastMessageMentionedUserIds.length > 0;
+
   return {
     chatId: item.chatId,
     chatName,
@@ -498,7 +544,11 @@ const normalizeChat = (item = {}) => {
     admin: String(item.admin || item.createdBy || item.adminId || ""),
     members,
     memberIds,
-    lastMessage: item.lastMessage || (item.attachment ? "📎 Attachment" : ""),
+    lastMessage: rawLastMsg,
+    lastMessageType: rawLastMsgType,
+    lastMessageHasMentions,
+    lastMessageMentionedUserIds,
+    isSystemMessage: isSystemLastMsg,
     lastMessageAt: item.lastMessageAt || item.updatedAt || null,
     unreadCount: Number(item.unreadCount || 0),
     isOnline,
@@ -778,15 +828,24 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     ) ||
     isSystemTextPattern;
 
+  const isDeleted =
+    Boolean(msg.isDeleted) ||
+    String(messageType).toLowerCase() === "deleted";
+
   return {
     _id: msgId,
     chatId: msg.chatId,
-    message: text,
-    type: msg.type || messageType,
-    messageType,
+    message: isDeleted ? "This message was deleted" : text,
+    type: isDeleted ? "deleted" : msg.type || messageType,
+    messageType: isDeleted ? "deleted" : messageType,
     isSystemMessage,
+    isEdited: Boolean(msg.isEdited),
+    editedAt: msg.editedAt || null,
+    isDeleted,
+    deletedAt: msg.deletedAt || null,
+    deletedBy: msg.deletedBy || null,
     callInfo,
-    attachment,
+    attachment: isDeleted ? null : attachment,
     attachmentName,
     attachmentType,
     attachmentSize,
@@ -798,6 +857,7 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     isRead,
     isGroup,
     mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
+    whatsappDelivery: msg.whatsappDelivery || null,
     createdAt,
     mine,
   };
@@ -832,6 +892,7 @@ const renderMessageWithMentions = (text, mentions = [], isMine = false, selfUser
       return <React.Fragment key={idx}>{part}</React.Fragment>;
     }
     const isSelf =
+      !isMine &&
       selfUserId &&
       matched.userId != null &&
       String(matched.userId) === String(selfUserId);
@@ -1009,6 +1070,20 @@ export default function Messages() {
   const [listLoading, setListLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendingWhatsAppId, setSendingWhatsAppId] = useState(null);
+  const [notifyingWhatsApp, setNotifyingWhatsApp] = useState(false);
+  const [sendAlsoWhatsApp, setSendAlsoWhatsApp] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState(null);
+  const [editingMessageText, setEditingMessageText] = useState("");
+  const [savingEditMessage, setSavingEditMessage] = useState(false);
+  const [deletingMessageId, setDeletingMessageId] = useState(null);
+  const [deletingChatId, setDeletingChatId] = useState(null);
+  const [isSelectChatsMode, setIsSelectChatsMode] = useState(false);
+  const [selectedChatIds, setSelectedChatIds] = useState([]);
+  const [bulkDeletingChats, setBulkDeletingChats] = useState(false);
+  const [openMenuMessageId, setOpenMenuMessageId] = useState(null);
+  const [openMenuDirection, setOpenMenuDirection] = useState("up");
+  const [onlineUsersMap, setOnlineUsersMap] = useState({});
   const [socketOnline, setSocketOnline] = useState(false);
   const [userRemovedFromActiveChat, setUserRemovedFromActiveChat] =
     useState(false);
@@ -1030,6 +1105,10 @@ export default function Messages() {
   const handledNavKeyRef = useRef(null);
   const chatsRef = useRef(chats);
   chatsRef.current = chats;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const prevMsgLenRef = useRef(0);
+  const prevLastMsgIdRef = useRef(null);
   const activeChatRef = useRef(activeChat);
   activeChatRef.current = activeChat;
 
@@ -1038,6 +1117,51 @@ export default function Messages() {
   const [outgoingCall, setOutgoingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
   const [missedCallsCount, setMissedCallsCount] = useState(0);
+  const rawMissedCallsRef = useRef(0);
+
+  const applyMissedCallsCount = useCallback(
+    (rawCount) => {
+      const total = Number(rawCount) || 0;
+      rawMissedCallsRef.current = total;
+      if (!crmUserId) {
+        setMissedCallsCount(total);
+        return;
+      }
+      const key = `crm_calls_seen_count_${crmUserId}`;
+      if (total <= 0) {
+        try {
+          localStorage.removeItem(key);
+        } catch (_) { }
+        setMissedCallsCount(0);
+        return;
+      }
+      let seen = 0;
+      try {
+        seen = Number(localStorage.getItem(key) || 0) || 0;
+      } catch (_) { }
+      setMissedCallsCount(Math.max(0, total - seen));
+    },
+    [crmUserId],
+  );
+
+  const handleMissedCallsSeen = useCallback(
+    (nextCount) => {
+      if (nextCount === 0) {
+        if (crmUserId && rawMissedCallsRef.current > 0) {
+          try {
+            localStorage.setItem(
+              `crm_calls_seen_count_${crmUserId}`,
+              String(rawMissedCallsRef.current),
+            );
+          } catch (_) { }
+        }
+        setMissedCallsCount(0);
+      } else {
+        setMissedCallsCount(nextCount);
+      }
+    },
+    [crmUserId],
+  );
 
   // Modals state
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
@@ -1662,7 +1786,7 @@ export default function Messages() {
         toast.info(msg, { toastId, autoClose: 3500 });
       }
       if (crmUserId) {
-        fetchMissedCallsCount(crmUserId).then((cnt) => setMissedCallsCount(cnt)).catch(() => { });
+        fetchMissedCallsCount(crmUserId).then((cnt) => applyMissedCallsCount(cnt)).catch(() => { });
       }
     });
 
@@ -1729,11 +1853,35 @@ export default function Messages() {
         }
         const next = [...prev];
         const item = { ...next[idx] };
+        const msgTypeLower = String(msg.messageType || msg.type || "").toLowerCase();
+        const mentionedIds = Array.isArray(msg.mentionedUserIds)
+          ? msg.mentionedUserIds.map(String)
+          : Array.isArray(msg.mentions)
+            ? msg.mentions.map((m) => String(m?.userId || m)).filter(Boolean)
+            : [];
+        const hasMentions =
+          Boolean(msg.hasMentions) ||
+          mentionedIds.length > 0 ||
+          msg.eventType === "GROUP_MENTION";
+
         const displayPreview =
           msg.message || (msg.attachment ? "📎 Attachment" : "");
         item.lastMessage = displayPreview;
         item.lastMessageAt = msg.createdAt;
-        if (activeChatIdRef.current !== chatId && !msg.mine) {
+        item.isSystemMessage = Boolean(msg.isSystemMessage);
+        item.lastMessageType = msg.isSystemMessage
+          ? msgTypeLower || "system"
+          : hasMentions
+            ? "group_mention"
+            : msg.attachment && !msg.message
+              ? "attachment"
+              : msg.callInfo
+                ? "call"
+                : msgTypeLower || "text";
+        item.lastMessageHasMentions = hasMentions;
+        item.lastMessageMentionedUserIds = mentionedIds;
+
+        if (activeChatIdRef.current !== chatId && !msg.mine && !msg.isSystemMessage) {
           item.unreadCount = Number(item.unreadCount || 0) + 1;
         }
         next.splice(idx, 1);
@@ -1777,10 +1925,174 @@ export default function Messages() {
       }
     });
 
+    const unsubWhatsAppStatus = onChatWhatsAppStatus((payload) => {
+      if (!payload?.messageId || !payload?.whatsappDelivery) return;
+      if (payload.chatId && activeChatIdRef.current !== payload.chatId) return;
+      skipAutoScrollBottomRef.current = true;
+      setMessages((prev) =>
+        prev.map((m) =>
+          String(m._id) === String(payload.messageId)
+            ? { ...m, whatsappDelivery: payload.whatsappDelivery }
+            : m,
+        ),
+      );
+    });
+
+    const unsubEdited = onChatMessageEdited((payload) => {
+      const raw = payload?.data || payload?.messageObj || payload;
+      const msg = normalizeMessage(raw, crmUserId);
+      const msgId = msg._id;
+      const chatId = msg.chatId;
+      if (!msgId || !chatId) return;
+
+      if (activeChatIdRef.current === chatId) {
+        skipAutoScrollBottomRef.current = true;
+        setMessages((prev) =>
+          prev.map((m) =>
+            String(m._id) === String(msgId) ? { ...m, ...msg } : m,
+          ),
+        );
+      }
+      setChats((prev) =>
+        prev.map((c) => {
+          if (c.chatId !== chatId) return c;
+          const isLatestInActive =
+            activeChatIdRef.current !== chatId ||
+            (messagesRef.current.length > 0 &&
+              String(messagesRef.current[messagesRef.current.length - 1]._id) ===
+                String(msgId));
+          if (!isLatestInActive) return c;
+          return {
+            ...c,
+            lastMessage: msg.message || c.lastMessage,
+            lastMessageHasMentions: Boolean(msg.mentions?.length),
+            lastMessageMentionedUserIds: Array.isArray(msg.mentions)
+              ? msg.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
+              : c.lastMessageMentionedUserIds,
+          };
+        }),
+      );
+    });
+
+    const unsubDeleted = onChatMessageDeleted((payload) => {
+      const msgId = String(
+        payload?.messageId || payload?._id || payload?.id || "",
+      );
+      const chatId = payload?.chatId;
+      const deleteFor = payload?.deleteFor || "everyone";
+      if (!msgId || !chatId) return;
+
+      if (deleteFor === "me") {
+        if (activeChatIdRef.current === chatId) {
+          skipAutoScrollBottomRef.current = true;
+          setMessages((prev) =>
+            prev.filter((m) => String(m._id) !== String(msgId)),
+          );
+        }
+        return;
+      }
+
+      if (activeChatIdRef.current === chatId) {
+        skipAutoScrollBottomRef.current = true;
+        setMessages((prev) =>
+          prev.map((m) =>
+            String(m._id) === String(msgId)
+              ? {
+                  ...m,
+                  isDeleted: true,
+                  message: "This message was deleted",
+                  type: "deleted",
+                  messageType: "deleted",
+                  attachment: null,
+                  mentions: [],
+                  deletedAt: payload?.deletedAt || new Date().toISOString(),
+                  deletedBy: payload?.deletedBy || m.deletedBy || null,
+                }
+              : m,
+          ),
+        );
+      }
+
+      setChats((prev) =>
+        prev.map((c) => {
+          if (c.chatId !== chatId) return c;
+          const isLatestInActive =
+            activeChatIdRef.current === chatId
+              ? messagesRef.current.length > 0 &&
+                String(messagesRef.current[messagesRef.current.length - 1]._id) ===
+                  String(msgId)
+              : Boolean(payload?.isLatestMessage);
+          if (!isLatestInActive) return c;
+          return {
+            ...c,
+            lastMessage: "This message was deleted",
+            lastMessageType: "deleted",
+            lastMessageHasMentions: false,
+            lastMessageMentionedUserIds: [],
+          };
+        }),
+      );
+    });
+
+    const unsubConvDeleted = onChatConversationDeleted((payload) => {
+      const chatId = payload?.chatId;
+      if (!chatId) return;
+      setChats((prev) => prev.filter((c) => c.chatId !== chatId));
+      setSelectedChatIds((prev) => prev.filter((id) => id !== chatId));
+      if (activeChatIdRef.current === chatId) {
+        activeChatIdRef.current = null;
+        loadingChatIdRef.current = null;
+        setActiveChat(null);
+        setMessages([]);
+      }
+    });
+
+    const unsubListDeleted = onChatListDeleted((payload) => {
+      const deletedIds = Array.isArray(payload?.deletedChatIds)
+        ? payload.deletedChatIds
+        : [];
+      const deleteAll = Boolean(payload?.deleteAll);
+      const chatType = String(payload?.chatType || "all").toLowerCase();
+
+      if (deleteAll) {
+        setChats((prev) =>
+          prev.filter((c) => {
+            if (chatType === "direct") return Boolean(c.isGroup);
+            if (chatType === "group") return !c.isGroup;
+            return false;
+          }),
+        );
+        if (activeChatIdRef.current) {
+          const activeIsGroup = activeChatRef.current?.isGroup;
+          const shouldClear =
+            chatType === "all" ||
+            (chatType === "direct" && !activeIsGroup) ||
+            (chatType === "group" && activeIsGroup);
+          if (shouldClear) {
+            setActiveChat(null);
+            setMessages([]);
+          }
+        }
+        setSelectedChatIds([]);
+        return;
+      }
+
+      if (deletedIds.length > 0) {
+        const idSet = new Set(deletedIds.map(String));
+        setChats((prev) => prev.filter((c) => !idSet.has(String(c.chatId))));
+        setSelectedChatIds((prev) => prev.filter((id) => !idSet.has(String(id))));
+        if (activeChatIdRef.current && idSet.has(String(activeChatIdRef.current))) {
+          setActiveChat(null);
+          setMessages([]);
+        }
+      }
+    });
+
     const unsubPresence = onPresenceUpdate((p) => {
       if (!p?.userId) return;
       const uid = String(p.userId);
       const online = !!(p.isOnline || p.status === "online");
+      setOnlineUsersMap((prev) => ({ ...prev, [uid]: online }));
       setChats((prev) =>
         prev.map((c) => {
           if (c.isGroup) return c;
@@ -1815,6 +2127,26 @@ export default function Messages() {
             status: online ? "online" : "offline",
           },
         };
+      });
+    });
+
+    const unsubOnlineList = onPresenceOnlineUsers((list) => {
+      if (!Array.isArray(list)) return;
+      setOnlineUsersMap((prev) => {
+        const next = { ...prev };
+        list.forEach((item) => {
+          const uid =
+            typeof item === "object"
+              ? String(item.userId || item._id || item.id || "")
+              : String(item || "");
+          if (uid) {
+            next[uid] =
+              typeof item === "object" && item.isOnline !== undefined
+                ? Boolean(item.isOnline)
+                : true;
+          }
+        });
+        return next;
       });
     });
 
@@ -1979,7 +2311,13 @@ export default function Messages() {
       unsubMsg();
       unsubRead();
       unsubMention();
+      unsubWhatsAppStatus();
+      unsubEdited();
+      unsubDeleted();
+      unsubConvDeleted();
+      unsubListDeleted();
       unsubPresence();
+      unsubOnlineList();
       unsubMemberAdded();
       unsubMemberRemoved();
       unsubGroupCreated();
@@ -2001,10 +2339,10 @@ export default function Messages() {
   useEffect(() => {
     if (crmUserId) {
       fetchMissedCallsCount(crmUserId)
-        .then((cnt) => setMissedCallsCount(cnt))
+        .then((cnt) => applyMissedCallsCount(cnt))
         .catch(() => { });
     }
-  }, [crmUserId]);
+  }, [crmUserId, applyMissedCallsCount]);
 
   const handleStartCall = useCallback(
     (callType = "video", targetChat = activeChat) => {
@@ -2176,11 +2514,22 @@ export default function Messages() {
   }, [location.state, location.pathname, location.key, navigate]);
 
   useEffect(() => {
+    const len = messages.length;
+    const lastId = len > 0 ? String(messages[len - 1]?._id || '') : null;
+    const prevLen = prevMsgLenRef.current;
+    const prevLastId = prevLastMsgIdRef.current;
+
+    prevMsgLenRef.current = len;
+    prevLastMsgIdRef.current = lastId;
+
     if (skipAutoScrollBottomRef.current) {
       skipAutoScrollBottomRef.current = false;
       return;
     }
-    scrollToBottom();
+
+    if (len > prevLen && lastId && lastId !== prevLastId) {
+      scrollToBottom();
+    }
   }, [messages, scrollToBottom]);
 
   // Load chat candidates for Create Group whenever candidateSearch or candidateType changes
@@ -2494,7 +2843,49 @@ export default function Messages() {
     setMentionMembers([]);
     setMentionActiveIdx(0);
     setSelectedMentions([]);
+    setEditingMessageId(null);
+    setEditingMessageText("");
+    setOpenMenuMessageId(null);
   }, [activeChat?.chatId]);
+
+  // Close message ... menu on outside click
+  useEffect(() => {
+    if (!openMenuMessageId) return;
+    const handleOutside = (e) => {
+      if (!e.target?.closest?.(".crm-chat-bubble-hover-actions")) {
+        setOpenMenuMessageId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [openMenuMessageId]);
+
+  // Load group members' online presence when opening a group chat
+  useEffect(() => {
+    if (!activeChat?.isGroup || !activeChat?.chatId) return;
+    let cancelled = false;
+    fetchTaggableGroupMembers({
+      chatId: activeChat.chatId,
+      userId: crmUserId,
+      includeSelf: true,
+    })
+      .then((members) => {
+        if (cancelled || !Array.isArray(members)) return;
+        setOnlineUsersMap((prev) => {
+          const next = { ...prev };
+          members.forEach((m) => {
+            if (m?.userId != null) {
+              next[String(m.userId)] = Boolean(m.isOnline);
+            }
+          });
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChat?.isGroup, activeChat?.chatId, crmUserId]);
 
   // Fetch taggable group members when @mention popup is open
   useEffect(() => {
@@ -2512,7 +2903,21 @@ export default function Messages() {
           includeSelf: false,
         });
         if (!cancelled) {
-          setMentionMembers(members);
+          const q = mentionQuery.trim().toLowerCase();
+          const allOption =
+            !q || "all".startsWith(q) || "everyone".startsWith(q)
+              ? [
+                {
+                  userId: "__all__",
+                  name: "all",
+                  role: "Everyone in group",
+                  email: "Notify all group members",
+                  mentionText: "@all",
+                  isAllOption: true,
+                },
+              ]
+              : [];
+          setMentionMembers([...allOption, ...members]);
           setMentionActiveIdx(0);
         }
       } catch (err) {
@@ -2579,20 +2984,22 @@ export default function Messages() {
       setDraft((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${mentionText} `);
     }
 
-    setSelectedMentions((prev) => {
-      const uid = String(member.userId);
-      if (prev.some((m) => String(m.userId) === uid)) return prev;
-      return [
-        ...prev,
-        {
-          userId: uid,
-          db: member.db,
-          name: member.name,
-          role: member.role,
-          mentionText,
-        },
-      ];
-    });
+    if (!member.isAllOption) {
+      setSelectedMentions((prev) => {
+        const uid = String(member.userId);
+        if (prev.some((m) => String(m.userId) === uid)) return prev;
+        return [
+          ...prev,
+          {
+            userId: uid,
+            db: member.db,
+            name: member.name,
+            role: member.role,
+            mentionText,
+          },
+        ];
+      });
+    }
     setMentionPopupOpen(false);
     setMentionQuery("");
     setMentionAnchorIndex(-1);
@@ -2617,6 +3024,451 @@ export default function Messages() {
     }
   };
 
+  const startEditMessage = (msg) => {
+    if (!msg?._id || msg.isDeleted || !msg.mine) return;
+    setEditingMessageId(msg._id);
+    setEditingMessageText(msg.message || "");
+  };
+
+  const cancelEditMessage = () => {
+    setEditingMessageId(null);
+    setEditingMessageText("");
+  };
+
+  const handleSaveEditMessage = async (msg) => {
+    const trimmed = editingMessageText.trim();
+    if (!trimmed || !msg?._id || savingEditMessage) return;
+    if (trimmed === (msg.message || "").trim()) {
+      cancelEditMessage();
+      return;
+    }
+
+    setSavingEditMessage(true);
+    try {
+      const res = await editChatMessageRest({
+        messageId: msg._id,
+        message: trimmed,
+        userId: crmUserId,
+      });
+      const updatedRaw =
+        res?.data && typeof res.data === "object"
+          ? res.data
+          : res?.message && typeof res.message === "object"
+            ? res.message
+            : { ...msg, message: trimmed, isEdited: true, editedAt: new Date().toISOString() };
+      const updated = normalizeMessage(
+        { ...updatedRaw, chatId: activeChat?.chatId || msg.chatId },
+        crmUserId,
+      );
+      const savedScrollTop = threadBodyRef.current?.scrollTop ?? null;
+      skipAutoScrollBottomRef.current = true;
+      setMessages((prev) => {
+        const next = prev.map((m) =>
+          String(m._id) === String(msg._id)
+            ? { ...m, ...updated, isEdited: true }
+            : m,
+        );
+        const lastMsg = next[next.length - 1];
+        if (lastMsg && String(lastMsg._id) === String(msg._id)) {
+          const targetChatId = activeChat?.chatId || msg.chatId;
+          setChats((cPrev) =>
+            cPrev.map((c) =>
+              c.chatId === targetChatId
+                ? {
+                    ...c,
+                    lastMessage: updated.message || trimmed,
+                    lastMessageHasMentions: Boolean(updated.mentions?.length),
+                    lastMessageMentionedUserIds: Array.isArray(updated.mentions)
+                      ? updated.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
+                      : [],
+                  }
+                : c,
+            ),
+          );
+        }
+        return next;
+      });
+      cancelEditMessage();
+      if (savedScrollTop !== null) {
+        requestAnimationFrame(() => {
+          if (threadBodyRef.current) {
+            threadBodyRef.current.scrollTop = savedScrollTop;
+          }
+        });
+      }
+      toast.success("Message updated");
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(err, "Failed to edit message");
+      toast.error(errMsg);
+    } finally {
+      setSavingEditMessage(false);
+    }
+  };
+
+  const handleDeleteMessage = async (msg) => {
+    if (!msg?._id || String(msg._id).startsWith("local-") || msg.isDeleted) return;
+    if (deletingMessageId) return;
+
+    const isGroupAdmin =
+      Boolean(activeChat?.isGroup) &&
+      activeChat?.admin &&
+      String(activeChat.admin) === String(crmUserId);
+    const canDeleteForEveryone = Boolean(msg.mine) || isGroupAdmin;
+
+    const result = await Swal.fire({
+      title: "Delete message?",
+      text: canDeleteForEveryone
+        ? "Choose whether to delete this message for everyone or only for yourself."
+        : "This message will be removed from your chat view.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: canDeleteForEveryone ? "Delete for Everyone" : "Delete for Me",
+      confirmButtonColor: "#dc2626",
+      showDenyButton: canDeleteForEveryone,
+      denyButtonText: "Delete for Me",
+      denyButtonColor: "#475569",
+      cancelButtonText: "Cancel",
+      returnFocus: false,
+      heightAuto: false,
+    });
+
+    let deleteFor = null;
+    if (result.isConfirmed) {
+      deleteFor = canDeleteForEveryone ? "everyone" : "me";
+    } else if (result.isDenied) {
+      deleteFor = "me";
+    }
+    if (!deleteFor) return;
+
+    const savedScrollTop = threadBodyRef.current?.scrollTop ?? null;
+    setDeletingMessageId(msg._id);
+    try {
+      await deleteChatMessageRest({
+        messageId: msg._id,
+        deleteFor,
+        userId: crmUserId,
+      });
+
+      if (deleteFor === "me") {
+        skipAutoScrollBottomRef.current = true;
+        setMessages((prev) => {
+          const wasLatest =
+            prev.length > 0 &&
+            String(prev[prev.length - 1]._id) === String(msg._id);
+          const next = prev.filter((m) => String(m._id) !== String(msg._id));
+          if (wasLatest) {
+            const newLast = next[next.length - 1];
+            const targetChatId = activeChat?.chatId || msg.chatId;
+            setChats((cPrev) =>
+              cPrev.map((c) =>
+                c.chatId === targetChatId
+                  ? {
+                      ...c,
+                      lastMessage: newLast
+                        ? newLast.message || (newLast.attachment ? "📎 Attachment" : "")
+                        : "",
+                      lastMessageType: newLast?.isDeleted
+                        ? "deleted"
+                        : newLast?.messageType || "text",
+                    }
+                  : c,
+              ),
+            );
+          }
+          return next;
+        });
+        if (savedScrollTop !== null) {
+          requestAnimationFrame(() => {
+            if (threadBodyRef.current) {
+              threadBodyRef.current.scrollTop = savedScrollTop;
+            }
+          });
+        }
+        toast.success("Message deleted for you");
+      } else {
+        skipAutoScrollBottomRef.current = true;
+        setMessages((prev) => {
+          const wasLatest =
+            prev.length > 0 &&
+            String(prev[prev.length - 1]._id) === String(msg._id);
+          const next = prev.map((m) =>
+            String(m._id) === String(msg._id)
+              ? {
+                  ...m,
+                  isDeleted: true,
+                  message: "This message was deleted",
+                  type: "deleted",
+                  messageType: "deleted",
+                  attachment: null,
+                  mentions: [],
+                  deletedAt: new Date().toISOString(),
+                }
+              : m,
+          );
+          if (wasLatest) {
+            const targetChatId = activeChat?.chatId || msg.chatId;
+            setChats((cPrev) =>
+              cPrev.map((c) =>
+                c.chatId === targetChatId
+                  ? {
+                      ...c,
+                      lastMessage: "This message was deleted",
+                      lastMessageType: "deleted",
+                      lastMessageHasMentions: false,
+                      lastMessageMentionedUserIds: [],
+                    }
+                  : c,
+              ),
+            );
+          }
+          return next;
+        });
+        if (savedScrollTop !== null) {
+          requestAnimationFrame(() => {
+            if (threadBodyRef.current) {
+              threadBodyRef.current.scrollTop = savedScrollTop;
+            }
+          });
+        }
+        toast.success("Message deleted for everyone");
+      }
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(err, "Failed to delete message");
+      toast.error(errMsg);
+    } finally {
+      setDeletingMessageId(null);
+    }
+  };
+
+  const handleDeleteConversation = async (targetChat = activeChat) => {
+    if (!targetChat?.chatId || deletingChatId) return;
+
+    const isGroupAdmin =
+      Boolean(targetChat.isGroup) &&
+      targetChat.admin &&
+      String(targetChat.admin) === String(crmUserId);
+    const canDeleteForEveryone = !targetChat.isGroup || isGroupAdmin;
+
+    const result = await Swal.fire({
+      title: `Delete "${targetChat.chatName || targetChat.otherUser?.name || "this chat"}"?`,
+      text: canDeleteForEveryone
+        ? "Choose whether to delete this conversation only for yourself or for everyone."
+        : "This conversation will be deleted from your chat list.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Delete for Me",
+      confirmButtonColor: "#dc2626",
+      showDenyButton: canDeleteForEveryone,
+      denyButtonText: "Delete for Everyone",
+      denyButtonColor: "#991b1b",
+      cancelButtonText: "Cancel",
+    });
+
+    let deleteFor = null;
+    if (result.isConfirmed) {
+      deleteFor = "me";
+    } else if (result.isDenied) {
+      deleteFor = "everyone";
+    }
+    if (!deleteFor) return;
+
+    setDeletingChatId(targetChat.chatId);
+    try {
+      await deleteChatConversationRest({
+        chatId: targetChat.chatId,
+        deleteFor,
+        userId: crmUserId,
+      });
+      setChats((prev) => prev.filter((c) => c.chatId !== targetChat.chatId));
+      if (activeChat?.chatId === targetChat.chatId) {
+        activeChatIdRef.current = null;
+        loadingChatIdRef.current = null;
+        setActiveChat(null);
+        setMessages([]);
+      }
+      toast.success(
+        deleteFor === "everyone"
+          ? "Conversation deleted for everyone"
+          : "Conversation deleted for you",
+      );
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(
+        err,
+        "Failed to delete conversation",
+      );
+      toast.error(errMsg);
+    } finally {
+      setDeletingChatId(null);
+    }
+  };
+
+  const toggleSelectChat = (chatId) => {
+    if (!chatId) return;
+    setSelectedChatIds((prev) =>
+      prev.includes(chatId)
+        ? prev.filter((id) => id !== chatId)
+        : [...prev, chatId],
+    );
+  };
+
+  const handleDeleteSelectedChats = async () => {
+    if (selectedChatIds.length === 0 || bulkDeletingChats) return;
+    const result = await Swal.fire({
+      title: `Delete ${selectedChatIds.length} selected chat(s)?`,
+      text: "Selected conversations will be removed from your chat list.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Delete Selected",
+      confirmButtonColor: "#dc2626",
+    });
+    if (!result.isConfirmed) return;
+
+    setBulkDeletingChats(true);
+    try {
+      const res = await deleteChatListRest({
+        chatIds: selectedChatIds,
+        deleteFor: "me",
+        userId: crmUserId,
+      });
+      const removedSet = new Set(
+        (res?.deletedChatIds || selectedChatIds).map(String),
+      );
+      setChats((prev) => prev.filter((c) => !removedSet.has(String(c.chatId))));
+      if (activeChat?.chatId && removedSet.has(String(activeChat.chatId))) {
+        setActiveChat(null);
+        setMessages([]);
+      }
+      setSelectedChatIds([]);
+      setIsSelectChatsMode(false);
+      toast.success(res?.message || `${removedSet.size} chat(s) deleted`);
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(
+        err,
+        "Failed to delete selected chats",
+      );
+      toast.error(errMsg);
+    } finally {
+      setBulkDeletingChats(false);
+    }
+  };
+
+  const handleClearChatList = async () => {
+    if (bulkDeletingChats) return;
+    const chatType =
+      chatFilterTab === "direct"
+        ? "direct"
+        : chatFilterTab === "groups"
+          ? "group"
+          : "all";
+    const label =
+      chatType === "direct"
+        ? "all direct chats"
+        : chatType === "group"
+          ? "all group chats"
+          : "your entire chat list";
+
+    const result = await Swal.fire({
+      title: `Clear ${label}?`,
+      text: "This will remove these conversations from your chat list.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Clear All",
+      confirmButtonColor: "#dc2626",
+    });
+    if (!result.isConfirmed) return;
+
+    setBulkDeletingChats(true);
+    try {
+      const res = await deleteChatListRest({
+        deleteAll: true,
+        chatType,
+        deleteFor: "me",
+        userId: crmUserId,
+      });
+      setChats((prev) =>
+        prev.filter((c) => {
+          if (chatType === "direct") return Boolean(c.isGroup);
+          if (chatType === "group") return !c.isGroup;
+          return false;
+        }),
+      );
+      if (activeChat?.chatId) {
+        const shouldClear =
+          chatType === "all" ||
+          (chatType === "direct" && !activeChat.isGroup) ||
+          (chatType === "group" && activeChat.isGroup);
+        if (shouldClear) {
+          setActiveChat(null);
+          setMessages([]);
+        }
+      }
+      setSelectedChatIds([]);
+      setIsSelectChatsMode(false);
+      toast.success(res?.message || "Chat list cleared");
+    } catch (err) {
+      const { message: errMsg } = handleChatApiError(
+        err,
+        "Failed to clear chat list",
+      );
+      toast.error(errMsg);
+    } finally {
+      setBulkDeletingChats(false);
+    }
+  };
+
+  const handleForwardMessageToWhatsApp = async (msg) => {
+    if (!msg?._id || String(msg._id).startsWith("local-")) return;
+    if (sendingWhatsAppId) return;
+    setSendingWhatsAppId(msg._id);
+    try {
+      const res = await sendMessageToWhatsApp({
+        messageId: msg._id,
+        userId: crmUserId,
+        mode: "message",
+      });
+      if (res?.whatsappDelivery) {
+        skipAutoScrollBottomRef.current = true;
+        setMessages((prev) =>
+          prev.map((m) =>
+            String(m._id) === String(msg._id)
+              ? { ...m, whatsappDelivery: res.whatsappDelivery }
+              : m,
+          ),
+        );
+      }
+      toast.success(res?.message || "Message sent on WhatsApp");
+    } catch (err) {
+      const errMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to send WhatsApp notification";
+      toast.error(errMsg);
+    } finally {
+      setSendingWhatsAppId(null);
+    }
+  };
+
+  const handleNotifyWhatsApp = async () => {
+    if (!activeChat?.chatId || notifyingWhatsApp) return;
+    setNotifyingWhatsApp(true);
+    try {
+      const res = await notifyChatWhatsApp({
+        chatId: activeChat.chatId,
+        contactUserId: activeChat.otherUser?.userId,
+        userId: crmUserId,
+      });
+      toast.success(res?.message || "WhatsApp notification sent");
+    } catch (err) {
+      const errMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to send WhatsApp notification";
+      toast.error(errMsg);
+    } finally {
+      setNotifyingWhatsApp(false);
+    }
+  };
+
   const handleSend = async (e) => {
     e?.preventDefault?.();
     const text = draft.trim();
@@ -2634,13 +3486,14 @@ export default function Messages() {
 
     const activeMentions = activeChat.isGroup
       ? selectedMentions.filter((m) =>
-          text.toLowerCase().includes((m.mentionText || `@${m.name}`).toLowerCase()),
-        )
+        text.toLowerCase().includes((m.mentionText || `@${m.name}`).toLowerCase()),
+      )
       : [];
     const mentionPayload = activeMentions.map((m) => ({
       userId: m.userId,
       mentionText: m.mentionText,
     }));
+    const mentionedUserIdsPayload = activeMentions.map((m) => String(m.userId));
 
     sendingRef.current = true;
     setSending(true);
@@ -2696,6 +3549,9 @@ export default function Messages() {
           contactUserId: activeChat.otherUser?.userId,
           attachment: file,
           mentions: mentionPayload,
+          mentionedUserIds: mentionedUserIdsPayload,
+          sendWhatsApp: sendAlsoWhatsApp,
+          whatsappMode: "message",
           userId: crmUserId,
         });
         const confirmedRaw =
@@ -2730,12 +3586,13 @@ export default function Messages() {
       } else {
         // Plain text message: prefer Socket (or fallback to REST)
         let sent = false;
-        if (!activeChat.isGroup) {
+        if (!activeChat.isGroup && !sendAlsoWhatsApp) {
           sent = sendChatMessageSocket({
             message: text,
             chatId: activeChat.chatId,
             contactUserId: activeChat.otherUser?.userId,
             mentions: mentionPayload,
+            mentionedUserIds: mentionedUserIdsPayload,
           });
         }
         if (!sent) {
@@ -2744,6 +3601,9 @@ export default function Messages() {
             chatId: activeChat.chatId,
             contactUserId: activeChat.otherUser?.userId,
             mentions: mentionPayload,
+            mentionedUserIds: mentionedUserIdsPayload,
+            sendWhatsApp: sendAlsoWhatsApp,
+            whatsappMode: "message",
             userId: crmUserId,
           });
           const confirmedRaw =
@@ -2784,6 +3644,9 @@ export default function Messages() {
     } finally {
       sendingRef.current = false;
       setSending(false);
+      requestAnimationFrame(() => {
+        draftInputRef.current?.focus({ preventScroll: true });
+      });
     }
   };
 
@@ -3166,17 +4029,29 @@ export default function Messages() {
                 Direct and group messaging in real time
               </p>
             </div>
-            <div
-              className={`crm-chat-presence ${socketOnline ? "is-online" : "is-offline"
-                }`}
-              title={
-                socketOnline
-                  ? "Connected to real-time chat server"
-                  : "Connecting…"
-              }
-            >
-              <span className="crm-chat-presence-dot" />
-              {socketOnline ? "Online" : "Connecting"}
+            <div className="d-flex align-items-center gap-2">
+              {canManagePatientChatRoles && (
+                <button
+                  type="button"
+                  className="crm-chat-new-group-btn"
+                  onClick={openChatRolesModal}
+                  title="Configure staff roles patients can message"
+                >
+                  <i className="fa fa-user-shield" /> Chat Roles
+                </button>
+              )}
+              <div
+                className={`crm-chat-presence ${socketOnline ? "is-online" : "is-offline"
+                  }`}
+                title={
+                  socketOnline
+                    ? "Connected to real-time chat server"
+                    : "Connecting…"
+                }
+              >
+                <span className="crm-chat-presence-dot" />
+                {socketOnline ? "Online" : "Connecting"}
+              </div>
             </div>
           </div>
 
@@ -3251,14 +4126,17 @@ export default function Messages() {
                     >
                       <i className="fa fa-users" /> New Group
                     </button>
-                    {canManagePatientChatRoles && (
+                    {chatFilterTab !== "calls" && chats.length > 0 && (
                       <button
                         type="button"
-                        className="crm-chat-new-group-btn"
-                        onClick={openChatRolesModal}
-                        title="Configure staff roles patients can message"
+                        className={`crm-chat-new-group-btn ${isSelectChatsMode ? "active" : ""}`}
+                        onClick={() => {
+                          setIsSelectChatsMode((prev) => !prev);
+                          setSelectedChatIds([]);
+                        }}
+                        title={isSelectChatsMode ? "Exit selection" : "Select or clear chats"}
                       >
-                        <i className="fa fa-user-shield" /> Chat Roles
+                        <i className="fa fa-check-square" />
                       </button>
                     )}
                   </div>
@@ -3273,6 +4151,43 @@ export default function Messages() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </div>
+
+                {isSelectChatsMode && chatFilterTab !== "calls" && (
+                  <div className="crm-chat-bulk-bar">
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm py-0 px-2"
+                      disabled={selectedChatIds.length === 0 || bulkDeletingChats}
+                      onClick={handleDeleteSelectedChats}
+                    >
+                      {bulkDeletingChats ? (
+                        <i className="fa fa-spinner fa-spin me-1" />
+                      ) : (
+                        <i className="fa fa-trash-alt me-1" />
+                      )}
+                      Delete ({selectedChatIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline-danger btn-sm py-0 px-2"
+                      disabled={bulkDeletingChats || filteredChats.length === 0}
+                      onClick={handleClearChatList}
+                    >
+                      Clear All
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-light btn-sm py-0 px-2 ms-auto"
+                      disabled={bulkDeletingChats}
+                      onClick={() => {
+                        setIsSelectChatsMode(false);
+                        setSelectedChatIds([]);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Chat list */}
@@ -3280,7 +4195,7 @@ export default function Messages() {
                 {chatFilterTab === "calls" ? (
                   <CallHistoryTab
                     onStartCall={handleStartCallFromHistory}
-                    onMissedCountChange={setMissedCallsCount}
+                    onMissedCountChange={handleMissedCallsSeen}
                   />
                 ) : listLoading ? (
                   <div className="crm-chat-empty">Loading chats…</div>
@@ -3317,14 +4232,38 @@ export default function Messages() {
                 ) : (
                   filteredChats.map((chat, idx) => {
                     const active = activeChat?.chatId === chat.chatId;
+                    const isChecked = selectedChatIds.includes(chat.chatId);
                     return (
-                      <button
-                        type="button"
+                      <div
+                        role="button"
+                        tabIndex={0}
                         key={chat.chatId ? `${chat.chatId}-${idx}` : `chat-${idx}`}
                         className={`crm-chat-list-item ${active ? "active" : ""
-                          }`}
-                        onClick={() => openConversation(chat)}
+                          } ${isChecked ? "is-selected" : ""}`}
+                        onClick={() =>
+                          isSelectChatsMode
+                            ? toggleSelectChat(chat.chatId)
+                            : openConversation(chat)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            isSelectChatsMode
+                              ? toggleSelectChat(chat.chatId)
+                              : openConversation(chat);
+                          }
+                        }}
                       >
+                        {isSelectChatsMode && (
+                          <span className="crm-chat-select-check">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {}}
+                              tabIndex={-1}
+                            />
+                          </span>
+                        )}
                         <div className="crm-chat-avatar-wrap">
                           <ChatAvatar
                             name={chat.chatName || chat.otherUser?.name}
@@ -3369,8 +4308,29 @@ export default function Messages() {
                               {(() => {
                                 const raw = chat.lastMessage;
                                 if (!raw) return "No messages yet";
+                                const lastType = String(chat.lastMessageType || "").toLowerCase();
+                                const isSystem =
+                                  chat.isSystemMessage === true ||
+                                  ["group_created", "member_added", "member_removed", "group_updated", "system"].includes(lastType) ||
+                                  isGroupSystemText(raw);
+                                if (lastType === "deleted") {
+                                  return (
+                                    <span className="crm-chat-preview-system">
+                                      <i className="fa fa-ban me-1" style={{ fontSize: 10 }} />
+                                      This message was deleted
+                                    </span>
+                                  );
+                                }
+                                if (isSystem) {
+                                  return (
+                                    <span className="crm-chat-preview-system">
+                                      {raw}
+                                    </span>
+                                  );
+                                }
                                 const lower = raw.toLowerCase();
                                 const isCall =
+                                  lastType === "call" ||
                                   raw.startsWith("📞") ||
                                   raw.startsWith("📹") ||
                                   /^(missed|cancelled|canceled|declined|rejected)\s+(audio|video)\s+call/i.test(raw) ||
@@ -3397,7 +4357,38 @@ export default function Messages() {
                                     </span>
                                   );
                                 }
-                                return raw;
+                                const isMentionedMe =
+                                  Array.isArray(chat.lastMessageMentionedUserIds) &&
+                                  chat.lastMessageMentionedUserIds.some(
+                                    (id) => String(id) === String(crmUserId),
+                                  );
+                                const isMention =
+                                  lastType === "group_mention" ||
+                                  chat.lastMessageHasMentions === true ||
+                                  isMentionedMe;
+                                const isAttachment =
+                                  lastType === "attachment" ||
+                                  raw === "📎 Attachment";
+
+                                return (
+                                  <span className="d-inline-flex align-items-center gap-1">
+                                    {isMention && (
+                                      <span
+                                        className={`crm-chat-mention-badge ${isMentionedMe ? "is-me" : ""}`}
+                                        title={isMentionedMe ? "You were mentioned" : "Group mention"}
+                                      >
+                                        @
+                                      </span>
+                                    )}
+                                    {isAttachment && (
+                                      <i
+                                        className="fa fa-paperclip text-muted"
+                                        style={{ fontSize: 11 }}
+                                      />
+                                    )}
+                                    <span>{raw}</span>
+                                  </span>
+                                );
                               })()}
                             </span>
                             {chat.unreadCount > 0 ? (
@@ -3407,9 +4398,27 @@ export default function Messages() {
                                   : chat.unreadCount}
                               </em>
                             ) : null}
+                            {!isSelectChatsMode && (
+                              <button
+                                type="button"
+                                className="crm-chat-list-delete-btn"
+                                disabled={deletingChatId === chat.chatId}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteConversation(chat);
+                                }}
+                                title="Delete conversation"
+                              >
+                                {deletingChatId === chat.chatId ? (
+                                  <i className="fa fa-spinner fa-spin" />
+                                ) : (
+                                  <i className="fa fa-trash-alt" />
+                                )}
+                              </button>
+                            )}
                           </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })
                 )}
@@ -3476,6 +4485,12 @@ export default function Messages() {
                       {(() => {
                         const liveChat = chats.find((c) => c.chatId === activeChat.chatId);
                         const isActiveOnline = Boolean(liveChat ? liveChat.isOnline : activeChat.isOnline);
+                        const groupIds = (activeChat.memberIds || []).map(String);
+                        const groupOnlineCount = activeChat.isGroup
+                          ? groupIds.filter(
+                              (id) => id !== String(crmUserId) && Boolean(onlineUsersMap[id]),
+                            ).length
+                          : 0;
                         return (
                           <small
                             className={
@@ -3486,11 +4501,20 @@ export default function Messages() {
                                   : "text-offline"
                             }
                           >
-                            {activeChat.isGroup
-                              ? `${activeChat.memberIds?.length || activeChat.members?.length || 0} participants`
-                              : isActiveOnline
-                                ? "Online"
-                                : "Offline"}
+                            {activeChat.isGroup ? (
+                              <>
+                                {activeChat.memberIds?.length || activeChat.members?.length || 0} participants
+                                {groupOnlineCount > 0 && (
+                                  <span className="text-success fw-semibold ms-1">
+                                    • {groupOnlineCount} online
+                                  </span>
+                                )}
+                              </>
+                            ) : isActiveOnline ? (
+                              "Online"
+                            ) : (
+                              "Offline"
+                            )}
                           </small>
                         );
                       })()}
@@ -3514,6 +4538,20 @@ export default function Messages() {
                       >
                         <i className="fa fa-video" />
                         <span className="crm-call-btn-text">Video</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="crm-chat-header-whatsapp-btn"
+                        onClick={handleNotifyWhatsApp}
+                        disabled={notifyingWhatsApp}
+                        title="Send standard OMCA WhatsApp notification"
+                      >
+                        {notifyingWhatsApp ? (
+                          <i className="fa fa-spinner fa-spin" />
+                        ) : (
+                          <i className="fab fa-whatsapp" />
+                        )}
+                        <span className="crm-call-btn-text">Notify WA</span>
                       </button>
                       {activeChat.isGroup && (
                         <button
@@ -3624,7 +4662,7 @@ export default function Messages() {
                         const fileUrl = !isCallEvent ? resolveAttachmentUrl(msg.attachment) : "";
 
                         return (
-                          <React.Fragment key={msg._id ? `${msg._id}-${idx}` : `chat-item-${idx}`}>
+                          <React.Fragment key={msg._id || `chat-item-${idx}`}>
                             {showDateDivider && (
                               <div className="crm-chat-date-separator">
                                 <span>{formatDateDividerLabel(msg.createdAt || msg.timestamp)}</span>
@@ -3648,25 +4686,39 @@ export default function Messages() {
                               />
                             ) : (
                               <div
-                                className={`crm-chat-bubble-row ${msg.mine ? "mine" : "theirs"}`}
+                                className={`crm-chat-bubble-row ${msg.mine ? "mine" : "theirs"} ${
+                                  openMenuMessageId === msg._id ? "has-open-menu" : ""
+                                }`}
                               >
                                 <div className="crm-chat-bubble">
                                   {/* Sender name & role for group chats */}
-                                  {!msg.mine && activeChat.isGroup && (
-                                    <div className="crm-chat-sender-line">
-                                      <span className="crm-chat-sender-name">
-                                        {msg.senderName ||
-                                          userMap[msg.senderUserId]?.name ||
-                                          `Member ${msg.senderUserId?.slice(-4) || ""}`}
-                                      </span>
-                                      {(msg.senderRole || userMap[msg.senderUserId]?.role) && (
-                                        <RoleBadge
-                                          role={msg.senderRole || userMap[msg.senderUserId]?.role}
-                                          size="xs"
+                                  {!msg.mine && activeChat.isGroup && (() => {
+                                    const isSenderOnline = Boolean(
+                                      onlineUsersMap[String(msg.senderUserId)] ||
+                                        userMap[msg.senderUserId]?.isOnline,
+                                    );
+                                    return (
+                                      <div className="crm-chat-sender-line">
+                                        <span
+                                          className={`crm-chat-sender-presence-dot ${
+                                            isSenderOnline ? "online" : "offline"
+                                          }`}
+                                          title={isSenderOnline ? "Online" : "Offline"}
                                         />
-                                      )}
-                                    </div>
-                                  )}
+                                        <span className="crm-chat-sender-name">
+                                          {msg.senderName ||
+                                            userMap[msg.senderUserId]?.name ||
+                                            `Member ${msg.senderUserId?.slice(-4) || ""}`}
+                                        </span>
+                                        {(msg.senderRole || userMap[msg.senderUserId]?.role) && (
+                                          <RoleBadge
+                                            role={msg.senderRole || userMap[msg.senderUserId]?.role}
+                                            size="xs"
+                                          />
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
 
                                   {/* Attachment Card / Image */}
                                   {msg.attachment && (
@@ -3721,23 +4773,223 @@ export default function Messages() {
                                     </div>
                                   )}
 
-                                  {/* Text message */}
-                                  {msg.message && (
-                                    <p>
-                                      {renderMessageWithMentions(
-                                        msg.message,
-                                        msg.mentions,
-                                        msg.mine,
-                                        crmUserId,
-                                      )}
+                                  {/* Text / Deleted / Inline Edit */}
+                                  {msg.isDeleted ? (
+                                    <p className="crm-chat-deleted-text">
+                                      <i className="fa fa-ban me-1" />
+                                      This message was deleted
                                     </p>
+                                  ) : editingMessageId === msg._id ? (
+                                    <div className="crm-chat-inline-edit-box">
+                                      <textarea
+                                        rows={Math.min(
+                                          6,
+                                          Math.max(
+                                            2,
+                                            Math.ceil((editingMessageText || "").length / 42),
+                                          ),
+                                        )}
+                                        className="form-control form-control-sm crm-chat-inline-edit-textarea"
+                                        value={editingMessageText}
+                                        onChange={(e) => setEditingMessageText(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" && !e.shiftKey) {
+                                            e.preventDefault();
+                                            handleSaveEditMessage(msg);
+                                          } else if (e.key === "Escape") {
+                                            e.preventDefault();
+                                            cancelEditMessage();
+                                          }
+                                        }}
+                                        disabled={savingEditMessage}
+                                        autoFocus
+                                      />
+                                      <div className="crm-chat-inline-edit-actions">
+                                        <button
+                                          type="button"
+                                          className="btn btn-light btn-sm py-0 px-2"
+                                          onClick={cancelEditMessage}
+                                          disabled={savingEditMessage}
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-dark btn-sm py-0 px-2"
+                                          onClick={() => handleSaveEditMessage(msg)}
+                                          disabled={savingEditMessage || !editingMessageText.trim()}
+                                        >
+                                          {savingEditMessage ? (
+                                            <i className="fa fa-spinner fa-spin" />
+                                          ) : (
+                                            "Save"
+                                          )}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    msg.message && (
+                                      <p>
+                                        {renderMessageWithMentions(
+                                          msg.message,
+                                          msg.mentions,
+                                          msg.mine,
+                                          crmUserId,
+                                        )}
+                                      </p>
+                                    )
                                   )}
 
                                   <div className="crm-chat-meta">
+                                    {msg.isEdited && !msg.isDeleted && (
+                                      <span
+                                        className="crm-chat-edited-tag"
+                                        title={
+                                          msg.editedAt
+                                            ? `Edited at ${formatTime(msg.editedAt)}`
+                                            : "Edited"
+                                        }
+                                      >
+                                        edited
+                                      </span>
+                                    )}
                                     <time>{formatTime(msg.createdAt)}</time>
-                                    <MessageTicks msg={msg} />
+                                    {!msg.isDeleted && <MessageTicks msg={msg} />}
+                                    {!msg.isDeleted && msg.whatsappDelivery?.sent && (
+                                      <span
+                                        className="crm-chat-wa-sent-indicator"
+                                        title={`Sent on WhatsApp${msg.whatsappDelivery?.recipientPhone
+                                          ? ` to ${msg.whatsappDelivery.recipientPhone}`
+                                          : ""
+                                          }`}
+                                      >
+                                        <i className="fab fa-whatsapp" />
+                                        <i className="fa fa-check" />
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
+
+                                {msg._id &&
+                                  !String(msg._id).startsWith("local-") &&
+                                  !msg.isDeleted &&
+                                  !msg.isSystemMessage && (
+                                  <div
+                                    className={`crm-chat-bubble-hover-actions ${
+                                      sendingWhatsAppId === msg._id ||
+                                      deletingMessageId === msg._id ||
+                                      openMenuMessageId === msg._id
+                                        ? "is-busy"
+                                        : ""
+                                    }`}
+                                  >
+                                    {msg.mine && !msg.callInfo && msg.message && (
+                                      <button
+                                        type="button"
+                                        className="crm-chat-action-hover-btn"
+                                        onClick={() => {
+                                          setOpenMenuMessageId(null);
+                                          startEditMessage(msg);
+                                        }}
+                                        title="Edit"
+                                      >
+                                        <i className="fa fa-pen" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="crm-chat-action-hover-btn"
+                                      onClick={(e) => {
+                                        if (openMenuMessageId === msg._id) {
+                                          setOpenMenuMessageId(null);
+                                          return;
+                                        }
+                                        const btnRect = e.currentTarget.getBoundingClientRect();
+                                        const containerTop =
+                                          threadBodyRef.current?.getBoundingClientRect().top ?? 0;
+                                        const spaceAbove = btnRect.top - containerTop;
+                                        setOpenMenuDirection(spaceAbove < 190 ? "down" : "up");
+                                        setOpenMenuMessageId(msg._id);
+                                      }}
+                                      title="More options"
+                                    >
+                                      {sendingWhatsAppId === msg._id ||
+                                      deletingMessageId === msg._id ? (
+                                        <i className="fa fa-spinner fa-spin" />
+                                      ) : (
+                                        <i className="fa fa-ellipsis-h" />
+                                      )}
+                                    </button>
+
+                                    {openMenuMessageId === msg._id && (
+                                      <div
+                                        className={`crm-chat-msg-menu ${
+                                          msg.mine ? "is-mine" : "is-theirs"
+                                        } ${openMenuDirection === "down" ? "open-down" : ""}`}
+                                      >
+                                        {msg.mine && !msg.callInfo && msg.message && (
+                                          <button
+                                            type="button"
+                                            className="crm-chat-msg-menu-item"
+                                            onClick={() => {
+                                              setOpenMenuMessageId(null);
+                                              startEditMessage(msg);
+                                            }}
+                                          >
+                                            <i className="fa fa-pen" />
+                                            <span>Edit</span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          className="crm-chat-msg-menu-item"
+                                          disabled={sendingWhatsAppId === msg._id}
+                                          onClick={() => {
+                                            setOpenMenuMessageId(null);
+                                            handleForwardMessageToWhatsApp(msg);
+                                          }}
+                                        >
+                                          <i
+                                            className="fab fa-whatsapp"
+                                            style={{ color: "#25d366" }}
+                                          />
+                                          <span>
+                                            {msg.whatsappDelivery?.sent
+                                              ? "Resend on WhatsApp"
+                                              : "Send on WhatsApp"}
+                                          </span>
+                                        </button>
+                                        {msg.message && (
+                                          <button
+                                            type="button"
+                                            className="crm-chat-msg-menu-item"
+                                            onClick={() => {
+                                              navigator.clipboard?.writeText(msg.message);
+                                              setOpenMenuMessageId(null);
+                                              toast.success("Copied to clipboard");
+                                            }}
+                                          >
+                                            <i className="fa fa-copy" />
+                                            <span>Copy</span>
+                                          </button>
+                                        )}
+                                        <div className="crm-chat-msg-menu-divider" />
+                                        <button
+                                          type="button"
+                                          className="crm-chat-msg-menu-item is-danger"
+                                          disabled={deletingMessageId === msg._id}
+                                          onClick={() => {
+                                            setOpenMenuMessageId(null);
+                                            handleDeleteMessage(msg);
+                                          }}
+                                        >
+                                          <i className="fa fa-trash-alt" />
+                                          <span>Delete</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </React.Fragment>
@@ -3771,9 +5023,8 @@ export default function Messages() {
                                 <button
                                   key={`${member.userId}-${idx}`}
                                   type="button"
-                                  className={`crm-chat-mention-item ${
-                                    idx === mentionActiveIdx ? "active" : ""
-                                  }`}
+                                  className={`crm-chat-mention-item ${idx === mentionActiveIdx ? "active" : ""
+                                    }`}
                                   onMouseDown={(e) => {
                                     e.preventDefault();
                                     handleSelectMentionMember(member);
@@ -3908,13 +5159,28 @@ export default function Messages() {
                           value={draft}
                           onChange={handleDraftChange}
                           onKeyDown={handleComposerKeyDown}
-                          disabled={sending}
+                          readOnly={sending}
                           autoComplete="off"
                         />
 
                         <button
+                          type="button"
+                          className={`crm-chat-wa-toggle-btn ${sendAlsoWhatsApp ? "active" : ""}`}
+                          onClick={() => setSendAlsoWhatsApp((prev) => !prev)}
+                          title={
+                            sendAlsoWhatsApp
+                              ? "Also sending on WhatsApp (click to disable)"
+                              : "Also send message on WhatsApp"
+                          }
+                          disabled={sending}
+                        >
+                          <i className="fab fa-whatsapp" />
+                        </button>
+
+                        <button
                           type="submit"
                           className="crm-chat-send-btn"
+                          onMouseDown={(e) => e.preventDefault()}
                           disabled={(!draft.trim() && !attachmentFile) || sending}
                           title="Send"
                         >

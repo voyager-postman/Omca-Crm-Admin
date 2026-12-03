@@ -637,8 +637,21 @@ export const createGuestHouseStayBooking = async (stayData) => {
       quantity: Number(s.quantity != null ? s.quantity : 1),
       duration: s.duration || "One-Time",
       discount_percentage: Number(s.discount_percentage || 0),
+      date: s.date || s.startDate || s.service_date || undefined,
       dietary_requirements: s.dietary_requirements || undefined,
       notes: s.notes || undefined,
+    }));
+  }
+
+  // Optional food array
+  if (Array.isArray(stayData.food) && stayData.food.length > 0) {
+    payload.food = stayData.food.map((f) => ({
+      meal_plan: f.meal_plan || f.service_name || f.serviceName,
+      service_code: f.service_code || f.serviceCode || "SVC-FOOD",
+      unit_price: Number(f.unit_price ?? f.price ?? 0),
+      quantity: Number(f.quantity ?? 1),
+      date: f.date || f.startDate || f.service_date || undefined,
+      notes: f.notes || undefined,
     }));
   }
 
@@ -650,6 +663,7 @@ export const createGuestHouseStayBooking = async (stayData) => {
       price_per_session: Number(p.price_per_session ?? p.unit_price ?? p.price ?? 0),
       sessions: Number(p.sessions ?? p.quantity ?? 1),
       disc: Number(p.disc ?? p.discount_percentage ?? 0),
+      date: p.date || p.startDate || p.service_date || undefined,
       notes: p.notes || undefined,
     }));
   }
