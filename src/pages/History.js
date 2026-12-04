@@ -10,7 +10,7 @@ import Paper from "@mui/material/Paper";
 import axios from "axios";
 import TableSortLabel from "@mui/material/TableSortLabel";
 import { baseurl } from "../Basurl/Baseurl";
-import { Pagination, Stack } from "@mui/material";
+import { CircularProgress, Pagination, Stack } from "@mui/material";
 export default function History() {
   const [page, setPage] = useState(0);
   const [rowsPerPage] = useState(10);
@@ -19,7 +19,9 @@ export default function History() {
   const [orderDirection, setOrderDirection] = useState("asc");
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
+  const [loading, setLoading] = useState(true);
   const fetchHistory = (pageNum = page) => {
+    setLoading(true);
     axios
       .get(`${baseurl}getOldEnquiryHistory`, {
         params: {
@@ -50,6 +52,9 @@ export default function History() {
       })
       .catch((error) => {
         console.error("Error fetching history:", error);
+      })
+      .finally(() => {
+        setLoading(false);
       });
   };
 
@@ -164,7 +169,14 @@ export default function History() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {rows.length > 0 ? (
+                      {loading ? (
+                        <TableRow>
+                          <TableCell colSpan={8} align="center" sx={{ py: 5 }}>
+                            <CircularProgress size={32} />
+                            <div className="text-muted mt-2">Loading history...</div>
+                          </TableCell>
+                        </TableRow>
+                      ) : rows.length > 0 ? (
                         rows.map((info, i) => (
                             <TableRow key={info.enquiryId}>
                               <TableCell>

@@ -187,6 +187,9 @@ export const fetchAndApplyUserDetails = async (userId, token, initialRole) => {
                 localStorage.setItem(
                   "staffAction",
                   JSON.stringify({
+                    edit: Boolean(myPermsRes.canEdit),
+                    delete: Boolean(myPermsRes.canDelete),
+                    export: Boolean(myPermsRes.canExport),
                     canEdit: Boolean(myPermsRes.canEdit),
                     canDelete: Boolean(myPermsRes.canDelete),
                     canExport: Boolean(myPermsRes.canExport),

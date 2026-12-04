@@ -113,6 +113,37 @@ import {
   isPatientNotificationEnabled,
 } from "../../services/patientNotificationApi";
 const signatureImg = "/assets/img/signature.png";
+
+/** Renders long clinical notes/recommendations truncated with a Read more / Show less toggle. */
+const ExpandableText = ({ text, maxLength = 80, fallback = "-" }) => {
+  const [expanded, setExpanded] = useState(false);
+  const raw = String(text || "").trim();
+  if (!raw) return <p>{fallback}</p>;
+  if (raw.length <= maxLength) {
+    return <p style={{ whiteSpace: "pre-wrap" }}>{raw}</p>;
+  }
+  return (
+    <p style={{ whiteSpace: "pre-wrap" }}>
+      {expanded ? raw : `${raw.slice(0, maxLength).trimEnd()}... `}
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        style={{
+          background: "none",
+          border: "none",
+          padding: 0,
+          marginLeft: "4px",
+          color: "#0284c7",
+          fontWeight: 600,
+          fontSize: "12.5px",
+          cursor: "pointer",
+        }}
+      >
+        {expanded ? "Show less" : "Read more"}
+      </button>
+    </p>
+  );
+};
 const tawfickSignaturePath = "/assets/img/tawfick-signature.png";
 const ALLOWED_PDF_TYPES = ["Foundation", "Private"];
 const DEFAULT_PDF_SIGNATORY = "Zaheerah Peerbacus";
@@ -9984,28 +10015,31 @@ function PatientDetail() {
                                         <div className="col-md-3">
                                           <div className="doctorcontent">
                                             <h5>Subject</h5>
-                                            <p>
-                                              {info?.title ||
-                                                info?.Title ||
-                                                "No Subject Added"}
-                                            </p>
+                                            <ExpandableText
+                                              text={info?.title || info?.Title}
+                                              maxLength={45}
+                                              fallback="No Subject Added"
+                                            />
                                           </div>
                                         </div>
 
                                         <div className="col-md-2">
                                           <div className="doctorcontent">
                                             <h5>Notes</h5>
-                                            <p>
-                                              {info?.review_notes ||
-                                                "No Notes Added"}
-                                            </p>
+                                            <ExpandableText
+                                              text={info?.review_notes}
+                                              fallback="No Notes Added"
+                                            />
                                           </div>
                                         </div>
 
                                         <div className="col-md-3">
                                           <div className="doctorcontent">
                                             <h5>Recommendations</h5>
-                                            <p>{info?.Recommendations}</p>
+                                            <ExpandableText
+                                              text={info?.Recommendations}
+                                              fallback="-"
+                                            />
                                           </div>
                                         </div>
 
@@ -12267,20 +12301,20 @@ function PatientDetail() {
                                                         <div className="col-md-2">
                                                           <div className="">
                                                             <h6>Subject</h6>
-                                                            <p>
-                                                              {review?.title ||
-                                                                review?.Title ||
-                                                                "-"}
-                                                            </p>
+                                                            <ExpandableText
+                                                              text={review?.title || review?.Title}
+                                                              maxLength={45}
+                                                              fallback="-"
+                                                            />
                                                           </div>
                                                         </div>
                                                         <div className="col-md-2">
                                                           <div className="">
                                                             <h6>Notes</h6>
-                                                            <p>
-                                                              {review?.review_notes ||
-                                                                "-"}
-                                                            </p>
+                                                            <ExpandableText
+                                                              text={review?.review_notes}
+                                                              fallback="-"
+                                                            />
                                                           </div>
                                                         </div>
                                                         <div className="col-md-3">
@@ -12288,10 +12322,10 @@ function PatientDetail() {
                                                             <h6>
                                                               Recommendation
                                                             </h6>
-                                                            <p>
-                                                              {review?.Recommendations ||
-                                                                "-"}
-                                                            </p>
+                                                            <ExpandableText
+                                                              text={review?.Recommendations}
+                                                              fallback="-"
+                                                            />
                                                           </div>
                                                         </div>
                                                         <div className="col-md-3">
@@ -12982,107 +13016,153 @@ function PatientDetail() {
                                                                   </tr>
                                                                 </thead>
                                                                 <tbody>
-                                                                  {info
-                                                                    ?.hospital
-                                                                    ?.charges
-                                                                    ?.length >
-                                                                    0 ? (
-                                                                    info?.hospital?.charges?.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => {
-                                                                        const createdAt =
-                                                                          item?.date;
+                                                                  {(() => {
+                                                                    const baseHospitalDetails = info?.hospital?.details;
+                                                                    const hasBaseHospitalCharge =
+                                                                      Number(baseHospitalDetails?.hospital_charge) > 0;
+                                                                    const extraHospitalCharges = Array.isArray(info?.hospital?.charges)
+                                                                      ? info.hospital.charges
+                                                                      : [];
 
-                                                                        return (
-                                                                          <tr
-                                                                            key={
-                                                                              index
-                                                                            }
+                                                                    if (!hasBaseHospitalCharge && extraHospitalCharges.length === 0) {
+                                                                      return (
+                                                                        <tr>
+                                                                          <td
+                                                                            colSpan={isReferral ? "5" : "6"}
+                                                                            style={{
+                                                                              textAlign:
+                                                                                "center",
+                                                                            }}
                                                                           >
+                                                                            No Data
+                                                                            Found
+                                                                          </td>
+                                                                        </tr>
+                                                                      );
+                                                                    }
+
+                                                                    return (
+                                                                      <>
+                                                                        {hasBaseHospitalCharge && (
+                                                                          <tr key="hospital-base-charge">
                                                                             <td>
-                                                                              {item?.service_name ||
-                                                                                "-"}
+                                                                              {baseHospitalDetails?.hospital_Name ||
+                                                                                "Hospital Charge"}
                                                                             </td>
                                                                             <td>
                                                                               {getMoneyDisplayValue(
-                                                                                item?.price,
+                                                                                baseHospitalDetails?.hospital_charge,
                                                                               )}
                                                                             </td>
                                                                             <td>
                                                                               {getDiscountPercentageDisplay(
-                                                                                item?.discount_percentage,
+                                                                                baseHospitalDetails?.discount_percentage,
                                                                               )}
                                                                             </td>
                                                                             <td>
                                                                               {getFinalChargeDisplay(
-                                                                                item,
-                                                                                "final_price",
-                                                                                "price",
+                                                                                baseHospitalDetails,
+                                                                                "final_amount",
+                                                                                "hospital_charge",
                                                                               )}
                                                                             </td>
                                                                             <td>
-                                                                              {createdAt
+                                                                              {info?.treatment_created_at
                                                                                 ? new Date(
-                                                                                  createdAt,
-                                                                                ).toLocaleDateString(
-                                                                                  "en-GB",
-                                                                                )
+                                                                                    info.treatment_created_at,
+                                                                                  ).toLocaleDateString(
+                                                                                    "en-GB",
+                                                                                  )
                                                                                 : "-"}
                                                                             </td>
-                                                                            <td className="pdf-hide">
-                                                                              <div className="action-icon">
-                                                                                {!isReferral && (
-                                                                                  <i
-                                                                                    className="fa-solid fa-pen-to-square me-2"
-                                                                                    style={{
-                                                                                      cursor:
-                                                                                        "pointer",
-                                                                                    }}
-                                                                                    onClick={() =>
-                                                                                      handledeedit(
-                                                                                        info,
-                                                                                        item,
-                                                                                      )
-                                                                                    }
-                                                                                  ></i>
-                                                                                )}
-                                                                                {canDeleteAction && (
-                                                                                  <i
-                                                                                    className="fa-solid fa-trash"
-                                                                                    style={{
-                                                                                      cursor:
-                                                                                        "pointer",
-                                                                                    }}
-                                                                                    onClick={() =>
-                                                                                      handledeedit123222(
-                                                                                        info,
-                                                                                        index,
-                                                                                      )
-                                                                                    }
-                                                                                  ></i>
-                                                                                )}
-                                                                              </div>
-                                                                            </td>
+                                                                            <td className="pdf-hide">-</td>
                                                                           </tr>
-                                                                        );
-                                                                      },
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan={isReferral ? "5" : "6"}
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
+                                                                        )}
+                                                                        {extraHospitalCharges.map(
+                                                                          (
+                                                                            item,
+                                                                            index,
+                                                                          ) => {
+                                                                            const createdAt =
+                                                                              item?.date;
+
+                                                                            return (
+                                                                              <tr
+                                                                                key={
+                                                                                  index
+                                                                                }
+                                                                              >
+                                                                                <td>
+                                                                                  {item?.service_name ||
+                                                                                    "-"}
+                                                                                </td>
+                                                                                <td>
+                                                                                  {getMoneyDisplayValue(
+                                                                                    item?.price,
+                                                                                  )}
+                                                                                </td>
+                                                                                <td>
+                                                                                  {getDiscountPercentageDisplay(
+                                                                                    item?.discount_percentage,
+                                                                                  )}
+                                                                                </td>
+                                                                                <td>
+                                                                                  {getFinalChargeDisplay(
+                                                                                    item,
+                                                                                    "final_price",
+                                                                                    "price",
+                                                                                  )}
+                                                                                </td>
+                                                                                <td>
+                                                                                  {createdAt
+                                                                                    ? new Date(
+                                                                                      createdAt,
+                                                                                    ).toLocaleDateString(
+                                                                                      "en-GB",
+                                                                                    )
+                                                                                    : "-"}
+                                                                                </td>
+                                                                                <td className="pdf-hide">
+                                                                                  <div className="action-icon">
+                                                                                    {!isReferral && (
+                                                                                      <i
+                                                                                        className="fa-solid fa-pen-to-square me-2"
+                                                                                        style={{
+                                                                                          cursor:
+                                                                                            "pointer",
+                                                                                        }}
+                                                                                        onClick={() =>
+                                                                                          handledeedit(
+                                                                                            info,
+                                                                                            item,
+                                                                                          )
+                                                                                        }
+                                                                                      ></i>
+                                                                                    )}
+                                                                                    {canDeleteAction && (
+                                                                                      <i
+                                                                                        className="fa-solid fa-trash"
+                                                                                        style={{
+                                                                                          cursor:
+                                                                                            "pointer",
+                                                                                        }}
+                                                                                        onClick={() =>
+                                                                                          handledeedit123222(
+                                                                                            info,
+                                                                                            index,
+                                                                                          )
+                                                                                        }
+                                                                                      ></i>
+                                                                                    )}
+                                                                                  </div>
+                                                                                </td>
+                                                                              </tr>
+                                                                            );
+                                                                          },
+                                                                        )}
+                                                                      </>
+                                                                    );
+                                                                  })()}
                                                                 </tbody>
                                                               </table>
                                                             </div>

@@ -373,7 +373,13 @@
 
 .crm-chat-bubble-row {
   display: flex;
+  align-items: flex-start;
+  gap: 10px;
   animation: crm-chat-fade-in 0.25s ease;
+}
+
+.crm-chat-bubble-row.is-grouped {
+  margin-top: -6px;
 }
 
 .crm-chat-bubble-row.mine {
@@ -384,10 +390,78 @@
   justify-content: flex-start;
 }
 
+.crm-chat-avatar-col {
+  width: 34px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: 16px;
+}
+
+.crm-chat-msg-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.crm-chat-avatar-presence-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #f7fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 7px;
+  color: #ffffff;
+}
+
+.crm-chat-avatar-presence-badge.online {
+  background: #16a34a;
+}
+
+.crm-chat-avatar-presence-badge.offline {
+  background: #94a3b8;
+}
+
+.crm-chat-msg-stack {
+  display: flex;
+  flex-direction: column;
+  max-width: min(76%, 540px);
+  min-width: 0;
+}
+
+.crm-chat-msg-stack.mine {
+  align-items: flex-end;
+}
+
+.crm-chat-msg-stack.theirs {
+  align-items: flex-start;
+}
+
+.crm-chat-teams-sender-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px 2px;
+  font-size: 12px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.crm-chat-bubble-and-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
 .crm-chat-bubble {
-  max-width: min(72%, 480px);
-  padding: 10px 14px 8px;
-  border-radius: 16px;
+  max-width: 100%;
+  padding: 9px 14px 7px;
+  border-radius: 14px;
   box-shadow: 0 1px 2px rgba(30, 42, 59, 0.05);
 }
 
@@ -398,10 +472,15 @@
 }
 
 .crm-chat-bubble-row.theirs .crm-chat-bubble {
-  background: #fff;
+  background: #eef1f5;
   color: var(--chat-text);
-  border: 1px solid var(--chat-border);
-  border-bottom-left-radius: 4px;
+  border: 1px solid #e2e8f0;
+  border-top-left-radius: 14px;
+  border-bottom-left-radius: 14px;
+}
+
+.crm-chat-bubble-row.theirs.is-group-start .crm-chat-bubble {
+  border-top-left-radius: 4px;
 }
 
 .crm-chat-bubble p {

@@ -13,6 +13,7 @@ import {
   fetchChatMessages,
   fetchAllChatMessages,
   fetchChatUsers,
+  fetchGroupMembersDetails,
   fetchPotentialMembers,
   fetchTaggableGroupMembers,
   handleChatApiError,
@@ -357,9 +358,16 @@ export const getRoleBadgeClass = (role = "") => {
   return "crm-role-default";
 };
 
+export const normalizeDisplayRole = (role = "") => {
+  const r = String(role || "").trim();
+  if (!r) return "";
+  if (r.toLowerCase() === "mysql") return "Patient";
+  return r;
+};
+
 export const RoleBadge = ({ role, size = "" }) => {
-  if (!role) return null;
-  const roleStr = String(role).trim();
+  const roleStr = normalizeDisplayRole(role);
+  if (!roleStr) return null;
   const cls = getRoleBadgeClass(roleStr);
   return (
     <span
@@ -397,6 +405,18 @@ const isGroupSystemText = (text = "") => {
     /^.+\s+left\s+the\s+group$/i.test(text) ||
     /^.+\s+(updated|changed|renamed)\s+(the\s+)?group/i.test(text)
   );
+};
+
+const isGroupAdminUser = (chat, userId, memberObj = null) => {
+  if (memberObj && typeof memberObj.isAdmin === "boolean") {
+    return memberObj.isAdmin;
+  }
+  if (!chat || !userId) return false;
+  const uid = String(userId);
+  if (Array.isArray(chat.admins) && chat.admins.length > 0) {
+    return chat.admins.some((a) => String(a) === uid);
+  }
+  return Boolean(chat.admin) && String(chat.admin) === uid;
 };
 
 const normalizeChat = (item = {}) => {
@@ -542,6 +562,11 @@ const normalizeChat = (item = {}) => {
     role,
     userType,
     admin: String(item.admin || item.createdBy || item.adminId || ""),
+    admins: Array.isArray(item.admins)
+      ? item.admins.map((a) => String(a)).filter(Boolean)
+      : item.admin || item.createdBy || item.adminId
+        ? [String(item.admin || item.createdBy || item.adminId)]
+        : [],
     members,
     memberIds,
     lastMessage: rawLastMsg,
@@ -733,16 +758,18 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     msg.sender?.patient_name ||
     (mine ? "You" : "");
 
-  const senderRole =
+  const senderRole = normalizeDisplayRole(
     msg.senderRole ||
-    msg.sender?.role ||
-    msg.role ||
-    "";
+      msg.sender?.role ||
+      msg.role ||
+      "",
+  );
 
-  const receiverRole =
+  const receiverRole = normalizeDisplayRole(
     msg.receiverRole ||
-    msg.receiver?.role ||
-    "";
+      msg.receiver?.role ||
+      "",
+  );
 
   const msgId = String(
     msg._id ||
@@ -1498,7 +1525,13 @@ export default function Messages() {
           limit: 100,
         });
 
-        // Update activeChat with any enriched participants info returned from messages API
+        // Update activeChat with any enriched participants & admin info returned from messages API
+        if (result.admin) normalized.admin = String(result.admin);
+        if (Array.isArray(result.admins) && result.admins.length > 0) {
+          normalized.admins = result.admins.map((a) => String(a));
+        } else if (normalized.admin && (!Array.isArray(normalized.admins) || normalized.admins.length === 0)) {
+          normalized.admins = [normalized.admin];
+        }
         if (Array.isArray(result.participants) && result.participants.length > 0) {
           const freshParticipants = result.participants.map((p) => {
             const uid = String(p.userId || p.user_id || p._id || p.id || "");
@@ -1515,6 +1548,8 @@ export default function Messages() {
               role: pRole,
               userType: pType,
               db: p.db || null,
+              isOnline: typeof p.isOnline === "boolean" ? p.isOnline : undefined,
+              isAdmin: typeof p.isAdmin === "boolean" ? p.isAdmin : undefined,
             };
           });
 
@@ -1536,6 +1571,8 @@ export default function Messages() {
             normalized.members = freshParticipants;
             normalized.memberIds = freshParticipants.map((p) => String(p.userId));
           }
+          setActiveChat({ ...normalized });
+        } else if (result.admin || (Array.isArray(result.admins) && result.admins.length > 0)) {
           setActiveChat({ ...normalized });
         }
 
@@ -3111,8 +3148,7 @@ export default function Messages() {
 
     const isGroupAdmin =
       Boolean(activeChat?.isGroup) &&
-      activeChat?.admin &&
-      String(activeChat.admin) === String(crmUserId);
+      isGroupAdminUser(activeChat, crmUserId);
     const canDeleteForEveryone = Boolean(msg.mine) || isGroupAdmin;
 
     const result = await Swal.fire({
@@ -3245,8 +3281,7 @@ export default function Messages() {
 
     const isGroupAdmin =
       Boolean(targetChat.isGroup) &&
-      targetChat.admin &&
-      String(targetChat.admin) === String(crmUserId);
+      isGroupAdminUser(targetChat, crmUserId);
     const canDeleteForEveryone = !targetChat.isGroup || isGroupAdmin;
 
     const result = await Swal.fire({
@@ -4557,11 +4592,58 @@ export default function Messages() {
                         <button
                           type="button"
                           className="crm-chat-header-btn"
-                          onClick={() => {
+                          onClick={async () => {
                             setEditGroupName(activeChat.chatName || "");
                             setIsGroupInfoOpen(true);
                             if (!activeChat.memberIds || activeChat.memberIds.length === 0) {
                               setIsAddMemberSectionOpen(true);
+                            }
+                            try {
+                              const targetChatId = activeChat.chatId;
+                              const info = await fetchGroupMembersDetails({
+                                chatId: targetChatId,
+                                userId: crmUserId,
+                                includeSelf: true,
+                              });
+                              if (Array.isArray(info.members) && info.members.length > 0) {
+                                const mappedMembers = info.members.map((m) => ({
+                                  userId: String(m.userId || m._id || m.id || ""),
+                                  name: m.name || m.patient_name || "Member",
+                                  email: m.email || "",
+                                  phone: m.phone || m.mobile || "",
+                                  image: m.profileImage || m.image || null,
+                                  profileImage: m.profileImage || m.image || null,
+                                  role: m.role || "Member",
+                                  userType:
+                                    m.userType ||
+                                    (String(m.role || "").toLowerCase() === "patient"
+                                      ? "patient"
+                                      : "staff"),
+                                  db: m.db || null,
+                                  isOnline: Boolean(m.isOnline),
+                                  isAdmin: Boolean(m.isAdmin),
+                                  isSelf: Boolean(m.isSelf),
+                                }));
+                                const nextIds = mappedMembers
+                                  .map((m) => m.userId)
+                                  .filter(Boolean);
+                                setActiveChat((curr) =>
+                                  curr && curr.chatId === targetChatId
+                                    ? {
+                                        ...curr,
+                                        admin: info.admin || curr.admin,
+                                        admins:
+                                          info.admins?.length > 0
+                                            ? info.admins
+                                            : curr.admins,
+                                        members: mappedMembers,
+                                        memberIds: nextIds,
+                                      }
+                                    : curr,
+                                );
+                              }
+                            } catch {
+                              // Keep existing members if refresh fails
                             }
                           }}
                           title="View Group Details & Members"
@@ -4653,6 +4735,52 @@ export default function Messages() {
                         const showDateDivider = Boolean(currentMsgDate && currentMsgDate !== prevMsgDate);
 
                         const isCallEvent = Boolean(msg.callInfo && msg.callInfo.callId);
+                        const prevIsCall = Boolean(prevMsg?.callInfo && prevMsg.callInfo.callId);
+                        const isSameSenderAsPrev = Boolean(
+                          !showDateDivider &&
+                            prevMsg &&
+                            !prevMsg.isSystemMessage &&
+                            !prevIsCall &&
+                            !msg.isSystemMessage &&
+                            !isCallEvent &&
+                            Boolean(prevMsg.mine) === Boolean(msg.mine) &&
+                            (msg.mine ||
+                              (prevMsg.senderUserId &&
+                                msg.senderUserId &&
+                                String(prevMsg.senderUserId) === String(msg.senderUserId))),
+                        );
+
+                        const incomingSenderIdKey = String(msg.senderUserId || "");
+                        const incomingIsOnline = !msg.mine
+                          ? Boolean(
+                              onlineUsersMap[incomingSenderIdKey] ||
+                                userMap[msg.senderUserId]?.isOnline ||
+                                (!activeChat.isGroup && activeChat.otherUser?.isOnline),
+                            )
+                          : false;
+                        const incomingSenderName = !msg.mine
+                          ? msg.senderName ||
+                            userMap[msg.senderUserId]?.name ||
+                            (!activeChat.isGroup
+                              ? activeChat.otherUser?.name || activeChat.chatName
+                              : "") ||
+                            `Member ${msg.senderUserId?.slice(-4) || ""}`
+                          : "";
+                        const incomingSenderRole = !msg.mine
+                          ? msg.senderRole ||
+                            userMap[msg.senderUserId]?.role ||
+                            (!activeChat.isGroup
+                              ? activeChat.otherUser?.role || activeChat.role
+                              : "")
+                          : "";
+                        const incomingSenderImage = !msg.mine
+                          ? msg.senderImage ||
+                            msg.sender?.profileImage ||
+                            msg.sender?.image ||
+                            userMap[msg.senderUserId]?.profileImage ||
+                            userMap[msg.senderUserId]?.image ||
+                            (!activeChat.isGroup ? activeChat.otherUser?.image : null)
+                          : null;
 
                         const isImage = !isCallEvent && isImageAttachment(
                           msg.attachment,
@@ -4687,38 +4815,46 @@ export default function Messages() {
                             ) : (
                               <div
                                 className={`crm-chat-bubble-row ${msg.mine ? "mine" : "theirs"} ${
-                                  openMenuMessageId === msg._id ? "has-open-menu" : ""
-                                }`}
+                                  isSameSenderAsPrev ? "is-grouped" : "is-group-start"
+                                } ${openMenuMessageId === msg._id ? "has-open-menu" : ""}`}
                               >
-                                <div className="crm-chat-bubble">
-                                  {/* Sender name & role for group chats */}
-                                  {!msg.mine && activeChat.isGroup && (() => {
-                                    const isSenderOnline = Boolean(
-                                      onlineUsersMap[String(msg.senderUserId)] ||
-                                        userMap[msg.senderUserId]?.isOnline,
-                                    );
-                                    return (
-                                      <div className="crm-chat-sender-line">
-                                        <span
-                                          className={`crm-chat-sender-presence-dot ${
-                                            isSenderOnline ? "online" : "offline"
-                                          }`}
-                                          title={isSenderOnline ? "Online" : "Offline"}
+                                {!msg.mine && (
+                                  <div className="crm-chat-avatar-col">
+                                    {!isSameSenderAsPrev && (
+                                      <div className="crm-chat-msg-avatar-wrap">
+                                        <ChatAvatar
+                                          name={incomingSenderName}
+                                          src={incomingSenderImage}
+                                          size="sm"
                                         />
-                                        <span className="crm-chat-sender-name">
-                                          {msg.senderName ||
-                                            userMap[msg.senderUserId]?.name ||
-                                            `Member ${msg.senderUserId?.slice(-4) || ""}`}
+                                        <span
+                                          className={`crm-chat-avatar-presence-badge ${
+                                            incomingIsOnline ? "online" : "offline"
+                                          }`}
+                                          title={incomingIsOnline ? "Online" : "Offline"}
+                                        >
+                                          {incomingIsOnline && <i className="fa fa-check" />}
                                         </span>
-                                        {(msg.senderRole || userMap[msg.senderUserId]?.role) && (
-                                          <RoleBadge
-                                            role={msg.senderRole || userMap[msg.senderUserId]?.role}
-                                            size="xs"
-                                          />
-                                        )}
                                       </div>
-                                    );
-                                  })()}
+                                    )}
+                                  </div>
+                                )}
+                                <div className={`crm-chat-msg-stack ${msg.mine ? "mine" : "theirs"}`}>
+                                  {!msg.mine && !isSameSenderAsPrev && (
+                                    <div className="crm-chat-teams-sender-header">
+                                      <span className="crm-chat-sender-name">
+                                        {incomingSenderName}
+                                      </span>
+                                      {incomingSenderRole && (
+                                        <RoleBadge
+                                          role={incomingSenderRole}
+                                          size="xs"
+                                        />
+                                      )}
+                                    </div>
+                                  )}
+                                  <div className="crm-chat-bubble-and-actions">
+                                <div className="crm-chat-bubble">
 
                                   {/* Attachment Card / Image */}
                                   {msg.attachment && (
@@ -4873,7 +5009,8 @@ export default function Messages() {
                                 {msg._id &&
                                   !String(msg._id).startsWith("local-") &&
                                   !msg.isDeleted &&
-                                  !msg.isSystemMessage && (
+                                  !msg.isSystemMessage &&
+                                  (msg.mine || msg.message) && (
                                   <div
                                     className={`crm-chat-bubble-hover-actions ${
                                       sendingWhatsAppId === msg._id ||
@@ -4940,25 +5077,27 @@ export default function Messages() {
                                             <span>Edit</span>
                                           </button>
                                         )}
-                                        <button
-                                          type="button"
-                                          className="crm-chat-msg-menu-item"
-                                          disabled={sendingWhatsAppId === msg._id}
-                                          onClick={() => {
-                                            setOpenMenuMessageId(null);
-                                            handleForwardMessageToWhatsApp(msg);
-                                          }}
-                                        >
-                                          <i
-                                            className="fab fa-whatsapp"
-                                            style={{ color: "#25d366" }}
-                                          />
-                                          <span>
-                                            {msg.whatsappDelivery?.sent
-                                              ? "Resend on WhatsApp"
-                                              : "Send on WhatsApp"}
-                                          </span>
-                                        </button>
+                                        {msg.mine && (
+                                          <button
+                                            type="button"
+                                            className="crm-chat-msg-menu-item"
+                                            disabled={sendingWhatsAppId === msg._id}
+                                            onClick={() => {
+                                              setOpenMenuMessageId(null);
+                                              handleForwardMessageToWhatsApp(msg);
+                                            }}
+                                          >
+                                            <i
+                                              className="fab fa-whatsapp"
+                                              style={{ color: "#25d366" }}
+                                            />
+                                            <span>
+                                              {msg.whatsappDelivery?.sent
+                                                ? "Resend on WhatsApp"
+                                                : "Send on WhatsApp"}
+                                            </span>
+                                          </button>
+                                        )}
                                         {msg.message && (
                                           <button
                                             type="button"
@@ -4973,23 +5112,29 @@ export default function Messages() {
                                             <span>Copy</span>
                                           </button>
                                         )}
-                                        <div className="crm-chat-msg-menu-divider" />
-                                        <button
-                                          type="button"
-                                          className="crm-chat-msg-menu-item is-danger"
-                                          disabled={deletingMessageId === msg._id}
-                                          onClick={() => {
-                                            setOpenMenuMessageId(null);
-                                            handleDeleteMessage(msg);
-                                          }}
-                                        >
-                                          <i className="fa fa-trash-alt" />
-                                          <span>Delete</span>
-                                        </button>
+                                        {msg.mine && (
+                                          <>
+                                            <div className="crm-chat-msg-menu-divider" />
+                                            <button
+                                              type="button"
+                                              className="crm-chat-msg-menu-item is-danger"
+                                              disabled={deletingMessageId === msg._id}
+                                              onClick={() => {
+                                                setOpenMenuMessageId(null);
+                                                handleDeleteMessage(msg);
+                                              }}
+                                            >
+                                              <i className="fa fa-trash-alt" />
+                                              <span>Delete</span>
+                                            </button>
+                                          </>
+                                        )}
                                       </div>
                                     )}
                                   </div>
                                 )}
+                                  </div>
+                                </div>
                               </div>
                             )}
                           </React.Fragment>
@@ -5550,7 +5695,7 @@ export default function Messages() {
                   <label className="mb-0 fw-bold">
                     Group Members ({activeChat.memberIds?.length || 0})
                   </label>
-                  {String(activeChat.admin) === String(crmUserId) && (
+                  {isGroupAdminUser(activeChat, crmUserId) && (
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-primary py-0 px-2"
@@ -5568,7 +5713,7 @@ export default function Messages() {
                 </div>
 
                 {/* Add Member inline selector */}
-                {String(activeChat.admin) === String(crmUserId) && isAddMemberSectionOpen && (
+                {isGroupAdminUser(activeChat, crmUserId) && isAddMemberSectionOpen && (
                   <div className="p-2 border rounded bg-light mb-3">
                     <small className="fw-semibold text-primary d-block mb-1">
                       Select Users to Add to Group:
@@ -5759,9 +5904,8 @@ export default function Messages() {
                         memberObj?.phone ||
                         `ID: ${idStr}`;
                       const isCurrent = idStr === String(crmUserId);
-                      const isAdmin = idStr === String(activeChat.admin);
-                      const isCreator =
-                        String(activeChat.admin) === String(crmUserId);
+                      const isAdmin = isGroupAdminUser(activeChat, idStr, memberObj);
+                      const isCreator = isGroupAdminUser(activeChat, crmUserId);
 
                       return (
                         <div
@@ -5783,7 +5927,7 @@ export default function Messages() {
                                     className="badge bg-primary"
                                     style={{ fontSize: "10px" }}
                                   >
-                                    Creator
+                                    Admin
                                   </span>
                                 )}
                                 {(memberObj?.role || memberObj?.userRole) && (

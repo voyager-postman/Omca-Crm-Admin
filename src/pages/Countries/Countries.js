@@ -19,7 +19,7 @@ import ClearIcon from "@mui/icons-material/Clear";
 import { toast, ToastContainer } from "react-toastify";
 import Switch from "@mui/material/Switch";
 import Swal from "sweetalert2";
-import { Pagination, Stack } from "@mui/material";
+import { CircularProgress, Pagination, Stack } from "@mui/material";
 
 export default function Countries() {
   const navigate = useNavigate();
@@ -188,7 +188,14 @@ export default function Countries() {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {rows.length > 0 &&
+                        {loading && rows.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={7} align="center" sx={{ py: 5 }}>
+                              <CircularProgress size={32} />
+                              <div className="text-muted mt-2">Loading countries...</div>
+                            </TableCell>
+                          </TableRow>
+                        ) : rows.length > 0 &&
                           rows.slice(
                             page * rowsPerPage,
                             page * rowsPerPage + rowsPerPage,

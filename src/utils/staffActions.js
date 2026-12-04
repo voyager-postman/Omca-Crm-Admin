@@ -70,29 +70,32 @@ export const staffRecordToActionsArray = (staff = {}) => {
 
 export const normalizeStaffAction = (payload = {}) => {
   const details = payload.details || {};
-  const role = String(details.role || payload.role || "").toLowerCase();
+  const role = String(details.role || payload.role || "").toLowerCase().trim();
 
   if (
     role === "admin" ||
     role === "superadmin" ||
     role === "super admin" ||
-    role.includes("manager") ||
     role.includes("sub-admin") ||
     role.includes("subadmin") ||
     role.includes("sub admin")
   ) {
-    return { edit: true, delete: role.includes("admin"), export: true };
+    return { edit: true, delete: true, export: true };
   }
 
   const parsed =
     parseActionPayload(details.action) ||
+    parseActionPayload(details.actions) ||
     parseActionPayload(payload.action) ||
+    parseActionPayload(payload.actions) ||
     fromFlags({ ...payload, ...details });
 
+  const isManager = role.includes("manager");
+
   return {
-    edit: Boolean(parsed?.edit),
+    edit: Boolean(parsed?.edit ?? (isManager ? true : false)),
     delete: Boolean(parsed?.delete),
-    export: Boolean(parsed?.export),
+    export: Boolean(parsed?.export ?? (isManager ? true : false)),
   };
 };
 
@@ -111,9 +114,9 @@ export const getStaffAction = () => {
   try {
     const parsed = JSON.parse(raw);
     return {
-      edit: Boolean(parsed?.edit),
-      delete: Boolean(parsed?.delete),
-      export: Boolean(parsed?.export),
+      edit: Boolean(parsed?.edit ?? parsed?.canEdit),
+      delete: Boolean(parsed?.delete ?? parsed?.canDelete),
+      export: Boolean(parsed?.export ?? parsed?.canExport),
     };
   } catch {
     return { edit: true, delete: false, export: true };

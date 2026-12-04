@@ -414,18 +414,18 @@ export default function Sidebar() {
       condition:
         role === "Admin" ||
         permissions.includes("/Hospital_Commission") ||
-        permissions.includes("/Payment_Data"),
+        permissions.includes("/hospital-commission"),
     },
-    // {
-    //   path: "/GOP_Payments",
-    //   actualPath: "/Admin/gop-payments",
-    //   icon: "fa-file-text",
-    //   label: "GOP Payments",
-    //   condition:
-    //     role === "Admin" ||
-    //     permissions.includes("/GOP_Payments") ||
-    //     permissions.includes("/Payment_Data"),
-    // },
+    {
+      path: "/GOP_Payments",
+      actualPath: "/Admin/gop-payments",
+      icon: "fa-file-text",
+      label: "GOP Payments",
+      condition:
+        role === "Admin" ||
+        permissions.includes("/GOP_Payments") ||
+        permissions.includes("/gop-payments"),
+    },
     {
       path: "/Manage_Roles",
       actualPath: "/Admin/roles",

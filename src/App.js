@@ -7,7 +7,6 @@ import { Provider } from "react-redux";
 import { store } from "./store/store";
 import Main from "./components/Admin";
 import Protected from "./components/Protected";
-import IdleLogout from "./Idlegout";
 import SessionSync from "./components/SessionSync";
 import { AuthOpt } from "./pages/authentication/AuthOpt";
 import { ResetPassword } from "./pages/authentication/ResetPassword";
@@ -101,7 +100,6 @@ function App() {
       <Provider store={store}>
         <Router>
           <ErrorBoundary>
-            <IdleLogout timeout={900000} />
             <SessionSync />
             <GlobalCallNotificationManager />
             <Suspense fallback={<OmcaPageLoader />}>

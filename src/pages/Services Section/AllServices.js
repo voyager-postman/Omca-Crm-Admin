@@ -13,6 +13,7 @@ import {
   IconButton,
   Stack,
   Pagination,
+  CircularProgress,
 } from "@mui/material";
 import ClearIcon from "@mui/icons-material/Clear";
 import Swal from "sweetalert2";
@@ -523,9 +524,17 @@ export default function AllServices() {
                           )}
                         </TableRow>
                       ))}
-                      {rows.length === 0 && (
+                      {loading && rows.length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={7} align="center">
+                          <TableCell colSpan={showActions ? 8 : 6} align="center" sx={{ py: 5 }}>
+                            <CircularProgress size={32} />
+                            <div className="text-muted mt-2">Loading services...</div>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {!loading && rows.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={showActions ? 8 : 6} align="center">
                             No Data Found
                           </TableCell>
                         </TableRow>

@@ -14,6 +14,7 @@ import Swal from "sweetalert2";
 import { resolveCrmImageUrl } from "../../Basurl/Baseurl";
 import { gopService } from "../../services/gopService";
 import { hasGopApprovalPermission } from "../../utils/sosPermissions";
+import "./GopPaymentsPage.css";
 
 const formatAmount = (val) => {
   const num = Number(val);
@@ -192,12 +193,12 @@ export default function GopPaymentsPage() {
 
   const getStatusBadge = (status, isDeducted) => {
     if (status === "Pending") {
-      return <span className="badge bg-warning text-dark">Pending Approval</span>;
+      return <span className="gop-badge gop-badge-pending">Pending Approval</span>;
     }
     if (status === "Approved" && !isDeducted) {
       return (
         <span
-          className="badge bg-info text-dark"
+          className="gop-badge gop-badge-approved"
           title="Approval indicator only - not deducted from dues"
         >
           Approved (Indicator Only)
@@ -205,12 +206,12 @@ export default function GopPaymentsPage() {
       );
     }
     if (status === "Settled" || isDeducted) {
-      return <span className="badge bg-success">Settled & Deducted</span>;
+      return <span className="gop-badge gop-badge-settled">Settled & Deducted</span>;
     }
     if (status === "Rejected") {
-      return <span className="badge bg-danger">Rejected</span>;
+      return <span className="gop-badge gop-badge-rejected">Rejected</span>;
     }
-    return <span className="badge bg-secondary">{status || "—"}</span>;
+    return <span className="gop-badge gop-badge-default">{status || "—"}</span>;
   };
 
   const renderDocLinks = (docs = [], labelPrefix = "Doc", iconOnly = false) => {
@@ -417,19 +418,19 @@ export default function GopPaymentsPage() {
         </form>
 
         {/* 3. TABLE */}
-        <div className="bg-white border rounded-3 shadow-sm overflow-hidden">
+        <div className="gop-table-card">
           <div className="table-responsive">
-            <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: "12.5px" }}>
-              <thead className="table-light">
+            <table className="table table-hover align-middle gop-table">
+              <thead>
                 <tr>
-                  <th>Patient</th>
-                  <th>Treatment</th>
-                  <th className="text-end text-nowrap">GOP Amt</th>
-                  <th className="text-nowrap">Date</th>
-                  <th>Status</th>
-                  <th className="text-end text-nowrap">Due Amt</th>
-                  <th className="text-center">Docs</th>
-                  <th className="text-center">Actions</th>
+                  <th style={{ width: "17%" }}>Patient</th>
+                  <th style={{ width: "18%" }}>Treatment</th>
+                  <th style={{ width: "8%" }} className="text-end">GOP Amt</th>
+                  <th style={{ width: "9%" }}>Date</th>
+                  <th style={{ width: "16%" }}>Status</th>
+                  <th style={{ width: "9%" }} className="text-end">Due Amt</th>
+                  <th style={{ width: "5%" }} className="text-center">Docs</th>
+                  <th style={{ width: "18%" }} className="text-start">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -485,11 +486,11 @@ export default function GopPaymentsPage() {
                             )}
                           </div>
                         </td>
-                        <td className="text-center">
-                          <div className="d-inline-flex flex-nowrap gap-1 justify-content-center">
+                        <td className="text-start gop-actions-cell">
+                          <div className="gop-actions-wrap">
                             <button
                               type="button"
-                              className="btn btn-outline-secondary btn-sm py-0 px-2"
+                              className="gop-btn-icon"
                               onClick={() => handleOpenDetails(item)}
                               title="View GOP Details"
                             >
@@ -499,33 +500,22 @@ export default function GopPaymentsPage() {
                             {p.status === "Pending" && hasGopApprovalPermission() && (
                               <button
                                 type="button"
-                                className="btn btn-info btn-sm py-0 px-2 text-dark fw-semibold text-nowrap"
+                                className="gop-btn-approve"
                                 onClick={() => openActionModal(item, "approve")}
                                 title="Step 1: Approve (Indicator Only)"
                               >
-                                Approve
+                                <i className="fa fa-check" /> Approve
                               </button>
                             )}
 
-                            {p.status === "Approved" && (
+                            {p.status === "Pending" && (
                               <button
                                 type="button"
-                                className="btn btn-success btn-sm py-0 px-2 text-nowrap"
-                                onClick={() => openActionModal(item, "settle")}
-                                title="Step 2: Settle & Deduct Dues"
-                              >
-                                Settle
-                              </button>
-                            )}
-
-                            {p.status !== "Rejected" && (
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm py-0 px-2 text-nowrap"
+                                className="gop-btn-reject"
                                 onClick={() => openActionModal(item, "reject")}
                                 title="Reject GOP Payment"
                               >
-                                Reject
+                                <i className="fa fa-times" /> Reject
                               </button>
                             )}
                           </div>

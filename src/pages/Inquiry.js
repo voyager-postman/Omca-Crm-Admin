@@ -38,7 +38,7 @@ import { AdminBaseUrl, baseurl } from "../Basurl/Baseurl";
 import { formatTime12Hour } from "../utils/appointmentHelpers";
 import AppointmentTransportFields from "../components/Common/AppointmentTransportFields";
 import { GetAllTreatment } from "../reducer/TreatmentSlice";
-import { Autocomplete, OutlinedInput, Pagination, Stack } from "@mui/material";
+import { Autocomplete, CircularProgress, OutlinedInput, Pagination, Stack } from "@mui/material";
 import { toast, ToastContainer } from "react-toastify";
 import { usePDF } from "react-to-pdf";
 import { GetAllHositalData } from "../reducer/HospitalSlice";
@@ -4746,7 +4746,18 @@ export default function Inquiry() {
                             </TableRow>
                           </TableHead>
                           <TableBody>
-                            {(pdfRowLimit
+                            {(loading || (tabValue === 4 && sosLoading)) && rows.length === 0 ? (
+                              <TableRow>
+                                <TableCell colSpan={11}>
+                                  <div className="d-flex flex-column align-items-center justify-content-center py-5">
+                                    <CircularProgress size={34} />
+                                    <p className="text-center text-muted mt-2 mb-0">
+                                      Loading enquiries...
+                                    </p>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ) : (pdfRowLimit
                               ? rows.slice(0, pdfRowLimit)
                               : rows.slice(
                                 page * rowsPerPage,

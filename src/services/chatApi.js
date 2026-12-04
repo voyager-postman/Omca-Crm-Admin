@@ -85,9 +85,27 @@ export const fetchChatMessages = async (
     hasMore,
   };
 
+  const rawAdmin =
+    data?.admin ||
+    response?.data?.admin ||
+    response?.data?.data?.admin ||
+    "";
+  const rawAdmins =
+    data?.admins ||
+    response?.data?.admins ||
+    response?.data?.data?.admins ||
+    [];
+  const admins = Array.isArray(rawAdmins)
+    ? rawAdmins.map((a) => String(a)).filter(Boolean)
+    : rawAdmin
+      ? [String(rawAdmin)]
+      : [];
+
   return {
     messages: rawMsgs,
     participants,
+    admin: rawAdmin ? String(rawAdmin) : "",
+    admins,
     pagination,
     page: pageNum,
     limit: limitNum,
@@ -365,6 +383,48 @@ export const fetchTaggableGroupMembers = async ({
     unwrap(response) ||
     [];
   return Array.isArray(rawList) ? rawList : [];
+};
+
+/** GET /chat/group/:chatId/members — Full group members + admin/admins/isAdmin metadata */
+export const fetchGroupMembersDetails = async ({
+  chatId,
+  userId = crmUserId(),
+  search = "",
+  includeSelf = true,
+}) => {
+  if (!chatId) return { admin: "", admins: [], members: [], count: 0 };
+  const params = {
+    includeSelf: String(includeSelf),
+  };
+  if (userId) params.userId = String(userId);
+  if (search && search.trim()) params.search = search.trim();
+
+  const response = await axios.get(
+    `${baseurl}chat/group/${encodeURIComponent(chatId)}/members`,
+    {
+      params,
+      headers: authHeaders(),
+    },
+  );
+  const body = response?.data || {};
+  const members = Array.isArray(body?.data)
+    ? body.data
+    : Array.isArray(unwrap(response))
+      ? unwrap(response)
+      : [];
+  const admin = body?.admin ? String(body.admin) : "";
+  const admins = Array.isArray(body?.admins)
+    ? body.admins.map((a) => String(a)).filter(Boolean)
+    : admin
+      ? [admin]
+      : [];
+
+  return {
+    admin,
+    admins,
+    members,
+    count: Number(body?.count ?? members.length),
+  };
 };
 
 /** POST /chat/group/create (supports JSON or multipart/form-data with optional groupLogo & memberIds) */

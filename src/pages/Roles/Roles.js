@@ -18,6 +18,7 @@ import {
   Button,
   Box,
   Stack,
+  CircularProgress,
 } from "@mui/material";
 export default function Roles() {
   const navigate = useNavigate();
@@ -25,13 +26,17 @@ export default function Roles() {
   const [note, setNote] = useState("");
   const [page, setPage] = useState(0);
   const [popupopen, setPopupopen] = useState(false);
+  const [loading, setLoading] = useState(true);
   const rowsPerPage = 10;
   const getRoles = async () => {
+    setLoading(true);
     try {
       const res = await axios.get(`${baseurl}getAllRoles`);
       setRows(res?.data?.data || []);
     } catch (err) {
       console.log(err);
+    } finally {
+      setLoading(false);
     }
   };
   useEffect(() => {
@@ -125,27 +130,42 @@ export default function Roles() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {rows
-                        .slice(
-                          page * rowsPerPage,
-                          page * rowsPerPage + rowsPerPage,
-                        )
-                        .map((item, index) => (
-                          <TableRow key={item.id}>
-                            <TableCell>
-                              {page * rowsPerPage + index + 1}
-                            </TableCell>
-                            <TableCell>{item.role}</TableCell>
-                            <TableCell>
-                              <div className="action-icon">
-                                <i
-                                  className="fa-solid fa-trash"
-                                  onClick={() => handleDeleteExternal(item)}
-                                ></i>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                      {loading && rows.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={3} align="center" sx={{ py: 5 }}>
+                            <CircularProgress size={32} />
+                            <div className="text-muted mt-2">Loading roles...</div>
+                          </TableCell>
+                        </TableRow>
+                      ) : rows.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={3} align="center">
+                            No Data Found
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        rows
+                          .slice(
+                            page * rowsPerPage,
+                            page * rowsPerPage + rowsPerPage,
+                          )
+                          .map((item, index) => (
+                            <TableRow key={item.id}>
+                              <TableCell>
+                                {page * rowsPerPage + index + 1}
+                              </TableCell>
+                              <TableCell>{item.role}</TableCell>
+                              <TableCell>
+                                <div className="action-icon">
+                                  <i
+                                    className="fa-solid fa-trash"
+                                    onClick={() => handleDeleteExternal(item)}
+                                  ></i>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))
+                      )}
                     </TableBody>
                   </Table>
                   <Stack spacing={2}>
