@@ -1308,6 +1308,54 @@ export default function Messages() {
     }
   }, [crmUserId]);
 
+  const syncSidebarOnDeleteForMe = useCallback(
+    (targetChatId, deletedMsgId) => {
+      if (!targetChatId || !deletedMsgId) return;
+      if (activeChatIdRef.current !== targetChatId) {
+        loadChatList();
+        return;
+      }
+      const currentMsgs = messagesRef.current || [];
+      const wasLatest =
+        currentMsgs.length > 0 &&
+        String(currentMsgs[currentMsgs.length - 1]._id) === String(deletedMsgId);
+      if (!wasLatest) return;
+
+      const remaining = currentMsgs.filter(
+        (m) => String(m._id) !== String(deletedMsgId),
+      );
+      const newLast = remaining[remaining.length - 1];
+      const nextPreview = newLast
+        ? newLast.isDeleted
+          ? "This message was deleted"
+          : newLast.message || (newLast.attachment ? "📎 Attachment" : "")
+        : "";
+      const nextType = newLast
+        ? newLast.isDeleted
+          ? "deleted"
+          : newLast.messageType || "text"
+        : "text";
+
+      setChats((cPrev) =>
+        cPrev.map((c) =>
+          c.chatId === targetChatId
+            ? {
+                ...c,
+                lastMessage: nextPreview,
+                lastMessageType: nextType,
+                lastMessageAt: newLast?.createdAt || c.lastMessageAt,
+                lastMessageHasMentions: Boolean(newLast?.mentions?.length),
+                lastMessageMentionedUserIds: Array.isArray(newLast?.mentions)
+                  ? newLast.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
+                  : [],
+              }
+            : c,
+        ),
+      );
+    },
+    [loadChatList],
+  );
+
   const loadRemainingHistoryInBackground = useCallback(
     async (targetChatId, fromPage, toPage, limit = 100) => {
       if (!targetChatId || fromPage > toPage) return;
@@ -2020,6 +2068,7 @@ export default function Messages() {
       if (!msgId || !chatId) return;
 
       if (deleteFor === "me") {
+        syncSidebarOnDeleteForMe(chatId, msgId);
         if (activeChatIdRef.current === chatId) {
           skipAutoScrollBottomRef.current = true;
           setMessages((prev) =>
@@ -2369,7 +2418,7 @@ export default function Messages() {
       unsubMissed();
       unsubError();
     };
-  }, [crmUserId, loadChatList, scrollToBottom]);
+  }, [crmUserId, loadChatList, scrollToBottom, syncSidebarOnDeleteForMe]);
 
 
   // Initial fetch of missed calls count
@@ -3186,33 +3235,12 @@ export default function Messages() {
       });
 
       if (deleteFor === "me") {
+        const targetChatId = activeChat?.chatId || msg.chatId;
+        syncSidebarOnDeleteForMe(targetChatId, msg._id);
         skipAutoScrollBottomRef.current = true;
-        setMessages((prev) => {
-          const wasLatest =
-            prev.length > 0 &&
-            String(prev[prev.length - 1]._id) === String(msg._id);
-          const next = prev.filter((m) => String(m._id) !== String(msg._id));
-          if (wasLatest) {
-            const newLast = next[next.length - 1];
-            const targetChatId = activeChat?.chatId || msg.chatId;
-            setChats((cPrev) =>
-              cPrev.map((c) =>
-                c.chatId === targetChatId
-                  ? {
-                      ...c,
-                      lastMessage: newLast
-                        ? newLast.message || (newLast.attachment ? "📎 Attachment" : "")
-                        : "",
-                      lastMessageType: newLast?.isDeleted
-                        ? "deleted"
-                        : newLast?.messageType || "text",
-                    }
-                  : c,
-              ),
-            );
-          }
-          return next;
-        });
+        setMessages((prev) =>
+          prev.filter((m) => String(m._id) !== String(msg._id)),
+        );
         if (savedScrollTop !== null) {
           requestAnimationFrame(() => {
             if (threadBodyRef.current) {

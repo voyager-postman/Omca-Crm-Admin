@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import {
+  Autocomplete,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   Button,
+  TextField,
 } from "@mui/material";
 import {
   OMCAF_WORKFLOW_STATUSES,
@@ -21,7 +23,13 @@ import {
   recordOmcafPayment,
   fetchOmcafPackages,
   verifyOmcafQrToken,
+  fetchOmcafActiveUsers,
+  fetchOmcafPatientPrefill,
+  createOmcafApplication,
+  fetchOmcafStaffReferrals,
+  fetchOmcafStaffOptions,
 } from "../../services/omcafApi";
+import CountryCodeSelect from "../Enquiry/CountryCodeSelect";
 import "./OmcafMembers.css";
 
 const formatLabel = (val) =>
@@ -91,6 +99,35 @@ const getDefaultOfficerName = () =>
   localStorage.getItem("Role") ||
   "CRM Officer";
 
+const getLoggedInStaffInfo = () => {
+  let parsedUser = null;
+  try {
+    parsedUser = JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    parsedUser = null;
+  }
+  const staffId =
+    localStorage.getItem("mysql_id") ||
+    localStorage.getItem("user_id") ||
+    localStorage.getItem("_id") ||
+    parsedUser?.user_id ||
+    parsedUser?.id ||
+    parsedUser?._id ||
+    "";
+  const staffName =
+    localStorage.getItem("name") ||
+    localStorage.getItem("username") ||
+    parsedUser?.name ||
+    parsedUser?.full_name ||
+    parsedUser?.username ||
+    localStorage.getItem("Role") ||
+    "CRM Staff";
+  return {
+    staffId: String(staffId || "").trim(),
+    staffName: String(staffName || "").trim(),
+  };
+};
+
 export default function OmcafMembers() {
   // Dashboard state
   const [dashboard, setDashboard] = useState(null);
@@ -116,11 +153,25 @@ export default function OmcafMembers() {
     contribution_frequency: "",
     contribution_method: "",
     kyc_verified: "",
+    referred_by_staff_id: "",
     date_from: "",
     date_to: "",
     per_page: 20,
     page: 1,
   });
+
+  // Staff Referral Campaign Report modal
+  const [staffRefOpen, setStaffRefOpen] = useState(false);
+  const [staffRefLoading, setStaffRefLoading] = useState(false);
+  const [staffRefSummary, setStaffRefSummary] = useState(null);
+  const [staffRefRows, setStaffRefRows] = useState([]);
+  const [staffRefFilters, setStaffRefFilters] = useState({
+    search: "",
+    workflow_status: "all",
+    date_from: "",
+    date_to: "",
+  });
+  const [staffOptions, setStaffOptions] = useState([]);
 
   // Detail modal state
   const [detailOpen, setDetailOpen] = useState(false);
@@ -164,6 +215,53 @@ export default function OmcafMembers() {
   const [qrTokenInput, setQrTokenInput] = useState("");
   const [qrLoading, setQrLoading] = useState(false);
   const [qrResult, setQrResult] = useState(null);
+
+  // Create OMCAF Member modal (Steps 1, 2, 3)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [activeUsersList, setActiveUsersList] = useState([]);
+  const [activeUsersLoading, setActiveUsersLoading] = useState(false);
+  const [patientSearchInput, setPatientSearchInput] = useState("");
+  const [selectedPatientOption, setSelectedPatientOption] = useState(null);
+  const [prefillLoading, setPrefillLoading] = useState(false);
+  const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [createdResult, setCreatedResult] = useState(null);
+  const [createErrors, setCreateErrors] = useState([]);
+  const createDialogContentRef = useRef(null);
+  const [createFiles, setCreateFiles] = useState({
+    nid_document: null,
+    member_photo: null,
+    standing_order_document: null,
+  });
+  const getInitialCreateForm = () => {
+    const loggedInStaff = getLoggedInStaffInfo();
+    return {
+      user_id: "",
+      package_id: "",
+      full_name: "",
+      nid_number: "",
+      residential_address: "",
+      email: "",
+      phone_country_code: "+230",
+      phone_number: "",
+      occupation_student: "",
+      date_of_birth: "",
+      field_of_work: "",
+      next_of_kin_name: "",
+      next_of_kin_country_code: "+230",
+      next_of_kin_phone: "",
+      contribution_frequency: "monthly",
+      contribution_method: "cash",
+      bank_name: "",
+      account_reference: "",
+      mark_paid: true,
+      auto_approve: true,
+      officer_name: getDefaultOfficerName(),
+      crm_notes: "",
+      referred_by_staff_id: loggedInStaff.staffId,
+      referred_by_name: loggedInStaff.staffName,
+    };
+  };
+  const [createForm, setCreateForm] = useState(getInitialCreateForm);
 
   const loadDashboard = useCallback(async () => {
     setDashboardLoading(true);
@@ -218,7 +316,74 @@ export default function OmcafMembers() {
 
   useEffect(() => {
     loadDashboard();
+    Promise.allSettled([fetchOmcafStaffOptions(), fetchOmcafStaffReferrals()]).then(
+      ([staffRes, refRes]) => {
+        const rawStaff =
+          staffRes.status === "fulfilled"
+            ? staffRes.value?.Details ||
+              staffRes.value?.details ||
+              staffRes.value?.data ||
+              staffRes.value?.staff ||
+              staffRes.value?.users ||
+              (Array.isArray(staffRes.value) ? staffRes.value : [])
+            : [];
+        const rawRef =
+          refRes.status === "fulfilled" && Array.isArray(refRes.value?.data)
+            ? refRes.value.data
+            : [];
+
+        const byId = new Map();
+        rawRef.forEach((r) => {
+          const sid = String(r.referred_by_staff_id || "").trim();
+          if (sid) {
+            byId.set(sid, {
+              id: sid,
+              name: r.referred_by_name || `Staff #${sid}`,
+            });
+          }
+        });
+        (Array.isArray(rawStaff) ? rawStaff : []).forEach((st) => {
+          const sid = String(
+            st.id ?? st.user_id ?? st.userId ?? st._id ?? "",
+          ).trim();
+          if (sid && !byId.has(sid)) {
+            byId.set(sid, {
+              ...st,
+              id: sid,
+              name:
+                st.name ||
+                st.full_name ||
+                st.fullname ||
+                st.username ||
+                `Staff #${sid}`,
+            });
+          }
+        });
+        setStaffOptions(Array.from(byId.values()));
+      },
+    );
   }, [loadDashboard]);
+
+  const loadStaffReferrals = useCallback(async (refFilters) => {
+    setStaffRefLoading(true);
+    try {
+      const res = await fetchOmcafStaffReferrals(refFilters);
+      setStaffRefSummary(res?.summary || null);
+      setStaffRefRows(Array.isArray(res?.data) ? res.data : []);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to load staff referrals report");
+    } finally {
+      setStaffRefLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!staffRefOpen) return;
+    const t = setTimeout(() => {
+      loadStaffReferrals(staffRefFilters);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [staffRefOpen, staffRefFilters, loadStaffReferrals]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -262,9 +427,11 @@ export default function OmcafMembers() {
       });
       setPaymentForm({
         amount:
-          member?.contribution_amount ||
-          member?.package?.monthly_amount ||
-          member?.package?.annual_amount ||
+          member?.contribution_amount ??
+          member?.package?.monthly_amount ??
+          member?.package?.monthly_fee ??
+          member?.package?.annual_amount ??
+          member?.package?.annual_fee ??
           "",
         gateway: member?.contribution_method || "bank_transfer",
         payment_reference: "",
@@ -401,6 +568,166 @@ export default function OmcafMembers() {
     }
   };
 
+  const openCreateModal = async () => {
+    setCreateOpen(true);
+    setCreatedResult(null);
+    setCreateErrors([]);
+    setPatientSearchInput("");
+    setSelectedPatientOption(null);
+    setCreateFiles({
+      nid_document: null,
+      member_photo: null,
+      standing_order_document: null,
+    });
+    setCreateForm(getInitialCreateForm());
+
+    // Step 1: Load Active OMCAF Packages (Patients loaded via useEffect below)
+    try {
+      const pkgRes = await fetchOmcafPackages();
+      const rawPkgs =
+        pkgRes?.data ||
+        pkgRes?.packages ||
+        pkgRes ||
+        [];
+      if (Array.isArray(rawPkgs) && rawPkgs.length > 0) {
+        setPackagesList(rawPkgs);
+        setCreateForm((prev) => ({
+          ...prev,
+          package_id: prev.package_id || String(rawPkgs[0].id || rawPkgs[0]._id || ""),
+        }));
+      }
+    } catch (err) {
+      console.error("OMCAF packages error:", err);
+    }
+  };
+
+  // Load all active users (?all=1) or search across all status=1 users (no per_page limit)
+  useEffect(() => {
+    if (!createOpen) return;
+    const q = patientSearchInput.trim();
+    let active = true;
+    const timer = setTimeout(async () => {
+      setActiveUsersLoading(true);
+      try {
+        const res = await fetchOmcafActiveUsers(q ? { search: q } : { all: 1 });
+        if (!active) return;
+        const rawUsers =
+          res?.data ||
+          res?.users ||
+          res?.patients ||
+          res ||
+          [];
+        setActiveUsersList(Array.isArray(rawUsers) ? rawUsers : []);
+      } catch (err) {
+        console.error("Active users fetch error:", err);
+      } finally {
+        if (active) setActiveUsersLoading(false);
+      }
+    }, q ? 250 : 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [createOpen, patientSearchInput]);
+
+  // Step 2: Patient Select -> Auto-Fill via GET /api/crm/omcaf/patient-prefill/{user_id}
+  const handleSelectPatientForCreate = async (_event, option) => {
+    setSelectedPatientOption(option || null);
+    if (!option) {
+      setCreateForm((prev) => ({ ...prev, user_id: "" }));
+      return;
+    }
+    const uid = option.user_id ?? option.id ?? option._id ?? "";
+    setCreateForm((prev) => ({
+      ...prev,
+      user_id: uid,
+      full_name: option.full_name || option.name || option.patient_name || prev.full_name,
+      email: option.email || prev.email,
+      phone_number: option.phone_local || option.phone || option.phone_number || prev.phone_number,
+    }));
+    if (!uid) return;
+    setPrefillLoading(true);
+    try {
+      const res = await fetchOmcafPatientPrefill(uid);
+      const d = res?.data || res;
+      if (d && typeof d === "object") {
+        setCreateForm((prev) => ({
+          ...prev,
+          user_id: d.user_id ?? uid,
+          full_name: d.full_name || prev.full_name || "",
+          nid_number: d.nid_number || "",
+          residential_address: d.residential_address || "",
+          email: d.email || prev.email || "",
+          phone_country_code: d.phone_code || prev.phone_country_code || "+230",
+          phone_number: d.phone_local || d.phone_number || prev.phone_number || "",
+          date_of_birth: d.date_of_birth || "",
+        }));
+      }
+    } catch (err) {
+      console.error("OMCAF prefill error:", err);
+      toast.warning("Could not auto-fill all patient fields; you can enter them manually.");
+    } finally {
+      setPrefillLoading(false);
+    }
+  };
+
+  // Step 3: Submit Create OMCAF Membership
+  const handleCreateSubmit = async (e) => {
+    e.preventDefault();
+    if (!createForm.package_id) {
+      toast.warning("Please select an OMCAF package");
+      return;
+    }
+    setCreateSubmitting(true);
+    setCreatedResult(null);
+    setCreateErrors([]);
+    try {
+      const loggedInStaff = getLoggedInStaffInfo();
+      const effectiveStaffId = createForm.referred_by_staff_id || loggedInStaff.staffId;
+      const effectiveStaffName =
+        createForm.referred_by_name?.trim() || loggedInStaff.staffName;
+
+      const payload = {
+        ...createForm,
+        user_id: createForm.user_id ? Number(createForm.user_id) || createForm.user_id : undefined,
+        package_id: Number(createForm.package_id) || createForm.package_id,
+        mark_paid: Boolean(createForm.mark_paid),
+        auto_approve: Boolean(createForm.auto_approve),
+        ...(effectiveStaffId
+          ? {
+              referred_by_staff_id:
+                Number(effectiveStaffId) || effectiveStaffId,
+            }
+          : {}),
+        ...(effectiveStaffName
+          ? { referred_by_name: effectiveStaffName }
+          : {}),
+      };
+      const res = await createOmcafApplication(payload, createFiles);
+      const created = res?.data || res;
+      setCreatedResult(created);
+      toast.success(res?.message || "OMCAF membership application created successfully.");
+      refreshAll();
+      requestAnimationFrame(() => {
+        createDialogContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    } catch (err) {
+      const fieldErrsObj = err?.response?.data?.errors;
+      const flatErrs =
+        fieldErrsObj && typeof fieldErrsObj === "object"
+          ? Object.values(fieldErrsObj).flat().filter(Boolean)
+          : [];
+      const fallbackMsg = err?.response?.data?.message || "Failed to create OMCAF membership";
+      setCreateErrors(flatErrs.length > 0 ? flatErrs : [fallbackMsg]);
+      toast.error(flatErrs[0] || fallbackMsg);
+      requestAnimationFrame(() => {
+        createDialogContentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    } finally {
+      setCreateSubmitting(false);
+    }
+  };
+
   const stats = dashboard?.stats || {};
   const statusTabs = useMemo(
     () => ["all", ...allowedStatuses],
@@ -423,6 +750,7 @@ export default function OmcafMembers() {
       contribution_frequency: "",
       contribution_method: "",
       kyc_verified: "",
+      referred_by_staff_id: "",
       date_from: "",
       date_to: "",
       per_page: 20,
@@ -445,6 +773,21 @@ export default function OmcafMembers() {
         <div className="omcaf-header-actions">
           <button
             type="button"
+            className="btn btn-success btn-sm"
+            onClick={openCreateModal}
+          >
+            <i className="fa fa-plus me-1" /> Create Member
+          </button>
+          {/* Temporarily hidden header actions
+          <button
+            type="button"
+            className="btn btn-outline-info btn-sm"
+            onClick={() => setStaffRefOpen(true)}
+          >
+            <i className="fa fa-users me-1" /> Staff Referrals
+          </button>
+          <button
+            type="button"
             className="btn btn-outline-primary btn-sm"
             onClick={() => {
               setQrResult(null);
@@ -454,6 +797,7 @@ export default function OmcafMembers() {
           >
             <i className="fa fa-qrcode me-1" /> Verify QR Card
           </button>
+          */}
           <button
             type="button"
             className="btn btn-outline-secondary btn-sm"
@@ -506,17 +850,33 @@ export default function OmcafMembers() {
         </div>
         <div className="omcaf-stat-card">
           <span className="omcaf-stat-label">Monthly Recurring</span>
-          <span className="omcaf-stat-value">MUR {formatAmount(stats.monthly_recurring_amount)}</span>
+          <span className="omcaf-stat-value">
+            {stats.currency || "INR"} {formatAmount(stats.monthly_recurring_amount)}
+          </span>
           <span className="omcaf-stat-sub">
-            Annual Recv: MUR {formatAmount(stats.annual_contributions_received)}
+            Annual Recv: {stats.currency || "INR"} {formatAmount(stats.annual_contributions_received)}
           </span>
         </div>
         <div className="omcaf-stat-card">
           <span className="omcaf-stat-label">Total Verified Collected</span>
           <span className="omcaf-stat-value text-success">
-            MUR {formatAmount(stats.total_verified_collected)}
+            {stats.currency || "INR"} {formatAmount(stats.total_verified_collected)}
           </span>
           <span className="omcaf-stat-sub">Verified contributions</span>
+        </div>
+        <div
+          className="omcaf-stat-card"
+          style={{ cursor: "pointer" }}
+          onClick={() => setStaffRefOpen(true)}
+          title="View Staff Referral Campaign Report"
+        >
+          <span className="omcaf-stat-label">Staff Referrals</span>
+          <span className="omcaf-stat-value text-primary">
+            {stats.total_staff_referred_members ?? 0}
+          </span>
+          <span className="omcaf-stat-sub">
+            Reward: INR {formatAmount(stats.total_staff_referral_reward)}
+          </span>
         </div>
       </div>
 
@@ -549,10 +909,30 @@ export default function OmcafMembers() {
             <input
               type="text"
               className="form-control form-control-sm"
-              placeholder="Name, App No, Member ID, NID, Email, Phone..."
+              placeholder="Name, App No, Member ID, NID, Email, Phone, Referred By..."
               value={filters.search}
               onChange={(e) => updateFilter("search", e.target.value)}
             />
+          </div>
+          <div className="omcaf-filter-group">
+            <label>Referred By Staff</label>
+            <select
+              className="form-select form-select-sm"
+              value={filters.referred_by_staff_id}
+              onChange={(e) => updateFilter("referred_by_staff_id", e.target.value)}
+            >
+              <option value="">All Staff</option>
+              {staffOptions.map((st, idx) => {
+                const sid = st.id ?? st.user_id ?? st.userId ?? st._id;
+                const sname = st.name || st.full_name || st.fullname || st.username || `Staff #${sid}`;
+                if (!sid) return null;
+                return (
+                  <option key={`${sid}-${idx}`} value={sid}>
+                    {sname} (#{sid})
+                  </option>
+                );
+              })}
+            </select>
           </div>
           <div className="omcaf-filter-group">
             <label>Package</label>
@@ -698,6 +1078,14 @@ export default function OmcafMembers() {
                         {item.account_reference && (
                           <div className="small text-muted">Ref: {item.account_reference}</div>
                         )}
+                        {(item.referred_by_name || item.referred_by_staff_id) && (
+                          <div className="small text-info fw-semibold">
+                            By: {item.referred_by_name || `Staff #${item.referred_by_staff_id}`}
+                            {item.referral_reward_amount !== undefined &&
+                              item.referral_reward_amount !== null &&
+                              ` (INR ${formatAmount(item.referral_reward_amount)})`}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div className="omcaf-member-cell">
@@ -726,7 +1114,7 @@ export default function OmcafMembers() {
                         </div>
                         {item.contribution_amount !== undefined && (
                           <div className="small fw-semibold text-dark">
-                            MUR {formatAmount(item.contribution_amount)}
+                            INR {formatAmount(item.contribution_amount)}
                           </div>
                         )}
                       </td>
@@ -765,6 +1153,7 @@ export default function OmcafMembers() {
                           >
                             <i className="fa fa-eye" />
                           </button>
+                          {/* Temporarily hidden quick actions
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-info"
@@ -789,6 +1178,7 @@ export default function OmcafMembers() {
                           >
                             <i className="fa fa-credit-card" />
                           </button>
+                          */}
                         </div>
                       </td>
                     </tr>
@@ -828,6 +1218,7 @@ export default function OmcafMembers() {
 
       {/* Member Full Details & Actions Modal */}
       <Dialog
+        className="omcaf-dialog"
         open={detailOpen}
         onClose={() => !actionSubmitting && setDetailOpen(false)}
         maxWidth="lg"
@@ -917,7 +1308,7 @@ export default function OmcafMembers() {
                     <div className="omcaf-detail-box">
                       <div className="label">Contribution</div>
                       <div className="val">
-                        MUR {formatAmount(detailData.contribution_amount)} ·{" "}
+                        INR {formatAmount(detailData.contribution_amount)} ·{" "}
                         {formatLabel(detailData.contribution_frequency)} (
                         {formatLabel(detailData.contribution_method)})
                       </div>
@@ -929,6 +1320,18 @@ export default function OmcafMembers() {
                     <div className="omcaf-detail-box">
                       <div className="label">Account Reference</div>
                       <div className="val">{detailData.account_reference || "—"}</div>
+                    </div>
+                    <div className="omcaf-detail-box">
+                      <div className="label">Referred By Staff</div>
+                      <div className="val">
+                        {detailData.referred_by_name ||
+                          (detailData.referred_by_staff_id
+                            ? `Staff #${detailData.referred_by_staff_id}`
+                            : "—")}
+                        {detailData.referral_reward_amount !== undefined &&
+                          detailData.referral_reward_amount !== null &&
+                          ` · INR ${formatAmount(detailData.referral_reward_amount)}`}
+                      </div>
                     </div>
                     <div className="omcaf-detail-box">
                       <div className="label">Effective / Expiry</div>
@@ -1175,7 +1578,7 @@ export default function OmcafMembers() {
                       <h6 className="fw-bold mb-0">Record Manual / Verified Payment</h6>
                     </div>
                     <div className="col-md-4">
-                      <label className="form-label fw-semibold">Amount (MUR)</label>
+                      <label className="form-label fw-semibold">Amount (INR)</label>
                       <input
                         type="number"
                         step="0.01"
@@ -1274,7 +1677,7 @@ export default function OmcafMembers() {
                                 <td>{formatDate(p.paid_at || p.created_at)}</td>
                                 <td>{p.payment_reference || "—"}</td>
                                 <td>{formatLabel(p.gateway)}</td>
-                                <td className="fw-semibold">MUR {formatAmount(p.amount)}</td>
+                                <td className="fw-semibold">INR {formatAmount(p.amount)}</td>
                                 <td>{p.months_credited ?? 1}</td>
                                 <td>{formatLabel(p.status || "verified")}</td>
                                 <td>{p.notes || "—"}</td>
@@ -1328,6 +1731,7 @@ export default function OmcafMembers() {
 
       {/* Active Packages Modal */}
       <Dialog
+        className="omcaf-dialog"
         open={packagesModalOpen}
         onClose={() => setPackagesModalOpen(false)}
         maxWidth="md"
@@ -1363,8 +1767,8 @@ export default function OmcafMembers() {
                       <tr key={pkg.id}>
                         <td>{pkg.id}</td>
                         <td className="fw-semibold">{pkg.name || pkg.title}</td>
-                        <td>MUR {formatAmount(pkg.monthly_amount)}</td>
-                        <td>MUR {formatAmount(pkg.annual_amount)}</td>
+                        <td>{pkg.currency || "INR"} {formatAmount(pkg.monthly_amount ?? pkg.monthly_fee)}</td>
+                        <td>{pkg.currency || "INR"} {formatAmount(pkg.annual_amount ?? pkg.annual_fee)}</td>
                         <td>{pkg.members_count ?? dashPkg?.members_count ?? 0}</td>
                         <td>{pkg.is_active === false ? "Inactive" : "Active"}</td>
                       </tr>
@@ -1382,6 +1786,7 @@ export default function OmcafMembers() {
 
       {/* QR Token Verification Modal */}
       <Dialog
+        className="omcaf-dialog"
         open={qrModalOpen}
         onClose={() => setQrModalOpen(false)}
         maxWidth="sm"
@@ -1421,6 +1826,740 @@ export default function OmcafMembers() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setQrModalOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Create OMCAF Membership Modal (Steps 1, 2, 3) */}
+      <Dialog
+        className="omcaf-dialog"
+        open={createOpen}
+        onClose={() => !createSubmitting && setCreateOpen(false)}
+        maxWidth="md"
+        fullWidth
+        scroll="paper"
+        PaperProps={{
+          component: "form",
+          onSubmit: handleCreateSubmit,
+          sx: { maxHeight: "90vh", borderRadius: "12px" },
+        }}
+      >
+        <DialogTitle className="d-flex align-items-center justify-content-between py-2 px-3">
+          <strong>Create OMCAF Membership</strong>
+          <button
+            type="button"
+            className="btn-close"
+            style={{ fontSize: "12px" }}
+            onClick={() => !createSubmitting && setCreateOpen(false)}
+            aria-label="Close"
+          />
+        </DialogTitle>
+        <DialogContent ref={createDialogContentRef} dividers sx={{ px: 3, py: 2.5 }}>
+            {createErrors.length > 0 && (
+              <div className="alert alert-danger mb-3 py-2">
+                <div className="fw-bold small mb-1">Please fix the following errors:</div>
+                <ul className="mb-0 ps-3 small">
+                  {createErrors.map((msg, idx) => (
+                    <li key={idx}>{msg}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {createdResult && (
+              <div className="alert alert-success mb-3">
+                <div className="fw-bold mb-1">
+                  <i className="fa fa-check-circle me-1" /> Membership Created Successfully!
+                </div>
+                <div className="small">
+                  <strong>App No:</strong> {createdResult.application_no || "—"} ·{" "}
+                  <strong>Membership ID:</strong> {createdResult.membership_id || "—"} ·{" "}
+                  <strong>Status:</strong> {formatLabel(createdResult.workflow_status || "active")} ·{" "}
+                  <strong>Paid Months:</strong> {createdResult.consecutive_paid_months ?? 0}
+                  {(createdResult.referred_by_name || createdResult.referred_by_staff_id) && (
+                    <>
+                      {" "}· <strong>Referred By:</strong>{" "}
+                      {createdResult.referred_by_name || `Staff #${createdResult.referred_by_staff_id}`}{" "}
+                      (Reward: INR {formatAmount(createdResult.referral_reward_amount ?? 50)})
+                    </>
+                  )}
+                </div>
+                <div className="d-flex flex-wrap gap-2 mt-2">
+                  {createdResult.card_pdf_url && (
+                    <a
+                      href={createdResult.card_pdf_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-sm btn-success"
+                    >
+                      <i className="fa fa-download me-1" /> Download Card PDF
+                    </a>
+                  )}
+                  {createdResult.verify_url && (
+                    <a
+                      href={createdResult.verify_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-sm btn-outline-dark"
+                    >
+                      <i className="fa fa-qrcode me-1" /> Open Verify URL
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="row g-3">
+              {/* Step 1 & 2: Patient & Package */}
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">
+                  Select Patient (Auto-Fills Form)
+                </label>
+                <Autocomplete
+                  size="small"
+                  loading={activeUsersLoading}
+                  options={activeUsersList}
+                  value={selectedPatientOption}
+                  onChange={handleSelectPatientForCreate}
+                  onInputChange={(_e, val, reason) => {
+                    if (reason === "input" || reason === "clear") {
+                      setPatientSearchInput(val || "");
+                    }
+                  }}
+                  filterOptions={(options) => options}
+                  getOptionLabel={(opt) => {
+                    if (!opt) return "";
+                    const name = opt.full_name || opt.name || opt.patient_name || "User";
+                    const id = opt.user_id ?? opt.id ?? opt._id ?? "";
+                    const email = opt.email ? ` · ${opt.email}` : "";
+                    return `${name} (#${id})${email}`;
+                  }}
+                  isOptionEqualToValue={(opt, val) =>
+                    String(opt?.user_id ?? opt?.id ?? opt?._id) ===
+                    String(val?.user_id ?? val?.id ?? val?._id)
+                  }
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      placeholder="Search patient by name, email, or ID..."
+                    />
+                  )}
+                />
+                {prefillLoading && (
+                  <small className="text-primary">
+                    <i className="fa fa-spinner fa-spin me-1" /> Auto-filling patient details...
+                  </small>
+                )}
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">
+                  OMCAF Package <span className="text-danger">*</span>
+                </label>
+                <select
+                  className="form-select"
+                  style={{ height: "40px", fontSize: "13.5px" }}
+                  value={createForm.package_id}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, package_id: e.target.value }))
+                  }
+                  required
+                >
+                  <option value="">Select Package</option>
+                  {packagesList.map((pkg) => {
+                    const mAmt =
+                      pkg.monthly_amount ??
+                      pkg.monthly_fee ??
+                      pkg.monthly_contribution ??
+                      pkg.monthly_price;
+                    const aAmt =
+                      pkg.annual_amount ??
+                      pkg.annual_fee ??
+                      pkg.annual_contribution ??
+                      pkg.annual_price;
+                    const hasAmounts = Number(mAmt) > 0 || Number(aAmt) > 0;
+                    return (
+                      <option key={pkg.id || pkg._id} value={pkg.id || pkg._id}>
+                        {pkg.name || pkg.title}
+                        {hasAmounts
+                          ? ` — INR ${formatAmount(mAmt || 0)}/mo · ${formatAmount(aAmt || 0)}/yr`
+                          : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {/* Personal Info (Auto-filled & Editable) */}
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">
+                  Full Name <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.full_name}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, full_name: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">
+                  NID Number <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.nid_number}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, nid_number: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">
+                  Date of Birth <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  max={todayYmd()}
+                  value={createForm.date_of_birth}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, date_of_birth: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">
+                  Email <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="email"
+                  className="form-control form-control-sm"
+                  value={createForm.email}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, email: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">Code</label>
+                <div className="country-code" style={{ position: "relative" }}>
+                  <CountryCodeSelect
+                    value={createForm.phone_country_code}
+                    onChange={(code) =>
+                      setCreateForm((p) => ({ ...p, phone_country_code: code }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="col-md-5">
+                <label className="form-label fw-semibold">
+                  Phone Number <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.phone_number}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, phone_number: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">
+                  Residential Address <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.residential_address}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, residential_address: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">
+                  Occupation / Student <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.occupation_student}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, occupation_student: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">Field of Work</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.field_of_work}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, field_of_work: e.target.value }))
+                  }
+                />
+              </div>
+
+              {/* Next of Kin */}
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">
+                  Next of Kin Name <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.next_of_kin_name}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, next_of_kin_name: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">NOK Code</label>
+                <div className="country-code" style={{ position: "relative" }}>
+                  <CountryCodeSelect
+                    value={createForm.next_of_kin_country_code}
+                    onChange={(code) =>
+                      setCreateForm((p) => ({
+                        ...p,
+                        next_of_kin_country_code: code,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="col-md-5">
+                <label className="form-label fw-semibold">
+                  Next of Kin Phone <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.next_of_kin_phone}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, next_of_kin_phone: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+
+              {/* Contribution & Payment */}
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">Frequency</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={createForm.contribution_frequency}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, contribution_frequency: e.target.value }))
+                  }
+                >
+                  {OMCAF_CONTRIBUTION_FREQUENCIES.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">Method</label>
+                <select
+                  className="form-select form-select-sm"
+                  value={createForm.contribution_method}
+                  onChange={(e) => {
+                    const method = e.target.value;
+                    setCreateForm((p) => ({
+                      ...p,
+                      contribution_method: method,
+                      mark_paid: method === "cash" ? true : p.mark_paid,
+                    }));
+                  }}
+                >
+                  {OMCAF_CONTRIBUTION_METHODS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">Bank Name</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.bank_name}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, bank_name: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="col-md-3">
+                <label className="form-label fw-semibold">Account Reference</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="e.g. CRM-CASH-001"
+                  value={createForm.account_reference}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, account_reference: e.target.value }))
+                  }
+                />
+              </div>
+
+              {/* Optional Document Uploads */}
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">NID Document (Optional)</label>
+                <input
+                  type="file"
+                  className="form-control form-control-sm"
+                  onChange={(e) =>
+                    setCreateFiles((f) => ({
+                      ...f,
+                      nid_document: e.target.files?.[0] || null,
+                    }))
+                  }
+                />
+              </div>
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">Member Photo (Optional)</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="form-control form-control-sm"
+                  onChange={(e) =>
+                    setCreateFiles((f) => ({
+                      ...f,
+                      member_photo: e.target.files?.[0] || null,
+                    }))
+                  }
+                />
+              </div>
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">Standing Order Doc (Optional)</label>
+                <input
+                  type="file"
+                  className="form-control form-control-sm"
+                  onChange={(e) =>
+                    setCreateFiles((f) => ({
+                      ...f,
+                      standing_order_document: e.target.files?.[0] || null,
+                    }))
+                  }
+                />
+              </div>
+
+              {/* Staff Referral (Optional — Rs 50 / Member) */}
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">
+                  Referred By Staff (Optional)
+                </label>
+                <select
+                  className="form-select form-select-sm"
+                  value={createForm.referred_by_staff_id}
+                  onChange={(e) => {
+                    const sid = e.target.value;
+                    const matched = staffOptions.find(
+                      (s) => String(s.id ?? s.user_id ?? s.userId ?? s._id) === String(sid),
+                    );
+                    const sname = matched
+                      ? matched.name || matched.full_name || matched.fullname || matched.username || ""
+                      : "";
+                    setCreateForm((p) => ({
+                      ...p,
+                      referred_by_staff_id: sid,
+                      referred_by_name: sid ? sname || p.referred_by_name : "",
+                    }));
+                  }}
+                >
+                  <option value="">None / Direct</option>
+                  {staffOptions.map((st, idx) => {
+                    const sid = st.id ?? st.user_id ?? st.userId ?? st._id;
+                    const sname =
+                      st.name || st.full_name || st.fullname || st.username || `Staff #${sid}`;
+                    if (!sid) return null;
+                    return (
+                      <option key={`${sid}-${idx}`} value={sid}>
+                        {sname} (#{sid})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="col-md-6">
+                <label className="form-label fw-semibold">
+                  Referred By Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Auto-resolved if Staff ID selected"
+                  value={createForm.referred_by_name}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, referred_by_name: e.target.value }))
+                  }
+                />
+              </div>
+
+              {/* Officer & Notes */}
+              <div className="col-md-4">
+                <label className="form-label fw-semibold">Officer Name</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={createForm.officer_name}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, officer_name: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="col-md-8">
+                <label className="form-label fw-semibold">CRM Notes</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Created from CRM patient list"
+                  value={createForm.crm_notes}
+                  onChange={(e) =>
+                    setCreateForm((p) => ({ ...p, crm_notes: e.target.value }))
+                  }
+                />
+              </div>
+
+              <div className="col-12 d-flex flex-wrap gap-4 pt-1">
+                <div className="form-check">
+                  <input
+                    id="omcaf-mark-paid"
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={Boolean(createForm.mark_paid)}
+                    onChange={(e) =>
+                      setCreateForm((p) => ({ ...p, mark_paid: e.target.checked }))
+                    }
+                  />
+                  <label htmlFor="omcaf-mark-paid" className="form-check-label fw-semibold">
+                    Mark First Payment Paid (Unlocks Month-1 Eligibility)
+                  </label>
+                </div>
+                <div className="form-check">
+                  <input
+                    id="omcaf-auto-approve"
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={Boolean(createForm.auto_approve)}
+                    onChange={(e) =>
+                      setCreateForm((p) => ({ ...p, auto_approve: e.target.checked }))
+                    }
+                  />
+                  <label htmlFor="omcaf-auto-approve" className="form-check-label fw-semibold">
+                    Auto Approve (Verify KYC + Generate Card PDF & QR Immediately)
+                  </label>
+                </div>
+              </div>
+            </div>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, py: 1.5 }}>
+            <Button onClick={() => setCreateOpen(false)} disabled={createSubmitting}>
+              Close
+            </Button>
+            <button
+              type="submit"
+              className="btn btn-success btn-sm px-3"
+              disabled={createSubmitting}
+            >
+              {createSubmitting ? (
+                <>
+                  <i className="fa fa-spinner fa-spin me-1" /> Creating...
+                </>
+              ) : (
+                <>
+                  <i className="fa fa-check me-1" /> Create OMCAF Membership
+                </>
+              )}
+            </button>
+          </DialogActions>
+      </Dialog>
+
+      {/* Staff Referral Campaign Report Modal (INR 50 / Member) */}
+      <Dialog
+        className="omcaf-dialog"
+        open={staffRefOpen}
+        onClose={() => setStaffRefOpen(false)}
+        maxWidth="md"
+        fullWidth
+        scroll="paper"
+      >
+        <DialogTitle className="d-flex align-items-center justify-content-between py-2 px-3">
+          <strong>Staff Referral Campaign Report (INR 50 / Member)</strong>
+          <button
+            type="button"
+            className="btn-close"
+            style={{ fontSize: "12px" }}
+            onClick={() => setStaffRefOpen(false)}
+            aria-label="Close"
+          />
+        </DialogTitle>
+        <DialogContent dividers>
+          {staffRefSummary && (
+            <div className="omcaf-stats-grid mb-3">
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Reward / Member</span>
+                <span className="omcaf-stat-value">
+                  {staffRefSummary.currency || "INR"} {formatAmount(staffRefSummary.reward_per_member ?? 50)}
+                </span>
+              </div>
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Total Staff</span>
+                <span className="omcaf-stat-value">
+                  {staffRefSummary.total_staff_count ?? 0}
+                </span>
+              </div>
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Referred Members</span>
+                <span className="omcaf-stat-value text-primary">
+                  {staffRefSummary.total_referred_members ?? 0}
+                </span>
+              </div>
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Total Reward Payable</span>
+                <span className="omcaf-stat-value text-success">
+                  {staffRefSummary.currency || "INR"} {formatAmount(staffRefSummary.total_reward_payable ?? 0)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="row g-2 mb-3">
+            <div className="col-md-4">
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Search staff name..."
+                value={staffRefFilters.search}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, search: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-md-3">
+              <select
+                className="form-select form-select-sm"
+                value={staffRefFilters.workflow_status}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, workflow_status: e.target.value }))
+                }
+              >
+                <option value="all">All Statuses</option>
+                {allowedStatuses.map((st) => (
+                  <option key={st} value={st}>
+                    {formatLabel(st)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-2">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={staffRefFilters.date_from}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, date_from: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-md-2">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={staffRefFilters.date_to}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, date_to: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-md-1">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm w-100"
+                title="Refresh"
+                onClick={() => loadStaffReferrals(staffRefFilters)}
+              >
+                <i className={`fa fa-refresh ${staffRefLoading ? "fa-spin" : ""}`} />
+              </button>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-sm table-bordered mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Staff ID</th>
+                  <th>Staff Name</th>
+                  <th>Referred Members</th>
+                  <th>Reward / Member</th>
+                  <th>Total Reward</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {staffRefLoading ? (
+                  <tr>
+                    <td colSpan={6} className="text-center py-4 text-muted">
+                      <i className="fa fa-spinner fa-spin me-2" /> Loading staff referrals...
+                    </td>
+                  </tr>
+                ) : staffRefRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="text-center py-4 text-muted">
+                      No staff referral records found.
+                    </td>
+                  </tr>
+                ) : (
+                  staffRefRows.map((row, idx) => (
+                    <tr key={`${row.referred_by_staff_id}-${idx}`}>
+                      <td>#{row.referred_by_staff_id}</td>
+                      <td className="fw-semibold">{row.referred_by_name || "—"}</td>
+                      <td className="fw-semibold text-primary">{row.members_count ?? 0}</td>
+                      <td>
+                        {row.currency || "INR"} {formatAmount(row.reward_per_member ?? 50)}
+                      </td>
+                      <td className="fw-semibold text-success">
+                        {row.currency || "INR"} {formatAmount(row.total_reward_amount ?? 0)}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-outline-primary py-0 px-2"
+                          style={{ fontSize: "11.5px" }}
+                          onClick={() => {
+                            updateFilter("referred_by_staff_id", String(row.referred_by_staff_id || ""));
+                            setStaffRefOpen(false);
+                          }}
+                        >
+                          View Members
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setStaffRefOpen(false)}>Close</Button>
         </DialogActions>
       </Dialog>
         </div>

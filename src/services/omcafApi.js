@@ -1,7 +1,8 @@
 import axios from "axios";
-import { AdminBaseUrl } from "../Basurl/Baseurl";
+import { AdminBaseUrl, baseurl } from "../Basurl/Baseurl";
 
-const OMCAF_BASE = `${(AdminBaseUrl || "https://omcacrm.com/omca/api/crm/").replace(/\/+$/, "")}/omcaf`;
+const CRM_BASE = (AdminBaseUrl || "https://omcacrm.com/omca/api/crm/").replace(/\/+$/, "");
+const OMCAF_BASE = `${CRM_BASE}/omcaf`;
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem("token");
@@ -28,6 +29,7 @@ export const OMCAF_WORKFLOW_STATUSES = [
 ];
 
 export const OMCAF_CONTRIBUTION_METHODS = [
+  { value: "cash", label: "Cash" },
   { value: "mips", label: "MIPS" },
   { value: "online_recurring", label: "Online Recurring" },
   { value: "pay_later", label: "Pay Later" },
@@ -146,5 +148,84 @@ export const verifyOmcafQrToken = async (token) => {
     `${OMCAF_BASE}/verify/${encodeURIComponent(token)}`,
     { headers: getAuthHeaders() },
   );
+  return res.data;
+};
+
+/** Step 1: Patient List — GET /api/crm/active-users */
+export const fetchOmcafActiveUsers = async (params = {}) => {
+  const res = await axios.get(`${CRM_BASE}/active-users`, {
+    params,
+    headers: getAuthHeaders(),
+  });
+  return res.data;
+};
+
+/** Step 2: Patient Auto-Fill Data — GET /api/crm/omcaf/patient-prefill/{user_id} */
+export const fetchOmcafPatientPrefill = async (userId) => {
+  if (!userId) throw new Error("User ID is required");
+  const res = await axios.get(
+    `${OMCAF_BASE}/patient-prefill/${encodeURIComponent(userId)}`,
+    { headers: getAuthHeaders() },
+  );
+  return res.data;
+};
+
+/** 4. Staff Referral Campaign Report (Rs 50 / Member) — GET /api/crm/omcaf/staff-referrals */
+export const fetchOmcafStaffReferrals = async (params = {}) => {
+  const res = await axios.get(`${OMCAF_BASE}/staff-referrals`, {
+    params: cleanParams(params),
+    headers: getAuthHeaders(),
+  });
+  return res.data;
+};
+
+/** Helper: Fetch CRM Staff list for Staff Referral selector */
+export const fetchOmcafStaffOptions = async () => {
+  const token = localStorage.getItem("token");
+  const res = await axios.get(`${baseurl}get_all_user_staffs`, {
+    params: { page: 1, limit: 200 },
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  return res.data;
+};
+
+/** Step 3: Create OMCAF Membership — POST /api/crm/omcaf/applications/create */
+export const createOmcafApplication = async (payload = {}, files = {}) => {
+  const hasFiles = Boolean(
+    files?.nid_document || files?.member_photo || files?.standing_order_document,
+  );
+
+  if (hasFiles) {
+    const fd = new FormData();
+    Object.entries(payload).forEach(([key, val]) => {
+      if (val === undefined || val === null) return;
+      if (typeof val === "boolean") {
+        fd.append(key, val ? "1" : "0");
+      } else {
+        fd.append(key, String(val));
+      }
+    });
+    if (files.nid_document) fd.append("nid_document", files.nid_document);
+    if (files.member_photo) fd.append("member_photo", files.member_photo);
+    if (files.standing_order_document) {
+      fd.append("standing_order_document", files.standing_order_document);
+    }
+
+    const token = localStorage.getItem("token");
+    const res = await axios.post(`${OMCAF_BASE}/applications/create`, fd, {
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    return res.data;
+  }
+
+  const res = await axios.post(`${OMCAF_BASE}/applications/create`, payload, {
+    headers: getAuthHeaders(),
+  });
   return res.data;
 };
