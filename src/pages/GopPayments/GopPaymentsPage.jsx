@@ -19,7 +19,7 @@ import "./GopPaymentsPage.css";
 const formatAmount = (val) => {
   const num = Number(val);
   if (!Number.isFinite(num)) return "0";
-  return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return num.toLocaleString("en-US", { maximumFractionDigits: 2 });
 };
 
 const formatDate = (val) => {
@@ -288,7 +288,7 @@ export default function GopPaymentsPage() {
               <div className="fs-5 fw-bold text-dark">
                 {summary.totalCount || 0}{" "}
                 <span className="small text-muted fw-normal">
-                  (₹{formatAmount(summary.totalAmount || 0)})
+                  (${formatAmount(summary.totalAmount || 0)})
                 </span>
               </div>
             </div>
@@ -299,7 +299,7 @@ export default function GopPaymentsPage() {
               <div className="fs-5 fw-bold text-dark">
                 {summary.pendingCount || 0}{" "}
                 <span className="small text-muted fw-normal">
-                  (₹{formatAmount(summary.pendingAmount || 0)})
+                  (${formatAmount(summary.pendingAmount || 0)})
                 </span>
               </div>
             </div>
@@ -310,7 +310,7 @@ export default function GopPaymentsPage() {
               <div className="fs-5 fw-bold text-dark">
                 {summary.approvedCount || 0}{" "}
                 <span className="small text-muted fw-normal">
-                  (₹{formatAmount(summary.approvedAmount || 0)})
+                  (${formatAmount(summary.approvedAmount || 0)})
                 </span>
               </div>
             </div>
@@ -321,7 +321,7 @@ export default function GopPaymentsPage() {
               <div className="fs-5 fw-bold text-dark">
                 {summary.settledCount || 0}{" "}
                 <span className="small text-muted fw-normal">
-                  (₹{formatAmount(summary.settledAmount || 0)})
+                  (${formatAmount(summary.settledAmount || 0)})
                 </span>
               </div>
             </div>
@@ -332,7 +332,7 @@ export default function GopPaymentsPage() {
               <div className="fs-5 fw-bold text-dark">
                 {summary.rejectedCount || 0}{" "}
                 <span className="small text-muted fw-normal">
-                  (₹{formatAmount(summary.rejectedAmount || 0)})
+                  (${formatAmount(summary.rejectedAmount || 0)})
                 </span>
               </div>
             </div>
@@ -466,7 +466,7 @@ export default function GopPaymentsPage() {
                           <div className="fw-semibold">{item.treatment_course_name || "—"}</div>
                           <small className="text-muted font-monospace">{item.treatment_id}</small>
                         </td>
-                        <td className="text-end fw-bold text-nowrap">₹{formatAmount(p.paid_amount)}</td>
+                        <td className="text-end fw-bold text-nowrap">${formatAmount(p.paid_amount)}</td>
                         <td className="text-nowrap">{formatDate(p.payment_Date)}</td>
                         <td>{getStatusBadge(p.status, p.isDeducted)}</td>
                         <td
@@ -474,7 +474,7 @@ export default function GopPaymentsPage() {
                             Number(item.treatment_due_payment) > 0 ? "text-danger" : "text-success"
                           }`}
                         >
-                          ₹{formatAmount(item.treatment_due_payment)}
+                          ${formatAmount(item.treatment_due_payment)}
                         </td>
                         <td className="text-center">
                           <div className="d-inline-flex flex-wrap gap-1 justify-content-center">
@@ -658,13 +658,13 @@ export default function GopPaymentsPage() {
                   {detailModal.data.treatment_id})
                 </div>
                 <div className="mb-2">
-                  <strong>Total Charge:</strong> ₹
+                  <strong>Total Charge:</strong> $
                   {formatAmount(detailModal.data.treatment_total_charge)} &nbsp;|&nbsp;
-                  <strong>Due Payment:</strong> ₹
+                  <strong>Due Payment:</strong> $
                   {formatAmount(detailModal.data.treatment_due_payment)}
                 </div>
                 <div className="mb-2">
-                  <strong>GOP Amount:</strong> ₹
+                  <strong>GOP Amount:</strong> $
                   {formatAmount(detailModal.data.payment?.paid_amount)} &nbsp;|&nbsp;
                   <strong>Status:</strong>{" "}
                   {getStatusBadge(

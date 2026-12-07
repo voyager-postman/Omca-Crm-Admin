@@ -201,6 +201,26 @@ export default function FlightTravelCalendar({
       const travellers = td.numberOfTravellers || td.number_of_travellers || 1;
       const services = td.services || td.service || "";
       const documents = Array.isArray(td.documents) ? td.documents : [];
+      const returnDate = item.returnDate || td.returnDate || td.return_date || "";
+      const rawReturnFmt = item.returnDateFormatted || td.returnDateFormatted || "";
+      const computedReturnFmt =
+        !rawReturnFmt && returnDate && !Number.isNaN(new Date(returnDate).getTime())
+          ? new Date(returnDate).toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })
+          : rawReturnFmt;
+      const rdLabel =
+        item.rdLabel ||
+        td.rdLabel ||
+        (computedReturnFmt ? `RD-${computedReturnFmt}` : "");
+      const airline = td.airline || "";
+      const flightNumber = td.flightNumber || "";
+      const terminal = td.terminal || "";
+      const pnr = td.pnr || "";
+      const pickupDropLocation = td.pickupDropLocation || "";
+      const travelInstructions = td.travelInstructions || "";
 
       // Deduplicate key: prevents exact same flight for same patient on same date being rendered twice
       const dedupeKey = `${patientId || patientName}-${dateStr}-${fromCode}-${toCode}-${arrivalTime}`;
@@ -246,6 +266,14 @@ export default function FlightTravelCalendar({
           travellers,
           services,
           documents,
+          rdLabel,
+          returnDate,
+          airline,
+          flightNumber,
+          terminal,
+          pnr,
+          pickupDropLocation,
+          travelInstructions,
           rawItem: item,
         },
       });
@@ -355,6 +383,22 @@ export default function FlightTravelCalendar({
         <div className="flight-event-patient" title={flight.patientName}>
           {flight.patientName}
         </div>
+        {flight.rdLabel && (
+          <div
+            style={{
+              fontSize: "10px",
+              fontWeight: 600,
+              opacity: 0.9,
+              marginTop: "2px",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+            title={flight.rdLabel}
+          >
+            {flight.rdLabel}
+          </div>
+        )}
       </div>
     );
   };
@@ -639,6 +683,13 @@ export default function FlightTravelCalendar({
                 <div className="fw-bold text-dark mb-1" style={{ fontSize: "13.5px" }}>
                   {flight.patientName}
                 </div>
+                {flight.rdLabel && (
+                  <div className="mb-1">
+                    <span className="badge bg-info text-dark" style={{ fontSize: "10.5px" }}>
+                      {flight.rdLabel}
+                    </span>
+                  </div>
+                )}
                 <div className="text-muted small mb-2">
                   ID: <span className="text-primary fw-bold">{flight.patientId}</span>
                 </div>
@@ -757,6 +808,31 @@ export default function FlightTravelCalendar({
                   <h6 className="fw-bold text-dark mb-1" style={{ fontSize: "15.5px" }}>
                     {selectedFlight.patientName}
                   </h6>
+                  {selectedFlight.rdLabel && (
+                    <div className="mb-1">
+                      <span className="badge bg-info text-dark" style={{ fontSize: "11px" }}>
+                        {selectedFlight.rdLabel}
+                      </span>
+                    </div>
+                  )}
+                  {(selectedFlight.airline || selectedFlight.flightNumber || selectedFlight.pnr) && (
+                    <div className="small text-muted mb-1">
+                      {[
+                        selectedFlight.airline,
+                        selectedFlight.flightNumber,
+                        selectedFlight.terminal ? `Terminal ${selectedFlight.terminal}` : "",
+                        selectedFlight.pnr ? `PNR: ${selectedFlight.pnr}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
+                  {selectedFlight.pickupDropLocation && (
+                    <div className="small text-muted mb-1">
+                      <i className="fa fa-map-marker me-1 text-danger" />
+                      {selectedFlight.pickupDropLocation}
+                    </div>
+                  )}
                   <div className="d-flex align-items-center gap-2 text-muted small">
                     <span className="badge bg-primary-light text-primary fw-bold" style={{ fontSize: "11.5px" }}>
                       ID: {selectedFlight.patientId}

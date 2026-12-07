@@ -18,7 +18,7 @@ import {
   MenuItem,
 } from "@mui/material";
 import Swal from "sweetalert2";
-import { imageUrl } from "../../Basurl/Baseurl";
+import { imageUrl, resolveCrmImageUrl } from "../../Basurl/Baseurl";
 import {
   fetchPaymentTreeFilters,
   fetchPaymentData,
@@ -431,14 +431,15 @@ const renderHospitalChargesTable = (charges = []) => {
   );
 };
 
-const renderOmcaServicesTable = (freeServices = [], extraServices = []) => {
+const renderOmcaServicesTable = (freeServices = [], extraServices = [], guestHouseCharges = []) => {
   const hasFree = freeServices && freeServices.length > 0;
   const hasExtra = extraServices && extraServices.length > 0;
+  const hasGuestHouse = guestHouseCharges && guestHouseCharges.length > 0;
 
-  if (!hasFree && !hasExtra) {
+  if (!hasFree && !hasExtra && !hasGuestHouse) {
     return (
       <div className="text-center py-2 text-muted" style={{ backgroundColor: "#f8fafc", borderRadius: "6px" }}>
-        <small className="fw-medium">No OMCA services recorded for this treatment</small>
+        <small className="fw-medium">No OMCA services or guest house charges recorded for this treatment</small>
       </div>
     );
   }
@@ -546,6 +547,116 @@ const renderOmcaServicesTable = (freeServices = [], extraServices = []) => {
                       </TableCell>
                       <TableCell align="center" sx={{ py: 0.8, fontSize: "11px" }}>
                         <span className="badge bg-primary text-white" style={{ fontSize: "10px" }}>Paid</span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
+      {hasGuestHouse && (
+        <div>
+          <div className="d-flex align-items-center gap-2 mb-1">
+            <span className="badge" style={{ backgroundColor: "#6d28d9", color: "#fff", fontSize: "10px" }}>
+              Guest House Charges ({guestHouseCharges.length})
+            </span>
+          </div>
+          <div className="table-responsive">
+            <Table size="small" aria-label="OMCA Guest House Charges Table">
+              <TableHead sx={{ backgroundColor: "#f8fafc" }}>
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>#</TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>Guest House</TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>Stay Period</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>Rooms</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600, color: "#64748b", py: 0.8, fontSize: "11px" }}>Amount</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 600, color: "#64748b", py: 0.8, fontSize: "11px" }}>Discount</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600, color: "#4c1d95", py: 0.8, fontSize: "11px" }}>Final Charge</TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>Payment Date</TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>Notes</TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 600, color: "#475569", py: 0.8, fontSize: "11px" }}>Invoice</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {guestHouseCharges.map((gh, idx) => {
+                  const origAmt = gh.paymentAmount ?? gh.finalCharge ?? gh.final_amount ?? 0;
+                  const disc = gh.discount_percentage ?? 0;
+                  const finalAmt = gh.finalCharge ?? gh.final_amount ?? origAmt;
+                  const checkIn = gh.checkIn || gh.dateRange?.from;
+                  const checkOut = gh.checkOut || gh.dateRange?.to;
+                  const stayText =
+                    checkIn || checkOut
+                      ? `${checkIn ? formatPaymentDate(checkIn) : "—"} — ${checkOut ? formatPaymentDate(checkOut) : "—"}`
+                      : "—";
+                  const invoices = Array.isArray(gh.invoiceUrl)
+                    ? gh.invoiceUrl
+                    : gh.invoiceUrl
+                      ? [gh.invoiceUrl]
+                      : [];
+
+                  return (
+                    <TableRow
+                      key={gh._id || gh.id || idx}
+                      hover
+                      sx={{ "&:nth-of-type(even)": { backgroundColor: "#fafafa" } }}
+                    >
+                      <TableCell sx={{ py: 0.8, fontSize: "11px", color: "#64748b" }}>{idx + 1}</TableCell>
+                      <TableCell sx={{ py: 0.8, fontSize: "11px", fontWeight: 600, color: "#1e293b" }}>
+                        {gh.guestHouseName || "Guest House"}
+                      </TableCell>
+                      <TableCell sx={{ py: 0.8, fontSize: "11px", color: "#64748b", whiteSpace: "nowrap" }}>
+                        {stayText}
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 0.8, fontSize: "11px", color: "#475569" }}>
+                        {gh.totalRooms ?? gh.numberOfRooms ?? 1}
+                      </TableCell>
+                      <TableCell align="right" sx={{ py: 0.8, fontSize: "11px", color: "#64748b" }}>
+                        {formatCurrency(origAmt)}
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 0.8, fontSize: "11px" }}>
+                        {disc > 0 ? (
+                          <span className="badge bg-success" style={{ fontSize: "10px" }}>
+                            {disc}% OFF
+                          </span>
+                        ) : (
+                          <span className="text-muted">0%</span>
+                        )}
+                      </TableCell>
+                      <TableCell align="right" sx={{ py: 0.8, fontSize: "11px", fontWeight: 700, color: "#4c1d95" }}>
+                        {formatCurrency(finalAmt)}
+                      </TableCell>
+                      <TableCell sx={{ py: 0.8, fontSize: "11px", color: "#64748b", whiteSpace: "nowrap" }}>
+                        {gh.paymentDate ? formatPaymentDate(gh.paymentDate) : "—"}
+                      </TableCell>
+                      <TableCell sx={{ py: 0.8, fontSize: "11px", color: "#64748b" }}>
+                        {gh.notes || "—"}
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 0.8, fontSize: "11px" }}>
+                        {invoices.length > 0 ? (
+                          <div className="d-inline-flex gap-1 flex-wrap justify-content-center">
+                            {invoices.map((doc, dIdx) => {
+                              const url = resolveCrmImageUrl(doc);
+                              return url ? (
+                                <a
+                                  key={dIdx}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="badge bg-light text-primary border text-decoration-none"
+                                  style={{ fontSize: "10px" }}
+                                >
+                                  <i className="fa fa-file-pdf-o text-danger me-1" />
+                                  PDF
+                                </a>
+                              ) : null;
+                            })}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -663,10 +774,20 @@ const renderTreatmentBreakdownContent = ({
 
   const omcaFree = Array.isArray(trOmca.freeServices) ? trOmca.freeServices : [];
   const omcaExtra = Array.isArray(trOmca.extraServices) ? trOmca.extraServices : [];
+  const omcaGuestHouseCharges =
+    Array.isArray(trOmca.guestHouseCharges) && trOmca.guestHouseCharges.length > 0
+      ? trOmca.guestHouseCharges
+      : Array.isArray(trOmca.guestHouseServices)
+        ? trOmca.guestHouseServices
+        : [];
   const omcaPayments = Array.isArray(trOmca.payments) ? trOmca.payments : [];
   const omcaTotal =
     trOmca.totalAmount ??
-    omcaExtra.reduce((acc, s) => acc + parseNumeric(s.final_price ?? s.price ?? 0), 0);
+    (omcaExtra.reduce((acc, s) => acc + parseNumeric(s.final_price ?? s.price ?? 0), 0) +
+      omcaGuestHouseCharges.reduce(
+        (acc, g) => acc + parseNumeric(g.finalCharge ?? g.final_amount ?? g.paymentAmount ?? 0),
+        0,
+      ));
   const omcaPaid = calculateApprovedPaid(omcaPayments, trOmca.paidAmount);
   const omcaDue = trOmca.dueAmount ?? Math.max(0, omcaTotal - omcaPaid);
 
@@ -1105,9 +1226,9 @@ const renderTreatmentBreakdownContent = ({
             </div>
           </div>
 
-          {/* OMCA Services (Free & Paid Extra Services) */}
+          {/* OMCA Services & Guest House Charges */}
           <div className="mb-3">
-            {renderOmcaServicesTable(omcaFree, omcaExtra)}
+            {renderOmcaServicesTable(omcaFree, omcaExtra, omcaGuestHouseCharges)}
           </div>
 
           {/* OMCA Payments */}

@@ -35,7 +35,7 @@ import "./HospitalCommission.css";
 const formatMoney = (val) => {
   const num = Number(val);
   if (!Number.isFinite(num)) return "0.00";
-  return num.toLocaleString("en-IN", {
+  return num.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -428,7 +428,7 @@ export default function HospitalCommission() {
       });
       Swal.fire(
         "Success",
-        res?.message || `Commission payment of ₹${amt} recorded successfully.`,
+        res?.message || `Commission payment of $${amt} recorded successfully.`,
         "success"
       );
       setAddPaymentModal({ open: false, row: null });
@@ -678,28 +678,28 @@ export default function HospitalCommission() {
             <div className="hc-kpi-grid">
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Total Bills</span>
-                <span className="hc-kpi-value text-dark">₹{formatMoney(reportSummary.total_bills)}</span>
+                <span className="hc-kpi-value text-dark">${formatMoney(reportSummary.total_bills)}</span>
               </div>
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Total Payment</span>
-                <span className="hc-kpi-value text-primary">₹{formatMoney(reportSummary.total_payment)}</span>
+                <span className="hc-kpi-value text-primary">${formatMoney(reportSummary.total_payment)}</span>
               </div>
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">OMCA Commission</span>
                 <span className="hc-kpi-value" style={{ color: "#7c3aed" }}>
-                  ₹{formatMoney(reportSummary.total_omca_commission)}
+                  ${formatMoney(reportSummary.total_omca_commission)}
                 </span>
               </div>
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Paid Commission</span>
                 <span className="hc-kpi-value text-success">
-                  ₹{formatMoney(reportSummary.total_paid_commission)}
+                  ${formatMoney(reportSummary.total_paid_commission)}
                 </span>
               </div>
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Due Commission</span>
                 <span className="hc-kpi-value text-danger">
-                  ₹{formatMoney(reportSummary.total_due_commission)}
+                  ${formatMoney(reportSummary.total_due_commission)}
                 </span>
               </div>
               <div className="hc-kpi-card">
@@ -1064,21 +1064,21 @@ export default function HospitalCommission() {
                                 row.updatedAt,
                             )}
                           </td>
-                          <td className="text-end fw-semibold">₹{formatMoney(row.total_bills)}</td>
-                          <td className="text-end text-primary fw-semibold">₹{formatMoney(row.total_payment)}</td>
+                          <td className="text-end fw-semibold">${formatMoney(row.total_bills)}</td>
+                          <td className="text-end text-primary fw-semibold">${formatMoney(row.total_payment)}</td>
                           <td className="text-center">
                             <span className="badge bg-light text-dark border">
                               {Number(row.commission_percentage ?? 30).toFixed(2)}%
                             </span>
                           </td>
                           <td className="text-end fw-bold" style={{ color: "#7c3aed" }}>
-                            ₹{formatMoney(row.omca_commission)}
+                            ${formatMoney(row.omca_commission)}
                           </td>
                           <td className="text-end text-success fw-bold">
-                            ₹{formatMoney(row.paid_commission)}
+                            ${formatMoney(row.paid_commission)}
                           </td>
                           <td className="text-end text-danger fw-bold">
-                            ₹{formatMoney(row.due_commission)}
+                            ${formatMoney(row.due_commission)}
                           </td>
                           <td className="text-center">
                             <span className={`hc-status-badge ${getStatusBadgeClass(row.status)}`}>
@@ -1171,12 +1171,12 @@ export default function HospitalCommission() {
               </div>
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Total Gross Collected</span>
-                <span className="hc-kpi-value">₹{formatMoney(masterSummary.total_gross_collected)}</span>
+                <span className="hc-kpi-value">${formatMoney(masterSummary.total_gross_collected)}</span>
               </div>
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Total OMCA Commission</span>
                 <span className="hc-kpi-value" style={{ color: "#7c3aed" }}>
-                  ₹{formatMoney(masterSummary.total_omca_commission_earned)}
+                  ${formatMoney(masterSummary.total_omca_commission_earned)}
                 </span>
               </div>
             </div>
@@ -1355,15 +1355,15 @@ export default function HospitalCommission() {
                           <td className="text-center">
                             {h.metrics?.treatments_count ?? 0} / {h.metrics?.payments_count ?? 0}
                           </td>
-                          <td className="text-end">₹{formatMoney(h.metrics?.total_billing_amount)}</td>
+                          <td className="text-end">${formatMoney(h.metrics?.total_billing_amount)}</td>
                           <td className="text-end text-primary fw-semibold">
-                            ₹{formatMoney(h.metrics?.total_collected_amount)}
+                            ${formatMoney(h.metrics?.total_collected_amount)}
                           </td>
                           <td className="text-end fw-bold" style={{ color: "#7c3aed" }}>
-                            ₹{formatMoney(h.metrics?.total_omca_commission)}
+                            ${formatMoney(h.metrics?.total_omca_commission)}
                           </td>
                           <td className="text-end text-success fw-semibold">
-                            ₹{formatMoney(h.metrics?.total_hospital_share)}
+                            ${formatMoney(h.metrics?.total_hospital_share)}
                           </td>
                           <td className="text-center">
                             <div className="d-inline-flex gap-1">
@@ -1432,7 +1432,7 @@ export default function HospitalCommission() {
               <div className="hc-kpi-card">
                 <span className="hc-kpi-label">Total Amount Received</span>
                 <span className="hc-kpi-value text-success">
-                  ₹{formatMoney(recordsSummary.total_amount_received)}
+                  ${formatMoney(recordsSummary.total_amount_received)}
                 </span>
               </div>
             </div>
@@ -1557,7 +1557,7 @@ export default function HospitalCommission() {
                             <div>{rec.treatment_name || "—"}</div>
                             <small className="text-muted font-monospace">{rec.treatment_id}</small>
                           </td>
-                          <td className="text-end text-success fw-bold">₹{formatMoney(rec.amount_received)}</td>
+                          <td className="text-end text-success fw-bold">${formatMoney(rec.amount_received)}</td>
                           <td>{formatDateDisplay(rec.payment_date)}</td>
                           <td>{rec.payment_method || "—"}</td>
                           <td className="font-monospace">{rec.reference_no || "—"}</td>
@@ -1635,16 +1635,16 @@ export default function HospitalCommission() {
                     <strong>Treatment:</strong> {addPaymentModal.row.treatment_name} ({addPaymentModal.row.treatment_id})
                   </div>
                   <div className="mt-1">
-                    <strong>OMCA Commission:</strong> ₹{formatMoney(addPaymentModal.row.omca_commission)} &nbsp;|&nbsp;
-                    <strong className="text-success">Paid:</strong> ₹{formatMoney(addPaymentModal.row.paid_commission)} &nbsp;|&nbsp;
-                    <strong className="text-danger">Due:</strong> ₹{formatMoney(addPaymentModal.row.due_commission)}
+                    <strong>OMCA Commission:</strong> ${formatMoney(addPaymentModal.row.omca_commission)} &nbsp;|&nbsp;
+                    <strong className="text-success">Paid:</strong> ${formatMoney(addPaymentModal.row.paid_commission)} &nbsp;|&nbsp;
+                    <strong className="text-danger">Due:</strong> ${formatMoney(addPaymentModal.row.due_commission)}
                   </div>
                 </div>
               )}
 
               <div className="row g-3">
                 <div className="col-md-6">
-                  <label className="form-label fw-semibold small">Amount Received (₹) *</label>
+                  <label className="form-label fw-semibold small">Amount Received ($) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1771,7 +1771,7 @@ export default function HospitalCommission() {
                         {(historyModal.row.payment_records || []).map((pr) => (
                           <tr key={pr.id}>
                             <td>{formatDateDisplay(pr.payment_date)}</td>
-                            <td className="text-end text-success fw-bold">₹{formatMoney(pr.amount_received)}</td>
+                            <td className="text-end text-success fw-bold">${formatMoney(pr.amount_received)}</td>
                             <td>{pr.payment_method || "—"}</td>
                             <td className="font-monospace">{pr.reference_no || "—"}</td>
                             <td>{pr.received_by || "—"}</td>

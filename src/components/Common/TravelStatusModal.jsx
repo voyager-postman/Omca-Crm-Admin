@@ -138,13 +138,28 @@ const fetchAirports = async () => {
   }
 };
 
-const SERVICE_OPTIONS = ["Pre-Paid Forex Cards", "Foreign Currency"];
+const SERVICE_OPTIONS = [
+  "Wheelchair Assistance",
+  "Meet & Greet Service",
+  "Luggage Assistance",
+  "Airport Pickup Service",
+  "Airport Drop Service",
+  "Pre-Paid Forex Cards",
+  "Foreign Currency",
+];
 
 const emptyForm = {
   from: "",
   to: "",
   travelDate: "",
+  returnDate: "",
   arrivalTime: "",
+  airline: "",
+  flightNumber: "",
+  terminal: "",
+  pnr: "",
+  pickupDropLocation: "",
+  travelInstructions: "",
   numberOfTravellers: "",
   services: "",
   gpsLocationPin: "",
@@ -314,10 +329,12 @@ export default function TravelStatusModal({
           details.gpsLocation ?? details.gps_location ??
           details.locationPin ?? details.location_pin ?? "";
 
+        const rawReturnDate = details.returnDate || details.return_date || "";
         const svc = String(rawServices).trim();
-        const validSvc = SERVICE_OPTIONS.includes(svc) ? svc : "";
+        const validSvc = svc;
 
         const rawDateStr = rawDate ? String(rawDate).slice(0, 10) : "";
+        const rawReturnDateStr = rawReturnDate ? String(rawReturnDate).slice(0, 10) : "";
         const rawTimeStr = rawTime
           ? formatArrivalTime(String(rawTime)).slice(0, 5)
           : "";
@@ -328,7 +345,14 @@ export default function TravelStatusModal({
             from: resolveAirportValue(rawFrom, currentAirports),
             to: resolveAirportValue(rawTo, currentAirports),
             travelDate: rawDateStr,
+            returnDate: rawReturnDateStr,
             arrivalTime: rawTimeStr,
+            airline: String(details.airline || ""),
+            flightNumber: String(details.flightNumber || details.flight_number || ""),
+            terminal: String(details.terminal || ""),
+            pnr: String(details.pnr || ""),
+            pickupDropLocation: String(details.pickupDropLocation || details.pickup_drop_location || ""),
+            travelInstructions: String(details.travelInstructions || details.travel_instructions || ""),
             numberOfTravellers: String(rawTravellers),
             services: validSvc,
             gpsLocationPin: String(rawGps ?? ""),
@@ -395,11 +419,7 @@ export default function TravelStatusModal({
       }
     }
 
-    // 4. Services validation (optional, must be in options if filled)
-    const svc = form.services.trim();
-    if (svc && !SERVICE_OPTIONS.includes(svc)) {
-      next.services = "Please select a valid service option";
-    }
+    // 4. Services (optional free/preset)
 
     // 5. GPS Location / PIN validation (optional, must be at least 3 chars if filled)
     const pinVal = form.gpsLocationPin.trim();
@@ -437,7 +457,18 @@ export default function TravelStatusModal({
         from: form.from.trim(),
         to: form.to.trim(),
         travelDate: form.travelDate,
+        ...(form.returnDate ? { returnDate: form.returnDate } : {}),
         arrivalTime: formatArrivalTime(form.arrivalTime),
+        ...(form.airline.trim() ? { airline: form.airline.trim() } : {}),
+        ...(form.flightNumber.trim() ? { flightNumber: form.flightNumber.trim() } : {}),
+        ...(form.terminal.trim() ? { terminal: form.terminal.trim() } : {}),
+        ...(form.pnr.trim() ? { pnr: form.pnr.trim() } : {}),
+        ...(form.pickupDropLocation.trim()
+          ? { pickupDropLocation: form.pickupDropLocation.trim() }
+          : {}),
+        ...(form.travelInstructions.trim()
+          ? { travelInstructions: form.travelInstructions.trim() }
+          : {}),
         numberOfTravellers: form.numberOfTravellers ? Number(form.numberOfTravellers) : null,
         services: form.services.trim(),
         gpsLocationPin: form.gpsLocationPin.trim(),
@@ -604,12 +635,85 @@ export default function TravelStatusModal({
               ) : null}
             </div>
 
-            {/* Services — restricted to 2 options */}
+              {/* Return Date */}
+            <div className="field-set">
+              <label>Return Date (Optional)</label>
+              <input
+                type="date"
+                className="form-control"
+                value={form.returnDate}
+                onChange={handleChange("returnDate")}
+              />
+            </div>
+
+            {/* Airline / Flight / Terminal / PNR */}
+            <div className="field-set">
+              <label>Airline</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. Air Mauritius"
+                value={form.airline}
+                onChange={handleChange("airline")}
+              />
+            </div>
+            <div className="field-set">
+              <label>Flight Number</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. MK744"
+                value={form.flightNumber}
+                onChange={handleChange("flightNumber")}
+              />
+            </div>
+            <div className="field-set">
+              <label>Terminal</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. T3"
+                value={form.terminal}
+                onChange={handleChange("terminal")}
+              />
+            </div>
+            <div className="field-set">
+              <label>PNR</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. PNR9981"
+                value={form.pnr}
+                onChange={handleChange("pnr")}
+              />
+            </div>
+            <div className="field-set">
+              <label>Pickup / Drop Location</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. Gate 4, IGI T3 -> Taj Hotel"
+                value={form.pickupDropLocation}
+                onChange={handleChange("pickupDropLocation")}
+              />
+            </div>
+            <div className="field-set travel-status-full">
+              <label>Travel Instructions</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. Patient needs wheelchair at aerobridge"
+                value={form.travelInstructions}
+                onChange={handleChange("travelInstructions")}
+              />
+            </div>
+
+            {/* Services */}
             <div className="field-set">
               <label>Services</label>
               <FormControl fullWidth size="small" error={!!errors.services}>
                 <Select
-                  value={form.services}
+                  value={SERVICE_OPTIONS.includes(form.services) ? form.services : ""}
                   onChange={handleChange("services")}
                   displayEmpty
                   className="travel-status-select"
@@ -625,6 +729,13 @@ export default function TravelStatusModal({
                   ))}
                 </Select>
               </FormControl>
+              <input
+                type="text"
+                className="form-control mt-1"
+                placeholder="Or enter comma-separated services..."
+                value={form.services}
+                onChange={handleChange("services")}
+              />
               {errors.services ? (
                 <span className="travel-status-error">{errors.services}</span>
               ) : null}

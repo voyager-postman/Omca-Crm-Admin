@@ -3,6 +3,11 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import {
   Autocomplete,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   FormControl,
   MenuItem,
   Pagination,
@@ -31,6 +36,13 @@ import {
   getCurrentCoordinatorUser,
 } from "../../utils/authStorage";
 import { isPatientAssignedToCoordinatorUser } from "../../services/coordinatorApi";
+import {
+  notifyAirportService,
+  fetchAirportNotifications,
+  retryAirportNotification,
+  fetchAirportServiceConfig,
+  updateAirportServiceConfig,
+} from "../../services/travelAirportApi";
 
 const authHeaders = () => ({
   Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -361,6 +373,139 @@ export default function PatientTravel() {
   });
   const [travelStatusSubmitting, setTravelStatusSubmitting] = useState(false);
   const [expandedHistoryId, setExpandedHistoryId] = useState("");
+  const [notifyingPatientId, setNotifyingPatientId] = useState("");
+
+  // Airport Notification History Log modal
+  const [airportNotifOpen, setAirportNotifOpen] = useState(false);
+  const [airportNotifLoading, setAirportNotifLoading] = useState(false);
+  const [airportNotifRows, setAirportNotifRows] = useState([]);
+  const [airportNotifPage, setAirportNotifPage] = useState(1);
+  const [airportNotifTotalPages, setAirportNotifTotalPages] = useState(1);
+  const [airportNotifFilters, setAirportNotifFilters] = useState({
+    patientId: "",
+    travelType: "all",
+    whatsappStatus: "all",
+    emailStatus: "all",
+  });
+  const [retryingLogId, setRetryingLogId] = useState("");
+
+  // Airport Service Company Config modal
+  const [airportConfigOpen, setAirportConfigOpen] = useState(false);
+  const [airportConfigLoading, setAirportConfigLoading] = useState(false);
+  const [airportConfigSaving, setAirportConfigSaving] = useState(false);
+  const [airportConfigForm, setAirportConfigForm] = useState({
+    companyName: "",
+    whatsappNumber: "",
+    email: "",
+    servicesOffered: "",
+  });
+
+  const loadAirportNotifications = useCallback(async (pageNum = 1, customFilters = airportNotifFilters) => {
+    setAirportNotifLoading(true);
+    try {
+      const res = await fetchAirportNotifications({
+        ...customFilters,
+        page: pageNum,
+        limit: 20,
+      });
+      setAirportNotifRows(Array.isArray(res?.data) ? res.data : []);
+      setAirportNotifPage(Number(res?.page || pageNum || 1));
+      setAirportNotifTotalPages(Number(res?.totalPages || 1));
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to load airport notifications");
+    } finally {
+      setAirportNotifLoading(false);
+    }
+  }, [airportNotifFilters]);
+
+  useEffect(() => {
+    if (!airportNotifOpen) return;
+    const t = setTimeout(() => {
+      loadAirportNotifications(airportNotifPage, airportNotifFilters);
+    }, 200);
+    return () => clearTimeout(t);
+  }, [airportNotifOpen, airportNotifPage, airportNotifFilters, loadAirportNotifications]);
+
+  const handleOpenAirportConfig = async () => {
+    setAirportConfigOpen(true);
+    setAirportConfigLoading(true);
+    try {
+      const res = await fetchAirportServiceConfig();
+      const cfg = res?.data || res || {};
+      setAirportConfigForm({
+        companyName: cfg.companyName || "",
+        whatsappNumber: cfg.whatsappNumber || "",
+        email: cfg.email || "",
+        servicesOffered: Array.isArray(cfg.servicesOffered)
+          ? cfg.servicesOffered.join(", ")
+          : cfg.servicesOffered || "",
+      });
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to load airport config");
+    } finally {
+      setAirportConfigLoading(false);
+    }
+  };
+
+  const handleSaveAirportConfig = async (e) => {
+    e.preventDefault();
+    setAirportConfigSaving(true);
+    try {
+      const servicesArray = airportConfigForm.servicesOffered
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await updateAirportServiceConfig({
+        companyName: airportConfigForm.companyName.trim(),
+        whatsappNumber: airportConfigForm.whatsappNumber.trim(),
+        email: airportConfigForm.email.trim(),
+        servicesOffered: servicesArray,
+      });
+      toast.success(res?.message || "Airport service configuration updated");
+      setAirportConfigOpen(false);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update airport config");
+    } finally {
+      setAirportConfigSaving(false);
+    }
+  };
+
+  const handleManualNotifyAirport = async (row) => {
+    const pid = row?.patientId;
+    if (!pid || notifyingPatientId) return;
+    setNotifyingPatientId(pid);
+    try {
+      const res = await notifyAirportService(pid, { force: true });
+      const info = res?.data || res || {};
+      const waStatus = info?.whatsapp?.status || "processed";
+      const emStatus = info?.email?.status || "processed";
+      toast.success(
+        `${res?.message || "Airport notification processed"} (WA: ${waStatus}, Email: ${emStatus})`,
+      );
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to notify airport service");
+    } finally {
+      setNotifyingPatientId("");
+    }
+  };
+
+  const handleRetryAirportLog = async (logId) => {
+    if (!logId || retryingLogId) return;
+    setRetryingLogId(logId);
+    try {
+      const res = await retryAirportNotification(logId);
+      const waStatus = res?.whatsapp?.status || "processed";
+      const emStatus = res?.email?.status || "processed";
+      toast.success(
+        `${res?.message || "Retry processed"} (WA: ${waStatus}, Email: ${emStatus})`,
+      );
+      loadAirportNotifications(airportNotifPage, airportNotifFilters);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to retry notification");
+    } finally {
+      setRetryingLogId("");
+    }
+  };
 
   const fetchTab = useCallback(async (tabKey, filterOverrides = null) => {
     const tab = TABS.find((t) => t.key === tabKey);
@@ -854,6 +999,31 @@ export default function PatientTravel() {
                 <i className="fa fa-calendar" />
                 Flight Calendar
               </button>
+              {!isReferral && (
+                <>
+                  <button
+                    type="button"
+                    className="travel-view-switch-btn"
+                    onClick={() => {
+                      setAirportNotifPage(1);
+                      setAirportNotifOpen(true);
+                    }}
+                    title="View Airport Notification Logs"
+                  >
+                    <i className="fa fa-bell" />
+                    Airport Logs
+                  </button>
+                  <button
+                    type="button"
+                    className="travel-view-switch-btn"
+                    onClick={handleOpenAirportConfig}
+                    title="Airport Service Company Config"
+                  >
+                    <i className="fa fa-cog" />
+                    Airport Config
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -1311,6 +1481,18 @@ export default function PatientTravel() {
                             }}
                           >
                             {patientName}
+                            {(row.rdLabel || td?.rdLabel) && (
+                              <div
+                                style={{
+                                  fontSize: 11.5,
+                                  color: "#0284c7",
+                                  fontWeight: 600,
+                                  marginTop: 2,
+                                }}
+                              >
+                                {row.rdLabel || td?.rdLabel}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: "11px 14px" }}>
                             <span
@@ -1520,6 +1702,37 @@ export default function PatientTravel() {
                                   {historyEntries.length > 0 ? ` (${historyEntries.length})` : ""}
                                 </button>
                               )}
+                              {!isReferral && (
+                                <button
+                                  type="button"
+                                  disabled={notifyingPatientId === row.patientId}
+                                  onClick={() => handleManualNotifyAirport(row)}
+                                  title="Send / Resend Airport Notification (WhatsApp + Email)"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    background: "#fff",
+                                    color: "#0284c7",
+                                    border: "1px solid #bae6fd",
+                                    borderRadius: 6,
+                                    padding: "6px 10px",
+                                    fontSize: 12.5,
+                                    fontWeight: 500,
+                                    cursor: "pointer",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  <i
+                                    className={`fa ${
+                                      notifyingPatientId === row.patientId
+                                        ? "fa-spinner fa-spin"
+                                        : "fa-paper-plane"
+                                    }`}
+                                  />
+                                  Notify Airport
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1654,6 +1867,321 @@ export default function PatientTravel() {
         onSubmit={handleSubmitTravelStatus}
         submitting={travelStatusSubmitting}
       />
+
+      {/* Airport Notification History Log Modal */}
+      <Dialog
+        className="travel-status-dialog"
+        open={airportNotifOpen}
+        onClose={() => setAirportNotifOpen(false)}
+        maxWidth="lg"
+        fullWidth
+        scroll="paper"
+        PaperProps={{ sx: { maxHeight: "90vh", height: "auto" } }}
+      >
+        <DialogTitle className="d-flex justify-content-between align-items-center py-2 px-3">
+          <strong>Airport Service Notification Logs</strong>
+          <button
+            type="button"
+            className="btn-close"
+            style={{ fontSize: "12px" }}
+            onClick={() => setAirportNotifOpen(false)}
+          />
+        </DialogTitle>
+        <DialogContent dividers>
+          <div className="row g-2 mb-3">
+            <div className="col-md-3">
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Patient ID (e.g. OMCA...)"
+                value={airportNotifFilters.patientId}
+                onChange={(e) => {
+                  setAirportNotifPage(1);
+                  setAirportNotifFilters((p) => ({ ...p, patientId: e.target.value }));
+                }}
+              />
+            </div>
+            <div className="col-md-3">
+              <select
+                className="form-select form-select-sm"
+                value={airportNotifFilters.travelType}
+                onChange={(e) => {
+                  setAirportNotifPage(1);
+                  setAirportNotifFilters((p) => ({ ...p, travelType: e.target.value }));
+                }}
+              >
+                <option value="all">All Travel Types</option>
+                <option value="Arrival">Arrival</option>
+                <option value="Departure">Departure</option>
+              </select>
+            </div>
+            <div className="col-md-2">
+              <select
+                className="form-select form-select-sm"
+                value={airportNotifFilters.whatsappStatus}
+                onChange={(e) => {
+                  setAirportNotifPage(1);
+                  setAirportNotifFilters((p) => ({ ...p, whatsappStatus: e.target.value }));
+                }}
+              >
+                <option value="all">WA: All</option>
+                <option value="sent">WA: Sent</option>
+                <option value="failed">WA: Failed</option>
+                <option value="mock">WA: Mock</option>
+              </select>
+            </div>
+            <div className="col-md-2">
+              <select
+                className="form-select form-select-sm"
+                value={airportNotifFilters.emailStatus}
+                onChange={(e) => {
+                  setAirportNotifPage(1);
+                  setAirportNotifFilters((p) => ({ ...p, emailStatus: e.target.value }));
+                }}
+              >
+                <option value="all">Email: All</option>
+                <option value="sent">Email: Sent</option>
+                <option value="failed">Email: Failed</option>
+                <option value="mock">Email: Mock</option>
+              </select>
+            </div>
+            <div className="col-md-2">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm w-100"
+                onClick={() => loadAirportNotifications(airportNotifPage, airportNotifFilters)}
+              >
+                <i className={`fa fa-refresh me-1 ${airportNotifLoading ? "fa-spin" : ""}`} />
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-sm table-bordered mb-0" style={{ fontSize: 12.5 }}>
+              <thead className="table-light">
+                <tr>
+                  <th>Patient</th>
+                  <th>Type</th>
+                  <th>Recipient</th>
+                  <th>WhatsApp</th>
+                  <th>Email</th>
+                  <th>Sent At</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {airportNotifLoading ? (
+                  <tr>
+                    <td colSpan={7} className="text-center py-4 text-muted">
+                      <i className="fa fa-spinner fa-spin me-2" /> Loading notification logs...
+                    </td>
+                  </tr>
+                ) : airportNotifRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="text-center py-4 text-muted">
+                      No airport notification logs found.
+                    </td>
+                  </tr>
+                ) : (
+                  airportNotifRows.map((log) => {
+                    const needsRetry =
+                      log.whatsappStatus === "failed" ||
+                      log.whatsappStatus === "mock" ||
+                      log.emailStatus === "failed" ||
+                      log.emailStatus === "mock";
+                    return (
+                      <tr key={log._id}>
+                        <td>
+                          <div className="fw-semibold">{log.patientName || "—"}</div>
+                          <div className="small text-muted">{log.patientId}</div>
+                        </td>
+                        <td>
+                          <span className="badge bg-light text-dark border">
+                            {log.travelType || "—"}
+                          </span>
+                          {log.isUpdate && (
+                            <span className="badge bg-info text-dark ms-1">Update</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="fw-semibold">{log.companyName || "Airport Service"}</div>
+                          <div className="small text-muted">{log.recipientPhone}</div>
+                          <div className="small text-muted">{log.recipientEmail}</div>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              log.whatsappStatus === "sent"
+                                ? "bg-success"
+                                : log.whatsappStatus === "failed"
+                                  ? "bg-danger"
+                                  : "bg-warning text-dark"
+                            }`}
+                          >
+                            {log.whatsappStatus || "—"}
+                          </span>
+                          {log.whatsappError && (
+                            <div className="small text-danger mt-1">{log.whatsappError}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              log.emailStatus === "sent"
+                                ? "bg-success"
+                                : log.emailStatus === "failed"
+                                  ? "bg-danger"
+                                  : "bg-warning text-dark"
+                            }`}
+                          >
+                            {log.emailStatus || "—"}
+                          </span>
+                          {log.emailError && (
+                            <div className="small text-danger mt-1">{log.emailError}</div>
+                          )}
+                        </td>
+                        <td>
+                          {log.sentAt ? new Date(log.sentAt).toLocaleString("en-GB") : "—"}
+                          {Number(log.retryCount) > 0 && (
+                            <div className="small text-muted">Retries: {log.retryCount}</div>
+                          )}
+                        </td>
+                        <td>
+                          {needsRetry ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary py-0 px-2"
+                              disabled={retryingLogId === log._id}
+                              onClick={() => handleRetryAirportLog(log._id)}
+                            >
+                              {retryingLogId === log._id ? "Retrying..." : "Retry"}
+                            </button>
+                          ) : (
+                            <span className="text-muted small">OK</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {airportNotifTotalPages > 1 && (
+            <div className="d-flex justify-content-end mt-3">
+              <Pagination
+                count={airportNotifTotalPages}
+                page={airportNotifPage}
+                onChange={(_, v) => setAirportNotifPage(v)}
+                size="small"
+                color="primary"
+              />
+            </div>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAirportNotifOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Airport Service Company Config Modal */}
+      <Dialog
+        className="travel-status-dialog"
+        open={airportConfigOpen}
+        onClose={() => !airportConfigSaving && setAirportConfigOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        scroll="paper"
+        PaperProps={{
+          component: "form",
+          onSubmit: handleSaveAirportConfig,
+          sx: { maxHeight: "90vh", height: "auto" },
+        }}
+      >
+        <DialogTitle className="d-flex justify-content-between align-items-center py-2 px-3">
+          <strong>Airport Service Company Config</strong>
+          <button
+            type="button"
+            className="btn-close"
+            style={{ fontSize: "12px" }}
+            onClick={() => !airportConfigSaving && setAirportConfigOpen(false)}
+          />
+        </DialogTitle>
+        <DialogContent dividers>
+          {airportConfigLoading ? (
+            <div className="text-center py-4 text-muted">
+              <i className="fa fa-spinner fa-spin me-2" /> Loading config...
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+              <div>
+                <label className="form-label fw-semibold">Company Name</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={airportConfigForm.companyName}
+                  onChange={(e) =>
+                    setAirportConfigForm((p) => ({ ...p, companyName: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label fw-semibold">WhatsApp Number</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={airportConfigForm.whatsappNumber}
+                  onChange={(e) =>
+                    setAirportConfigForm((p) => ({ ...p, whatsappNumber: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label fw-semibold">Email</label>
+                <input
+                  type="email"
+                  className="form-control form-control-sm"
+                  value={airportConfigForm.email}
+                  onChange={(e) =>
+                    setAirportConfigForm((p) => ({ ...p, email: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label fw-semibold">
+                  Services Offered (comma-separated)
+                </label>
+                <textarea
+                  rows={3}
+                  className="form-control form-control-sm"
+                  placeholder="Luggage Assistance, Wheelchair Assistance, Meet & Greet Service, Airport Drop Service, Airport Pickup Service"
+                  value={airportConfigForm.servicesOffered}
+                  onChange={(e) =>
+                    setAirportConfigForm((p) => ({ ...p, servicesOffered: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAirportConfigOpen(false)} disabled={airportConfigSaving}>
+            Cancel
+          </Button>
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm px-3"
+            disabled={airportConfigLoading || airportConfigSaving}
+          >
+            {airportConfigSaving ? "Saving..." : "Save Config"}
+          </button>
+        </DialogActions>
+      </Dialog>
 
       <style>{`@keyframes pt-spin { to { transform: rotate(360deg); } }`}</style>
     </>

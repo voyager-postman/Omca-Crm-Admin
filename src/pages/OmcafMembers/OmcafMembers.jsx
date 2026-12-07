@@ -316,52 +316,12 @@ export default function OmcafMembers() {
 
   useEffect(() => {
     loadDashboard();
-    Promise.allSettled([fetchOmcafStaffOptions(), fetchOmcafStaffReferrals()]).then(
-      ([staffRes, refRes]) => {
-        const rawStaff =
-          staffRes.status === "fulfilled"
-            ? staffRes.value?.Details ||
-              staffRes.value?.details ||
-              staffRes.value?.data ||
-              staffRes.value?.staff ||
-              staffRes.value?.users ||
-              (Array.isArray(staffRes.value) ? staffRes.value : [])
-            : [];
-        const rawRef =
-          refRes.status === "fulfilled" && Array.isArray(refRes.value?.data)
-            ? refRes.value.data
-            : [];
-
-        const byId = new Map();
-        rawRef.forEach((r) => {
-          const sid = String(r.referred_by_staff_id || "").trim();
-          if (sid) {
-            byId.set(sid, {
-              id: sid,
-              name: r.referred_by_name || `Staff #${sid}`,
-            });
-          }
-        });
-        (Array.isArray(rawStaff) ? rawStaff : []).forEach((st) => {
-          const sid = String(
-            st.id ?? st.user_id ?? st.userId ?? st._id ?? "",
-          ).trim();
-          if (sid && !byId.has(sid)) {
-            byId.set(sid, {
-              ...st,
-              id: sid,
-              name:
-                st.name ||
-                st.full_name ||
-                st.fullname ||
-                st.username ||
-                `Staff #${sid}`,
-            });
-          }
-        });
-        setStaffOptions(Array.from(byId.values()));
-      },
-    );
+    fetchOmcafStaffOptions()
+      .then((res) => {
+        const list = res?.data || res?.staff || res?.users || [];
+        if (Array.isArray(list)) setStaffOptions(list);
+      })
+      .catch(() => {});
   }, [loadDashboard]);
 
   const loadStaffReferrals = useCallback(async (refFilters) => {
@@ -778,7 +738,6 @@ export default function OmcafMembers() {
           >
             <i className="fa fa-plus me-1" /> Create Member
           </button>
-          {/* Temporarily hidden header actions
           <button
             type="button"
             className="btn btn-outline-info btn-sm"
@@ -797,7 +756,6 @@ export default function OmcafMembers() {
           >
             <i className="fa fa-qrcode me-1" /> Verify QR Card
           </button>
-          */}
           <button
             type="button"
             className="btn btn-outline-secondary btn-sm"
@@ -1153,7 +1111,6 @@ export default function OmcafMembers() {
                           >
                             <i className="fa fa-eye" />
                           </button>
-                          {/* Temporarily hidden quick actions
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-info"
@@ -1178,7 +1135,6 @@ export default function OmcafMembers() {
                           >
                             <i className="fa fa-credit-card" />
                           </button>
-                          */}
                         </div>
                       </td>
                     </tr>
