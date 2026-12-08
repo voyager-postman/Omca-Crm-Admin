@@ -56,7 +56,7 @@ export const fetchFacebookLeadById = async (id) => {
 export const updateFacebookLeadStatus = async (id, { status, notes = "" }) => {
   const res = await axios.post(
     `${CRM_BASE}/facebook/leads/${encodeURIComponent(id)}/status`,
-    { id, status, notes },
+    { id, status, notes, status_notes: notes },
     { headers: getHeaders() }
   );
   return res.data;

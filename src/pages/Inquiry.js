@@ -84,8 +84,11 @@ import {
   syncCampaignContacts,
   fetchCampaignStatuses,
   getCountryNameFromPhone,
+  fetchLeadWhatsAppMessages,
 } from "../services/leadsApi";
 import CreateEnquiryModal from "../components/Common/CreateEnquiryModal";
+import LeadWhatsAppModal from "../components/Common/LeadWhatsAppModal";
+import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import {
   fetchUnreadCounts,
   getCachedUnreadCounts,
@@ -520,6 +523,19 @@ export default function Inquiry() {
     }
     if (isInsurance || isReferral) {
       return [0, 1, 2, 3, 4, 7].includes(tab.value);
+    }
+    if (tab.value === 8) {
+      return (
+        hasEnquirySubTabPermission(permissions, tab.permission, role) ||
+        hasEnquirySubTabPermission(permissions, "/Facebook_Leads", role) ||
+        permissions.some((p) => {
+          const norm = String(p || "")
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, "_");
+          return norm === "/facebook_leads" || norm === "facebook_leads";
+        })
+      );
     }
     return ENQUIRY_SUB_TAB_PERMISSIONS.includes(tab.permission)
       ? hasEnquirySubTabPermission(permissions, tab.permission, role)
@@ -1538,6 +1554,47 @@ export default function Inquiry() {
   const [selectedLeadForEnquiry, setSelectedLeadForEnquiry] = useState(null);
   const [leadEnquirySourceType, setLeadEnquirySourceType] = useState("campaign");
   const [leadModalMode, setLeadModalMode] = useState("create"); // "create" | "edit"
+  const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
+  const [selectedLeadForWhatsApp, setSelectedLeadForWhatsApp] = useState(null);
+  const [whatsAppSourceType, setWhatsAppSourceType] = useState("campaign");
+  const [leadWhatsAppCommMap, setLeadWhatsAppCommMap] = useState({
+    campaign: {},
+    chatbot: {},
+  });
+
+  const loadLeadWhatsAppCommunications = useCallback(async (source) => {
+    try {
+      const res = await fetchLeadWhatsAppMessages({ source, limit: 200 });
+      if (Array.isArray(res?.data)) {
+        const map = {};
+        res.data.forEach((item) => {
+          const idKey = String(item?.leadId || "");
+          const senderName = item?.sentBy?.name;
+          if (idKey && senderName && !map[idKey]) {
+            map[idKey] = senderName;
+          }
+        });
+        setLeadWhatsAppCommMap((prev) => ({ ...prev, [source]: map }));
+      }
+    } catch {
+      // ignore non-critical communication history errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tabValue === 5) {
+      loadLeadWhatsAppCommunications("campaign");
+    } else if (tabValue === 6) {
+      loadLeadWhatsAppCommunications("chatbot");
+    }
+  }, [tabValue, loadLeadWhatsAppCommunications]);
+
+  const handleOpenWhatsAppModal = (info, currentTab = tabValue) => {
+    if (!info) return;
+    setSelectedLeadForWhatsApp(info);
+    setWhatsAppSourceType(currentTab === 5 ? "campaign" : "chatbot");
+    setWhatsAppModalOpen(true);
+  };
 
   const handleOpenEditLeadModal = (info, currentTab = tabValue) => {
     if (!info) return;
@@ -3869,7 +3926,10 @@ export default function Inquiry() {
               </div>
             )}
             {tabValue === 8 ? (
-              <FacebookLeadsTab allowEdit={allowEdit} allowExport={allowExport} />
+              <FacebookLeadsTab
+                allowEdit={allowEdit || filteredTabs.some((t) => t.value === 8)}
+                allowExport={allowExport}
+              />
             ) : (
             <div className="col-md-12">
               <div className="main_content">
@@ -4304,6 +4364,22 @@ export default function Inquiry() {
                                               </FormControl>
                                             );
                                           })()}
+                                          {(() => {
+                                            const commName =
+                                              info.latest_communication_name ||
+                                              leadWhatsAppCommMap.campaign?.[String(info.id)] ||
+                                              leadWhatsAppCommMap.campaign?.[String(info.enquiryId)];
+                                            if (!commName) return null;
+                                            return (
+                                              <div
+                                                className="text-muted text-truncate mt-1"
+                                                style={{ fontSize: "11px", maxWidth: "150px" }}
+                                                title={`Last communicated by: ${commName}`}
+                                              >
+                                                By: {commName}
+                                              </div>
+                                            );
+                                          })()}
                                         </TableCell>
                                         <TableCell
                                           title={info.statusNotes || ""}
@@ -4389,6 +4465,18 @@ export default function Inquiry() {
                                                 }}
                                               >
                                                 <VisibilityIcon style={{ fontSize: "18px" }} />
+                                              </IconButton>
+                                            </Tooltip>
+                                            <Tooltip title="Send WhatsApp Message" arrow>
+                                              <IconButton
+                                                size="small"
+                                                style={{ color: "#25D366", padding: "5px", marginRight: "6px" }}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleOpenWhatsAppModal(info, 5);
+                                                }}
+                                              >
+                                                <WhatsAppIcon style={{ fontSize: "18px" }} />
                                               </IconButton>
                                             </Tooltip>
                                             <Tooltip title="Create Enquiry / Upload Reports" arrow>
@@ -4542,6 +4630,22 @@ export default function Inquiry() {
                                                </div>
                                              );
                                            })()}
+                                           {(() => {
+                                             const commName =
+                                               info.latest_communication_name ||
+                                               leadWhatsAppCommMap.chatbot?.[String(info.id)] ||
+                                               leadWhatsAppCommMap.chatbot?.[String(info.enquiryId)];
+                                             if (!commName) return null;
+                                             return (
+                                               <div
+                                                 className="text-muted text-truncate mt-1"
+                                                 style={{ fontSize: "11px", maxWidth: "150px" }}
+                                                 title={`Last communicated by: ${commName}`}
+                                               >
+                                                 By: {commName}
+                                               </div>
+                                             );
+                                           })()}
                                          </TableCell>
                                          <TableCell>
                                            {formatLeadDate(info.date)}
@@ -4583,6 +4687,27 @@ export default function Inquiry() {
                                                }}
                                              >
                                                <VisibilityIcon
+                                                 style={{ fontSize: "18px" }}
+                                               />
+                                             </IconButton>
+                                           </Tooltip>
+                                           <Tooltip
+                                             title="Send WhatsApp Message"
+                                             arrow
+                                           >
+                                             <IconButton
+                                               size="small"
+                                               style={{
+                                                 color: "#25D366",
+                                                 padding: "5px",
+                                                 marginRight: "6px",
+                                               }}
+                                               onClick={(e) => {
+                                                 e.stopPropagation();
+                                                 handleOpenWhatsAppModal(info, 6);
+                                               }}
+                                             >
+                                               <WhatsAppIcon
                                                  style={{ fontSize: "18px" }}
                                                />
                                              </IconButton>
@@ -6351,6 +6476,18 @@ export default function Inquiry() {
           mode={leadModalMode}
           onSuccess={handleEnquiryCreatedSuccess}
           onSaveLead={handleSaveLeadDetails}
+        />
+        <LeadWhatsAppModal
+          open={whatsAppModalOpen}
+          onClose={() => {
+            setWhatsAppModalOpen(false);
+            setSelectedLeadForWhatsApp(null);
+          }}
+          lead={selectedLeadForWhatsApp}
+          source={whatsAppSourceType}
+          onSent={() => {
+            loadLeadWhatsAppCommunications(whatsAppSourceType);
+          }}
         />
         <AssignEnquiryStaffModal
           open={assignStaffModalOpen}

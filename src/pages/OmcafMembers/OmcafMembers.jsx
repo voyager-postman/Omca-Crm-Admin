@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   Autocomplete,
@@ -129,6 +130,23 @@ const getLoggedInStaffInfo = () => {
 };
 
 export default function OmcafMembers() {
+  const navigate = useNavigate();
+  const userRole = (localStorage.getItem("Role") || "").toLowerCase();
+  const permissionsRaw = localStorage.getItem("permissionArray") || "";
+  const permissionsList = permissionsRaw
+    .split(",")
+    .map((p) => p.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+  const canAccessOmcafMembers =
+    userRole === "admin" ||
+    permissionsList.includes("/omcaf_members") ||
+    permissionsList.includes("omcaf_members");
+
+  useEffect(() => {
+    if (!canAccessOmcafMembers) {
+      navigate("/Admin/no-permission", { replace: true });
+    }
+  }, [canAccessOmcafMembers, navigate]);
+
   // Dashboard state
   const [dashboard, setDashboard] = useState(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);

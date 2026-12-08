@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useSelector } from "react-redux";
 import {
   Button,
   CircularProgress,
@@ -26,7 +27,11 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import EditIcon from "@mui/icons-material/Edit";
+import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import { toast } from "react-toastify";
+import CreateEnquiryModal from "../../components/Common/CreateEnquiryModal";
+import LeadWhatsAppModal from "../../components/Common/LeadWhatsAppModal";
+import { fetchLeadWhatsAppMessages } from "../../services/leadsApi";
 import {
   FACEBOOK_ALLOWED_STATUSES,
   fetchFacebookLeads,
@@ -39,13 +44,63 @@ import {
 
 const BACKEND_SORT_KEYS = ["lead_created_at", "created_at", "id", "full_name"];
 
+const FB_DIAL_CODES = [
+  { code: "+237", label: "+237 (Cameroon)", country: "Cameroon" },
+  { code: "+230", label: "+230 (Mauritius)", country: "Mauritius" },
+  { code: "+263", label: "+263 (Zimbabwe)", country: "Zimbabwe" },
+  { code: "+679", label: "+679 (Fiji)", country: "Fiji" },
+  { code: "+254", label: "+254 (Kenya)", country: "Kenya" },
+  { code: "+234", label: "+234 (Nigeria)", country: "Nigeria" },
+  { code: "+255", label: "+255 (Tanzania)", country: "Tanzania" },
+  { code: "+256", label: "+256 (Uganda)", country: "Uganda" },
+  { code: "+233", label: "+233 (Ghana)", country: "Ghana" },
+  { code: "+251", label: "+251 (Ethiopia)", country: "Ethiopia" },
+  { code: "+27", label: "+27 (South Africa)", country: "South Africa" },
+  { code: "+91", label: "+91 (India)", country: "India" },
+  { code: "+971", label: "+971 (UAE)", country: "United Arab Emirates" },
+  { code: "+1", label: "+1 (USA/Canada)", country: "United States" },
+  { code: "+44", label: "+44 (UK)", country: "United Kingdom" },
+  { code: "+90", label: "+90 (Turkey)", country: "Turkey" },
+  { code: "+20", label: "+20 (Egypt)", country: "Egypt" },
+  { code: "+966", label: "+966 (Saudi Arabia)", country: "Saudi Arabia" },
+  { code: "+968", label: "+968 (Oman)", country: "Oman" },
+  { code: "+965", label: "+965 (Kuwait)", country: "Kuwait" },
+  { code: "+974", label: "+974 (Qatar)", country: "Qatar" },
+  { code: "+880", label: "+880 (Bangladesh)", country: "Bangladesh" },
+  { code: "+977", label: "+977 (Nepal)", country: "Nepal" },
+  { code: "+94", label: "+94 (Sri Lanka)", country: "Sri Lanka" },
+  { code: "+998", label: "+998 (Uzbekistan)", country: "Uzbekistan" },
+];
+
 const STATUS_BADGE_STYLE = {
-  Pending: { bg: "#fef3c7", color: "#92400e", border: "#fde68a" },
-  "Follow-up": { bg: "#e0f2fe", color: "#075985", border: "#bae6fd" },
-  Connected: { bg: "#dcfce7", color: "#166534", border: "#bbf7d0" },
-  "Not Connected": { bg: "#fee2e2", color: "#991b1b", border: "#fecaca" },
-  Close: { bg: "#f1f5f9", color: "#475569", border: "#cbd5e1" },
-  Donation: { bg: "#f3e8ff", color: "#6b21a8", border: "#e9d5ff" },
+  pending: { bg: "#fef3c7", color: "#92400e", border: "#fde68a", dot: "#eab308" },
+  "follow-up": { bg: "#e0f2fe", color: "#075985", border: "#bae6fd", dot: "#f97316" },
+  connected: { bg: "#dcfce7", color: "#166534", border: "#bbf7d0", dot: "#16a34a" },
+  "not connected": { bg: "#fee2e2", color: "#991b1b", border: "#fecaca", dot: "#dc2626" },
+  close: { bg: "#f1f5f9", color: "#475569", border: "#cbd5e1", dot: "#64748b" },
+  donation: { bg: "#f3e8ff", color: "#6b21a8", border: "#e9d5ff", dot: "#000000" },
+};
+
+const getStatusBadgeStyle = (status) => {
+  const key = String(status || "Pending").trim().toLowerCase();
+  return STATUS_BADGE_STYLE[key] || STATUS_BADGE_STYLE.pending;
+};
+
+const StatusDot = ({ status, lightBorder = false }) => {
+  const { dot } = getStatusBadgeStyle(status);
+  return (
+    <span
+      style={{
+        width: "8px",
+        height: "8px",
+        borderRadius: "50%",
+        backgroundColor: dot,
+        display: "inline-block",
+        flexShrink: 0,
+        border: lightBorder ? "1px solid rgba(255, 255, 255, 0.85)" : "none",
+      }}
+    />
+  );
 };
 
 const formatDateTime = (val) => {
@@ -62,6 +117,8 @@ const formatDateTime = (val) => {
 };
 
 export default function FacebookLeadsTab({ allowEdit = true, allowExport = true }) {
+  const { Countries: countriesList = [] } = useSelector((state) => state.Countries || {});
+
   const [leads, setLeads] = useState([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -109,9 +166,40 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
   // Edit Lead Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
+
+  // Create Enquiry Modal
+  const [createEnquiryOpen, setCreateEnquiryOpen] = useState(false);
+  const [selectedLeadForEnquiry, setSelectedLeadForEnquiry] = useState(null);
+
+  // WhatsApp Modal
+  const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
+  const [whatsAppLead, setWhatsAppLead] = useState(null);
+  const [latestCommByLeadId, setLatestCommByLeadId] = useState({});
+
+  const loadLatestCommunications = useCallback(async () => {
+    try {
+      const res = await fetchLeadWhatsAppMessages({ source: "facebook", limit: 200 });
+      if (Array.isArray(res?.data)) {
+        const map = {};
+        res.data.forEach((item) => {
+          const idKey = String(item?.leadId || "");
+          const phoneKey = String(item?.recipientPhone || "").replace(/\D/g, "");
+          const senderName = item?.sentBy?.name;
+          if (senderName) {
+            if (idKey && !map[idKey]) map[idKey] = senderName;
+            if (phoneKey && !map[`phone:${phoneKey}`]) map[`phone:${phoneKey}`] = senderName;
+          }
+        });
+        setLatestCommByLeadId(map);
+      }
+    } catch {
+      // ignore non-critical communication history errors
+    }
+  }, []);
   const [editForm, setEditForm] = useState({
     id: null,
     full_name: "",
+    dial_code: "+237",
     phone_number: "",
     email: "",
     city: "",
@@ -121,6 +209,62 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
     status_notes: "",
   });
 
+  const editDialCodes = useMemo(() => {
+    const list = [...FB_DIAL_CODES];
+    const currentCode = editForm.dial_code;
+    if (currentCode && !list.some((d) => d.code === currentCode)) {
+      const matched = (Array.isArray(countriesList) ? countriesList : []).find(
+        (c) =>
+          c?.dial_code === currentCode ||
+          c?.dial_code === `+${String(currentCode).replace("+", "")}`
+      );
+      list.unshift({
+        code: currentCode,
+        label: matched?.name ? `${currentCode} (${matched.name})` : currentCode,
+        country: matched?.name || "",
+      });
+    }
+    return list;
+  }, [editForm.dial_code, countriesList]);
+
+  const extractFbPhoneAndCode = useCallback(
+    (rawPhone, rawCode) => {
+      let code = rawCode ? (String(rawCode).startsWith("+") ? String(rawCode) : `+${rawCode}`) : "";
+      let number = String(rawPhone || "").trim();
+
+      if (number.startsWith("+")) {
+        const knownCodes = [
+          ...FB_DIAL_CODES.map((d) => d.code),
+          ...(Array.isArray(countriesList) ? countriesList : [])
+            .map((c) => {
+              const dc = String(c?.dial_code || "").trim();
+              return dc ? (dc.startsWith("+") ? dc : `+${dc}`) : "";
+            })
+            .filter(Boolean),
+        ];
+        const uniqueCodes = Array.from(new Set(knownCodes)).sort(
+          (a, b) => b.length - a.length
+        );
+        const matchedCode = uniqueCodes.find((c) => number.startsWith(c));
+        if (matchedCode) {
+          code = matchedCode;
+          number = number.slice(matchedCode.length).trim();
+        } else {
+          const genericMatch = number.match(/^(\+\d{1,3})\s*(\d{6,})$/);
+          if (genericMatch) {
+            code = genericMatch[1];
+            number = genericMatch[2];
+          }
+        }
+      }
+
+      if (!code) code = "+237";
+      number = number.replace(/^[0\s-]+/, "");
+      return { code, number };
+    },
+    [countriesList]
+  );
+
   useEffect(() => {
     fetchFacebookLeadStatuses()
       .then((res) => {
@@ -129,7 +273,8 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
         }
       })
       .catch(() => {});
-  }, []);
+    loadLatestCommunications();
+  }, [loadLatestCommunications]);
 
   const loadLeads = useCallback(async () => {
     setLoading(true);
@@ -230,13 +375,25 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
   };
 
   const handleOpenEditModal = (lead) => {
+    const rawPhone = lead.phone_number || lead.full_phone || "";
+    const { code, number } = extractFbPhoneAndCode(rawPhone, lead.country_code);
+    let resolvedCountry = lead.country || "";
+    if (!resolvedCountry && code) {
+      const matched =
+        FB_DIAL_CODES.find((d) => d.code === code) ||
+        (Array.isArray(countriesList) ? countriesList : []).find(
+          (c) => c?.dial_code === code
+        );
+      resolvedCountry = matched?.country || matched?.name || "";
+    }
     setEditForm({
       id: lead.id,
       full_name: lead.full_name || "",
-      phone_number: lead.phone_number || "",
+      dial_code: code,
+      phone_number: number,
       email: lead.email || "",
       city: lead.city || "",
-      country: lead.country || "",
+      country: resolvedCountry,
       treatment_requested: lead.treatment_requested || "",
       status: lead.status || "Pending",
       status_notes: lead.status_notes || "",
@@ -249,7 +406,15 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
     if (!editForm.id) return;
     setEditSaving(true);
     try {
-      const { id, ...payload } = editForm;
+      const { id, dial_code, phone_number, ...rest } = editForm;
+      const cleanNum = String(phone_number || "").replace(/\D/g, "");
+      const combinedPhone = cleanNum ? `${dial_code}${cleanNum}` : "";
+      const payload = {
+        ...rest,
+        country_code: dial_code,
+        phone_number: combinedPhone,
+        full_phone: combinedPhone.replace(/^\+/, ""),
+      };
       const res = await updateFacebookLeadDetails(id, payload);
       if (res?.success) {
         toast.success(res.message || "Lead updated successfully");
@@ -464,13 +629,14 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
             <button
               key={st}
               type="button"
-              className={`btn btn-sm ${active ? "btn-primary" : "btn-outline-secondary"}`}
+              className={`btn btn-sm d-inline-flex align-items-center gap-2 ${active ? "btn-primary" : "btn-outline-secondary"}`}
               onClick={() => {
                 setStatusFilter(st);
                 setPage(1);
               }}
             >
-              {st} ({cnt})
+              <StatusDot status={st} lightBorder={active} />
+              <span>{st} ({cnt})</span>
             </button>
           );
         })}
@@ -570,16 +736,33 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
       <div className="main_content">
         <div className="table-responsive">
           <TableContainer component={Paper} style={{ overflowX: "auto" }}>
-            <Table stickyHeader aria-label="facebook leads table">
+            <Table
+              stickyHeader
+              size="small"
+              aria-label="facebook leads table"
+              sx={{
+                "& .MuiTableCell-root": {
+                  padding: "7px 8px",
+                  fontSize: "12px",
+                  lineHeight: 1.35,
+                },
+                "& .MuiTableHead-root .MuiTableCell-root": {
+                  padding: "9px 8px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  whiteSpace: "nowrap",
+                },
+              }}
+            >
               <TableHead>
                 <TableRow>
                   <TableCell>
                     <TableSortLabel
-                      active={clientSortKey === "id"}
-                      direction={clientSortKey === "id" ? clientSortOrder : "asc"}
-                      onClick={() => handleRequestSort("id")}
+                      active={clientSortKey === "full_name"}
+                      direction={clientSortKey === "full_name" ? clientSortOrder : "asc"}
+                      onClick={() => handleRequestSort("full_name")}
                     >
-                      Sr.No.
+                      Patient Name
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>
@@ -588,16 +771,7 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
                       direction={clientSortKey === "lead_created_at" ? clientSortOrder : "asc"}
                       onClick={() => handleRequestSort("lead_created_at")}
                     >
-                      Lead Date
-                    </TableSortLabel>
-                  </TableCell>
-                  <TableCell>
-                    <TableSortLabel
-                      active={clientSortKey === "full_name"}
-                      direction={clientSortKey === "full_name" ? clientSortOrder : "asc"}
-                      onClick={() => handleRequestSort("full_name")}
-                    >
-                      Full Name
+                      Date
                     </TableSortLabel>
                   </TableCell>
                   <TableCell>Contact</TableCell>
@@ -637,6 +811,7 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
                       Status
                     </TableSortLabel>
                   </TableCell>
+                  <TableCell>Notes</TableCell>
                   <TableCell>Action</TableCell>
                 </TableRow>
               </TableHead>
@@ -655,108 +830,223 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
                     </TableCell>
                   </TableRow>
                 ) : (
-                  sortedLeads.map((lead, idx) => {
-                    const serial = (pagination.from || 1) + idx;
+                  sortedLeads.map((lead) => {
                     const st = lead.status || "Pending";
-                    const stStyle = STATUS_BADGE_STYLE[st] || STATUS_BADGE_STYLE.Pending;
+                    const stStyle = getStatusBadgeStyle(st);
                     return (
                       <TableRow key={lead.id || lead.lead_id} hover>
-                        <TableCell>{serial}</TableCell>
-                        <TableCell style={{ whiteSpace: "nowrap", fontSize: "12px" }}>
-                          {formatDateTime(lead.lead_created_at || lead.created_at)}
+                        <TableCell style={{ maxWidth: "150px" }}>
+                          <div className="fw-semibold text-truncate" title={lead.full_name || ""}>
+                            {lead.full_name || "-"}
+                          </div>
+                          <div
+                            className="text-muted text-truncate"
+                            style={{ fontSize: "11px" }}
+                            title={`ID: ${lead.lead_id || lead.id}`}
+                          >
+                            ID: {lead.lead_id || lead.id}
+                          </div>
                         </TableCell>
-                        <TableCell>
-                          <div className="fw-semibold">{lead.full_name || "-"}</div>
-                          <div className="small text-muted">ID: {lead.lead_id || lead.id}</div>
+                        <TableCell style={{ whiteSpace: "nowrap", fontSize: "11.5px" }}>
+                          {(() => {
+                            const rawDate = lead.lead_created_at || lead.created_at;
+                            if (!rawDate) return "-";
+                            const d = new Date(rawDate);
+                            if (isNaN(d.getTime())) return String(rawDate);
+                            return (
+                              <>
+                                <div>
+                                  {d.toLocaleDateString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                  })}
+                                </div>
+                                <div className="text-muted" style={{ fontSize: "11px" }}>
+                                  {d.toLocaleTimeString("en-IN", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </div>
+                              </>
+                            );
+                          })()}
                         </TableCell>
-                        <TableCell style={{ fontSize: "12px" }}>
-                          <div>
+                        <TableCell style={{ fontSize: "12px", maxWidth: "160px" }}>
+                          <div className="text-truncate">
                             {lead.phone_number ||
                               lead.full_phone ||
                               lead.custom_fields?.whatsaap_number ||
                               lead.custom_fields?.whatsapp_number ||
                               "-"}
                           </div>
-                          <div className="text-muted">{lead.email || "-"}</div>
+                          <div
+                            className="text-muted text-truncate"
+                            style={{ fontSize: "11px" }}
+                            title={lead.email || ""}
+                          >
+                            {lead.email || "-"}
+                          </div>
                         </TableCell>
-                        <TableCell style={{ fontSize: "12px" }}>
-                          {[lead.city, lead.country].filter(Boolean).join(", ") || "-"}
+                        <TableCell style={{ fontSize: "12px", maxWidth: "105px" }}>
+                          <div
+                            className="text-truncate"
+                            title={[lead.city, lead.country].filter(Boolean).join(", ") || ""}
+                          >
+                            {[lead.city, lead.country].filter(Boolean).join(", ") || "-"}
+                          </div>
                         </TableCell>
-                        <TableCell style={{ fontSize: "12px", maxWidth: "180px" }}>
+                        <TableCell style={{ fontSize: "12px", maxWidth: "135px" }}>
                           <div className="text-truncate" title={lead.treatment_requested || ""}>
                             {lead.treatment_requested
                               ? String(lead.treatment_requested).replace(/_/g, " ")
                               : "-"}
                           </div>
                           {lead.form_name && (
-                            <div className="small text-muted text-truncate" title={lead.form_name}>
+                            <div
+                              className="text-muted text-truncate"
+                              style={{ fontSize: "11px" }}
+                              title={lead.form_name}
+                            >
                               {lead.form_name}
                             </div>
                           )}
                         </TableCell>
-                        <TableCell style={{ fontSize: "12px", maxWidth: "220px" }}>
+                        <TableCell style={{ fontSize: "12px", maxWidth: "145px" }}>
                           <div className="fw-semibold text-truncate" title={lead.campaign_name}>
                             {lead.campaign_name
                               ? String(lead.campaign_name).replace(/\\\|/g, "|")
                               : "-"}
                           </div>
                           {lead.ad_name && (
-                            <div className="small text-muted text-truncate" title={lead.ad_name}>
+                            <div
+                              className="text-muted text-truncate"
+                              style={{ fontSize: "11px" }}
+                              title={lead.ad_name}
+                            >
                               {lead.ad_name}
                             </div>
                           )}
                         </TableCell>
                         <TableCell>
-                          <div className="d-flex align-items-center gap-1">
-                            <FormControl size="small" sx={{ minWidth: 130 }}>
-                              <Select
-                                value={st}
-                                disabled={!allowEdit || updatingStatusId === lead.id}
-                                onChange={(e) => handleInlineStatusChange(lead, e.target.value)}
-                                sx={{
-                                  height: 30,
-                                  fontSize: "12px",
-                                  fontWeight: 600,
-                                  borderRadius: "999px",
-                                  backgroundColor: stStyle.bg,
-                                  color: stStyle.color,
-                                  "& .MuiOutlinedInput-notchedOutline": {
-                                    borderColor: stStyle.border,
-                                  },
-                                }}
+                          <FormControl size="small" sx={{ minWidth: 112 }}>
+                            <Select
+                              value={st}
+                              disabled={!allowEdit || updatingStatusId === lead.id}
+                              onChange={(e) => handleInlineStatusChange(lead, e.target.value)}
+                              renderValue={(selected) => (
+                                <span className="d-inline-flex align-items-center gap-1">
+                                  <StatusDot status={selected} />
+                                  <span>{selected}</span>
+                                </span>
+                              )}
+                              sx={{
+                                height: 28,
+                                fontSize: "11.5px",
+                                fontWeight: 600,
+                                borderRadius: "999px",
+                                backgroundColor: stStyle.bg,
+                                color: stStyle.color,
+                                "& .MuiSelect-select": {
+                                  paddingLeft: "10px",
+                                  paddingRight: "26px !important",
+                                },
+                                "& .MuiOutlinedInput-notchedOutline": {
+                                  borderColor: stStyle.border,
+                                },
+                              }}
+                            >
+                              {statusOptions.map((opt) => (
+                                <MenuItem key={opt} value={opt} sx={{ fontSize: "12px" }}>
+                                  <span className="d-inline-flex align-items-center gap-2">
+                                    <StatusDot status={opt} />
+                                    <span>{opt}</span>
+                                  </span>
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                          {(() => {
+                            const cleanPhone = String(
+                              lead.phone_number || lead.full_phone || ""
+                            ).replace(/\D/g, "");
+                            const commName =
+                              lead.latest_communication_name ||
+                              lead.last_communicated_by ||
+                              lead.communicated_by ||
+                              lead.status_updated_by ||
+                              latestCommByLeadId[String(lead.id)] ||
+                              latestCommByLeadId[String(lead.lead_id)] ||
+                              (cleanPhone ? latestCommByLeadId[`phone:${cleanPhone}`] : "");
+                            if (!commName) return null;
+                            return (
+                              <div
+                                className="text-muted text-truncate mt-1"
+                                style={{ fontSize: "10.5px", maxWidth: "120px" }}
+                                title={`Last communicated by: ${commName}`}
                               >
-                                {statusOptions.map((opt) => (
-                                  <MenuItem key={opt} value={opt} sx={{ fontSize: "12.5px" }}>
-                                    {opt}
-                                  </MenuItem>
-                                ))}
-                              </Select>
-                            </FormControl>
-                            {allowEdit && (
-                              <Tooltip title="Update Status & Notes">
-                                <IconButton
-                                  size="small"
-                                  onClick={() => handleOpenStatusModal(lead)}
-                                  aria-label="Update status notes"
-                                >
-                                  <i className="fa fa-sticky-note-o" style={{ fontSize: "13px" }} />
-                                </IconButton>
-                              </Tooltip>
-                            )}
-                          </div>
+                                By: {commName}
+                              </div>
+                            );
+                          })()}
                         </TableCell>
-                        <TableCell>
-                          <div className="d-flex gap-1">
+                        <TableCell style={{ fontSize: "12px", maxWidth: "120px" }}>
+                          <Tooltip title={lead.status_notes || "Add / Edit Notes"} arrow>
+                            <div
+                              className="d-flex align-items-center gap-1"
+                              style={{ cursor: allowEdit ? "pointer" : "default" }}
+                              onClick={() => allowEdit && handleOpenStatusModal(lead)}
+                            >
+                              <span
+                                className={`text-truncate ${lead.status_notes ? "text-dark" : "text-muted"}`}
+                                style={{ maxWidth: "95px", display: "inline-block" }}
+                              >
+                                {lead.status_notes || "No notes"}
+                              </span>
+                              {allowEdit && (
+                                <i className="fa fa-pencil text-muted" style={{ fontSize: "11px" }} />
+                              )}
+                            </div>
+                          </Tooltip>
+                        </TableCell>
+                        <TableCell style={{ whiteSpace: "nowrap" }}>
+                          <div className="d-flex align-items-center">
                             <Tooltip title="View Lead Details">
-                              <IconButton size="small" onClick={() => handleOpenDetail(lead)}>
-                                <VisibilityIcon fontSize="small" color="primary" />
+                              <IconButton size="small" sx={{ p: "4px" }} onClick={() => handleOpenDetail(lead)}>
+                                <VisibilityIcon sx={{ fontSize: "17px" }} color="primary" />
                               </IconButton>
                             </Tooltip>
                             <Tooltip title="Edit Lead">
-                              <IconButton size="small" onClick={() => handleOpenEditModal(lead)}>
-                                <EditIcon fontSize="small" color="action" />
+                              <IconButton size="small" sx={{ p: "4px" }} onClick={() => handleOpenEditModal(lead)}>
+                                <EditIcon sx={{ fontSize: "17px" }} color="action" />
                               </IconButton>
                             </Tooltip>
+                            <Tooltip title="Send WhatsApp Message">
+                              <IconButton
+                                size="small"
+                                sx={{ p: "4px", color: "#25D366" }}
+                                onClick={() => {
+                                  setWhatsAppLead(lead);
+                                  setWhatsAppModalOpen(true);
+                                }}
+                              >
+                                <WhatsAppIcon sx={{ fontSize: "17px" }} />
+                              </IconButton>
+                            </Tooltip>
+                            {allowEdit && (
+                              <Tooltip title="Create Enquiry">
+                                <IconButton
+                                  size="small"
+                                  sx={{ p: "4px", color: "#16a34a" }}
+                                  onClick={() => {
+                                    setSelectedLeadForEnquiry(lead);
+                                    setCreateEnquiryOpen(true);
+                                  }}
+                                >
+                                  <i className="fa fa-user-plus" style={{ fontSize: "14px" }} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -801,7 +1091,13 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
           ) : detailLead ? (
             <div className="row g-2 small">
               <div className="col-6"><strong>Full Name:</strong> {detailLead.full_name || "-"}</div>
-              <div className="col-6"><strong>Status:</strong> {detailLead.status || "Pending"}</div>
+              <div className="col-6 d-flex align-items-center gap-2">
+                <strong>Status:</strong>
+                <span className="d-inline-flex align-items-center gap-1">
+                  <StatusDot status={detailLead.status || "Pending"} />
+                  <span>{detailLead.status || "Pending"}</span>
+                </span>
+              </div>
               <div className="col-6">
                 <strong>Phone:</strong>{" "}
                 {detailLead.phone_number ||
@@ -883,7 +1179,10 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
             >
               {statusOptions.map((st) => (
                 <MenuItem key={st} value={st}>
-                  {st}
+                  <span className="d-inline-flex align-items-center gap-2">
+                    <StatusDot status={st} />
+                    <span>{st}</span>
+                  </span>
                 </MenuItem>
               ))}
             </TextField>
@@ -929,13 +1228,43 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
                 />
               </div>
               <div className="col-md-6">
-                <TextField
-                  label="Phone Number"
-                  size="small"
-                  fullWidth
-                  value={editForm.phone_number}
-                  onChange={(e) => setEditForm((p) => ({ ...p, phone_number: e.target.value }))}
-                />
+                <div className="d-flex gap-2">
+                  <TextField
+                    select
+                    label="Code"
+                    size="small"
+                    value={editForm.dial_code}
+                    onChange={(e) => {
+                      const nextCode = e.target.value;
+                      const matched =
+                        FB_DIAL_CODES.find((d) => d.code === nextCode) ||
+                        (Array.isArray(countriesList) ? countriesList : []).find(
+                          (c) => c?.dial_code === nextCode
+                        );
+                      setEditForm((p) => ({
+                        ...p,
+                        dial_code: nextCode,
+                        country: p.country || matched?.country || matched?.name || "",
+                      }));
+                    }}
+                    sx={{ width: "44%" }}
+                  >
+                    {editDialCodes.map((dc) => (
+                      <MenuItem key={dc.code} value={dc.code} sx={{ fontSize: "12.5px" }}>
+                        {dc.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    label="Phone Number"
+                    size="small"
+                    fullWidth
+                    value={editForm.phone_number}
+                    onChange={(e) =>
+                      setEditForm((p) => ({ ...p, phone_number: e.target.value }))
+                    }
+                  />
+                </div>
               </div>
               <div className="col-md-6">
                 <TextField
@@ -984,7 +1313,10 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
                 >
                   {statusOptions.map((st) => (
                     <MenuItem key={st} value={st}>
-                      {st}
+                      <span className="d-inline-flex align-items-center gap-2">
+                        <StatusDot status={st} />
+                        <span>{st}</span>
+                      </span>
                     </MenuItem>
                   ))}
                 </TextField>
@@ -1012,6 +1344,35 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
           </DialogActions>
         </form>
       </Dialog>
+
+      {/* 4. CREATE ENQUIRY MODAL */}
+      <CreateEnquiryModal
+        open={createEnquiryOpen}
+        onClose={() => {
+          setCreateEnquiryOpen(false);
+          setSelectedLeadForEnquiry(null);
+        }}
+        leadData={selectedLeadForEnquiry}
+        sourceType="facebook"
+        mode="create"
+        onSuccess={async () => {
+          await loadLeads();
+        }}
+      />
+
+      {/* 5. SEND WHATSAPP MODAL */}
+      <LeadWhatsAppModal
+        open={whatsAppModalOpen}
+        onClose={() => {
+          setWhatsAppModalOpen(false);
+          setWhatsAppLead(null);
+        }}
+        lead={whatsAppLead}
+        source="facebook"
+        onSent={() => {
+          loadLatestCommunications();
+        }}
+      />
     </div>
   );
 }

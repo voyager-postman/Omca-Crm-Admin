@@ -709,7 +709,7 @@ export default function GuestHouses() {
                                 <tr>
                                   <th style={{ width: 80 }}>S.No.</th>
                                   <th>Room Title</th>
-                                  <th style={{ width: 170 }}>Price (₹)</th>
+                                  <th style={{ width: 170 }}>Price ($)</th>
                                   <th style={{ width: 170 }}>Availability</th>
                                   <th style={{ width: 130 }}>Status</th>
                                 </tr>
@@ -742,9 +742,9 @@ export default function GuestHouses() {
                                       </td>
                                       <td>
                                         <span className="gh-room-price">
-                                          ₹{" "}
+                                          ${" "}
                                           {Number(r.price).toLocaleString(
-                                            "en-IN",
+                                            "en-US",
                                             {
                                               minimumFractionDigits: 2,
                                               maximumFractionDigits: 2,
@@ -862,10 +862,10 @@ export default function GuestHouses() {
 
                     <div className="col-md-3">
                       <label className="form-label small fw-semibold">
-                        Price (₹) <span className="text-danger">*</span>
+                        Price ($) <span className="text-danger">*</span>
                       </label>
                       <div className="input-group">
-                        <span className="input-group-text">₹</span>
+                        <span className="input-group-text">$</span>
                         <input
                           type="number"
                           className="form-control"

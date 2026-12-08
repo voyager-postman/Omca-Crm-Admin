@@ -408,12 +408,12 @@ export default function GuestHouseServices({ embedded = false }) {
               <i className="fa fa-list-check" />
             </div>
             <div>
-              <div className="gh-stat-value">₹{(Number(stats.totalBilling) || 0).toLocaleString()}</div>
+              <div className="gh-stat-value">${(Number(stats.totalBilling) || 0).toLocaleString()}</div>
               <div className="gh-stat-label">
                 Services Billed
                 {(stats.totalAmenities > 0 || stats.totalFood > 0) && (
                   <span className="d-block text-muted" style={{ fontSize: "11px" }}>
-                    Amen: ₹{Number(stats.totalAmenities || 0).toLocaleString()} • Food: ₹{Number(stats.totalFood || 0).toLocaleString()}
+                    Amen: ${Number(stats.totalAmenities || 0).toLocaleString()} • Food: ${Number(stats.totalFood || 0).toLocaleString()}
                   </span>
                 )}
               </div>
@@ -428,7 +428,7 @@ export default function GuestHouseServices({ embedded = false }) {
             </div>
             <div>
               <div className="gh-stat-value text-success">
-                ₹{(Number(stats.totalPaid) || 0).toLocaleString()}
+                ${(Number(stats.totalPaid) || 0).toLocaleString()}
               </div>
               <div className="gh-stat-label">Services Paid</div>
             </div>
@@ -442,7 +442,7 @@ export default function GuestHouseServices({ embedded = false }) {
             </div>
             <div>
               <div className="gh-stat-value text-danger">
-                ₹{(Number(stats.totalDue) || 0).toLocaleString()}
+                ${(Number(stats.totalDue) || 0).toLocaleString()}
               </div>
               <div className="gh-stat-label">Services Outstanding Due</div>
             </div>
@@ -456,12 +456,12 @@ export default function GuestHouseServices({ embedded = false }) {
             </div>
             <div>
               <div className="gh-stat-value" style={{ color: "#0369a1" }}>
-                ₹{combinedSummary.totalBilled.toLocaleString()}
+                ${combinedSummary.totalBilled.toLocaleString()}
               </div>
               <div className="gh-stat-label">
                 Combined Stays + Services
                 <span className="d-block text-muted" style={{ fontSize: "11px" }}>
-                  Paid: ₹{combinedSummary.totalPaid.toLocaleString()} • Due: ₹{combinedSummary.totalDue.toLocaleString()}
+                  Paid: ${combinedSummary.totalPaid.toLocaleString()} • Due: ${combinedSummary.totalDue.toLocaleString()}
                 </span>
               </div>
             </div>
@@ -598,7 +598,7 @@ export default function GuestHouseServices({ embedded = false }) {
                 <th>Booking & Patient</th>
                 <th>Property & Room</th>
                 <th>Stay Period</th>
-                <th>Billing (₹)</th>
+                <th>Billing ($)</th>
                 <th className="text-end text-nowrap">Actions</th>
               </tr>
             </thead>
@@ -764,16 +764,16 @@ export default function GuestHouseServices({ embedded = false }) {
                       {/* Billing Summary */}
                       <td style={{ whiteSpace: "nowrap" }}>
                         <div className="fw-bold text-dark" style={{ fontSize: "12.5px" }}>
-                          Billed: ₹{totalBilled.toLocaleString()}
+                          Billed: ${totalBilled.toLocaleString()}
                         </div>
                         <div className="text-success" style={{ fontSize: "11.5px", fontWeight: 600 }}>
-                          Paid: ₹{totalPaid.toLocaleString()}
+                          Paid: ${totalPaid.toLocaleString()}
                         </div>
                         <span
                           className={`badge mt-1 ${totalDue > 0 ? "bg-danger" : "bg-success"}`}
                           style={{ fontSize: "11px" }}
                         >
-                          {totalDue > 0 ? `Due: ₹${totalDue.toLocaleString()}` : "Cleared"}
+                          {totalDue > 0 ? `Due: $${totalDue.toLocaleString()}` : "Cleared"}
                         </span>
                       </td>
 

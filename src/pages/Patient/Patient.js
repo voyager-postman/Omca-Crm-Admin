@@ -2231,6 +2231,15 @@ export default function Patient() {
     if (statusVal) {
       formData.append("p_status", statusVal);
     }
+    const doctorIdVal =
+      payload.assignedDoctorId ?? payload.travelDetails?.assignedDoctorId;
+    if (
+      doctorIdVal !== undefined &&
+      doctorIdVal !== null &&
+      String(doctorIdVal).trim() !== ""
+    ) {
+      formData.append("assignedDoctorId", String(doctorIdVal));
+    }
     if (payload.travelDetails) {
       const detailsStr = typeof payload.travelDetails === "object"
         ? JSON.stringify(payload.travelDetails)

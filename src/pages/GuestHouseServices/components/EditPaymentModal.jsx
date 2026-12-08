@@ -150,7 +150,7 @@ export default function EditPaymentModal({
           <div className="row g-3">
             <div className="col-md-6">
               <label className="form-label small fw-semibold text-dark">
-                Amount Paid (₹) <span className="text-danger">*</span>
+                Amount Paid ($) <span className="text-danger">*</span>
               </label>
               <input
                 type="number"

@@ -1536,3 +1536,81 @@ export const fetchChatbotSingleContact = async (id) => {
   }
   return null;
 };
+
+/**
+ * Send a WhatsApp message to a Facebook, Campaign, or Chatbot lead
+ * POST /api/crm/leads/send-whatsapp
+ */
+export const sendLeadWhatsApp = async ({
+  source,
+  leadId,
+  message,
+  phone,
+  countryCode,
+  name,
+  mode = "message",
+}) => {
+  const token =
+    localStorage.getItem("token") || sessionStorage.getItem("token") || "";
+  const base = (
+    baseurl || "https://mobappssolutiondevelopment.com/omca_crm/api/"
+  ).replace(/\/+$/, "");
+  const payload = {
+    source,
+    leadId: String(leadId),
+    message: String(message || "").trim(),
+    mode,
+  };
+  if (phone) payload.phone = String(phone).trim();
+  if (countryCode) payload.countryCode = String(countryCode).trim();
+  if (name) payload.name = String(name).trim();
+
+  const res = await axios.post(`${base}/crm/leads/send-whatsapp`, payload, {
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(token
+        ? {
+            Authorization: token.startsWith("Bearer ")
+              ? token
+              : `Bearer ${token}`,
+          }
+        : {}),
+    },
+  });
+  return res.data;
+};
+
+/**
+ * Fetch WhatsApp message history for Facebook, Campaign, or Chatbot leads
+ * GET /api/crm/leads/whatsapp-messages
+ */
+export const fetchLeadWhatsAppMessages = async (params = {}) => {
+  const token =
+    localStorage.getItem("token") || sessionStorage.getItem("token") || "";
+  const base = (
+    baseurl || "https://mobappssolutiondevelopment.com/omca_crm/api/"
+  ).replace(/\/+$/, "");
+
+  const cleanParams = {};
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== "") {
+      cleanParams[k] = v;
+    }
+  });
+
+  const res = await axios.get(`${base}/crm/leads/whatsapp-messages`, {
+    params: cleanParams,
+    headers: {
+      Accept: "application/json",
+      ...(token
+        ? {
+            Authorization: token.startsWith("Bearer ")
+              ? token
+              : `Bearer ${token}`,
+          }
+        : {}),
+    },
+  });
+  return res.data;
+};

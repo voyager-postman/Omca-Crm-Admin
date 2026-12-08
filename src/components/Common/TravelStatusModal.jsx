@@ -271,6 +271,9 @@ export default function TravelStatusModal({
   const [detailLoading, setDetailLoading] = useState(false);
   const [documents, setDocuments] = useState([]);
   const [existingDocuments, setExistingDocuments] = useState([]);
+  const [approvedDoctors, setApprovedDoctors] = useState([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(false);
+  const [assignedDoctorId, setAssignedDoctorId] = useState("");
 
   /** Load airports once on first open */
   useEffect(() => {
@@ -280,6 +283,32 @@ export default function TravelStatusModal({
       .then(setAirports)
       .finally(() => setAirportsLoading(false));
   }, [open]);
+
+  /** Load approved-hospital doctors for Assign Doctor dropdown */
+  useEffect(() => {
+    if (!open || !patientId) {
+      setApprovedDoctors([]);
+      setAssignedDoctorId("");
+      return;
+    }
+    const token = localStorage.getItem("token");
+    setDoctorsLoading(true);
+    axios
+      .get(`${baseurl}patient/${encodeURIComponent(patientId)}/approved-doctors`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((res) => {
+        const list = Array.isArray(res.data?.data) ? res.data.data : [];
+        setApprovedDoctors(list);
+        const existingId =
+          res.data?.assignedDoctor?.doctorId ?? res.data?.assignedDoctor?.id ?? "";
+        setAssignedDoctorId(existingId !== "" && existingId !== null ? String(existingId) : "");
+      })
+      .catch(() => {
+        setApprovedDoctors([]);
+      })
+      .finally(() => setDoctorsLoading(false));
+  }, [open, patientId]);
 
   /** Pre-fill form from existing travel data whenever modal opens */
   useEffect(() => {
@@ -451,8 +480,17 @@ export default function TravelStatusModal({
     const files = validDocs.map((d) => d.file);
     const labels = validDocs.map((d) => d.label.trim() || "Travel Document");
 
+    const isArriving = String(action || "").trim().toLowerCase() === "arriving";
+    const hasDoctor = String(assignedDoctorId || "").trim() !== "";
+    const parsedDoctorId = hasDoctor
+      ? Number.isNaN(Number(assignedDoctorId))
+        ? assignedDoctorId
+        : Number(assignedDoctorId)
+      : undefined;
+
     const payload = {
       p_status: action,
+      ...(isArriving && parsedDoctorId !== undefined ? { assignedDoctorId: parsedDoctorId } : {}),
       travelDetails: {
         from: form.from.trim(),
         to: form.to.trim(),
@@ -473,6 +511,7 @@ export default function TravelStatusModal({
         services: form.services.trim(),
         gpsLocationPin: form.gpsLocationPin.trim(),
         action,
+        ...(isArriving && parsedDoctorId !== undefined ? { assignedDoctorId: parsedDoctorId } : {}),
       },
     };
 
@@ -707,6 +746,45 @@ export default function TravelStatusModal({
                 onChange={handleChange("travelInstructions")}
               />
             </div>
+
+            {/* Assign Doctor (Arriving only) */}
+            {String(action || "").trim().toLowerCase() === "arriving" && (
+              <div className="field-set">
+                <label>Assign Doctor</label>
+                <FormControl fullWidth size="small">
+                  <Select
+                    value={assignedDoctorId}
+                    onChange={(e) => setAssignedDoctorId(e.target.value)}
+                    displayEmpty
+                    disabled={doctorsLoading}
+                    className="travel-status-select"
+                    MenuProps={{ sx: { zIndex: 22000 } }}
+                  >
+                    <MenuItem value="">
+                      <em>
+                        {doctorsLoading
+                          ? "Loading approved doctors…"
+                          : approvedDoctors.length === 0
+                          ? "No approved-hospital doctors found"
+                          : "Select doctor…"}
+                      </em>
+                    </MenuItem>
+                    {approvedDoctors.map((doc) => {
+                      const docId = String(doc.doctorId ?? doc.id ?? "");
+                      const meta = [doc.hospitalName, doc.designation]
+                        .filter(Boolean)
+                        .join(" — ");
+                      return (
+                        <MenuItem key={docId} value={docId}>
+                          {doc.name}
+                          {meta ? ` (${meta})` : ""}
+                        </MenuItem>
+                      );
+                    })}
+                  </Select>
+                </FormControl>
+              </div>
+            )}
 
             {/* Services */}
             <div className="field-set">

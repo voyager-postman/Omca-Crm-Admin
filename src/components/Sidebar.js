@@ -219,10 +219,13 @@ export default function Sidebar() {
       label: "OMCAF Members",
       condition:
         role === "Admin" ||
-        permissions.includes("/OMCAF_Members") ||
-        permissions.includes("/omcaf_members") ||
-        permissions.includes("/omcaf-members") ||
-        permissions.includes("OMCAF_Members"),
+        permissions.some((p) => {
+          const norm = String(p || "")
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, "_");
+          return norm === "/omcaf_members" || norm === "omcaf_members";
+        }),
     },
     {
       path: "/Enquiries",

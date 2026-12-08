@@ -205,8 +205,8 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
         title: "Payment Recorded!",
         text:
           res?.message ||
-          `Payment installment of ₹${amount.toLocaleString()} for ${targetLabel} recorded successfully.${
-            remainingDueAfter > 0 ? ` Remaining balance: ₹${remainingDueAfter.toLocaleString()}` : ""
+          `Payment installment of $${amount.toLocaleString()} for ${targetLabel} recorded successfully.${
+            remainingDueAfter > 0 ? ` Remaining balance: $${remainingDueAfter.toLocaleString()}` : ""
           }`,
         icon: "success",
         timer: 2000,
@@ -309,12 +309,12 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                 <span className="small text-muted d-block">
                   Outstanding Balance Due ({paymentTarget === "services" ? "Services Only" : paymentTarget === "room" ? "Room Only" : "Total Combined"}):
                 </span>
-                <strong className="fs-5 text-success">₹{activeDue.toLocaleString()}</strong>
+                <strong className="fs-5 text-success">${activeDue.toLocaleString()}</strong>
               </div>
               <div className="text-end small text-muted">
-                <div>Room Stay: <strong>₹{roomCharge.toLocaleString()}</strong></div>
-                <div>Services & Food: <strong>₹{servicesBilled.toLocaleString()}</strong></div>
-                <div>Total Billed: <strong className="text-dark">₹{totalCombinedBilled.toLocaleString()}</strong></div>
+                <div>Room Stay: <strong>${roomCharge.toLocaleString()}</strong></div>
+                <div>Services & Food: <strong>${servicesBilled.toLocaleString()}</strong></div>
+                <div>Total Billed: <strong className="text-dark">${totalCombinedBilled.toLocaleString()}</strong></div>
               </div>
             </div>
 
@@ -330,7 +330,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                   style={{ fontSize: "11.5px", padding: "3px 10px", fontWeight: 600 }}
                   onClick={() => handleTargetChange("all")}
                 >
-                  Combined / Total Balance (₹{totalCombinedDue.toLocaleString()})
+                  Combined / Total Balance (${totalCombinedDue.toLocaleString()})
                 </button>
                 {servicesBilled > 0 && (
                   <button
@@ -339,7 +339,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                     style={{ fontSize: "11.5px", padding: "3px 10px", fontWeight: 600 }}
                     onClick={() => handleTargetChange("services")}
                   >
-                    Services Only (₹{servicesDue.toLocaleString()})
+                    Services Only (${servicesDue.toLocaleString()})
                   </button>
                 )}
                 {roomCharge > 0 && (
@@ -349,7 +349,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                     style={{ fontSize: "11.5px", padding: "3px 10px", fontWeight: 600 }}
                     onClick={() => handleTargetChange("room")}
                   >
-                    Room Stay Only (₹{roomDue.toLocaleString()})
+                    Room Stay Only (${roomDue.toLocaleString()})
                   </button>
                 )}
               </div>
@@ -373,7 +373,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                   title="Pay half of the remaining balance"
                 >
                   {isHalfActive && <i className="fa fa-check me-1" style={{ fontSize: "10px" }} />}
-                  Pay 50% (Half): ₹{halfDue.toLocaleString()}
+                  Pay 50% (Half): ${halfDue.toLocaleString()}
                 </button>
                 <button
                   type="button"
@@ -387,7 +387,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                   title="Pay 100% full remaining due balance"
                 >
                   {isFullActive && <i className="fa fa-check me-1" style={{ fontSize: "10px" }} />}
-                  Pay Full (100%): ₹{fullDue.toLocaleString()}
+                  Pay Full (100%): ${fullDue.toLocaleString()}
                 </button>
                 {quarterDue > 0 && (
                   <button
@@ -401,7 +401,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                     }
                   >
                     {isQuarterActive && <i className="fa fa-check me-1" style={{ fontSize: "10px" }} />}
-                    Pay 25%: ₹{quarterDue.toLocaleString()}
+                    Pay 25%: ${quarterDue.toLocaleString()}
                   </button>
                 )}
               </div>
@@ -411,10 +411,10 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
           <div className="row g-3">
             <div className="col-md-6">
               <label className="form-label small fw-semibold text-dark">
-                Amount Paid (₹) <span className="text-danger">*</span>
+                Amount Paid ($) <span className="text-danger">*</span>
               </label>
               <div className="input-group input-group-sm">
-                <span className="input-group-text bg-white">₹</span>
+                <span className="input-group-text bg-white">$</span>
                 <input
                   type="number"
                   name="paid_amount"
@@ -505,7 +505,7 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                         <>
                           <i className="fa fa-info-circle text-primary me-1" />
                           Partial installment payment of{" "}
-                          <strong>₹{currentPaying.toLocaleString()}</strong>.
+                          <strong>${currentPaying.toLocaleString()}</strong>.
                         </>
                       ) : (
                         <>
@@ -516,9 +516,9 @@ export default function AddPaymentModal({ open, onClose, record, onSuccess }) {
                     </span>
                     <span className="fw-bold">
                       {remainingDueAfter > 0 ? (
-                        <>Remaining Balance Due: ₹{remainingDueAfter.toLocaleString()}</>
+                        <>Remaining Balance Due: ${remainingDueAfter.toLocaleString()}</>
                       ) : (
-                        <>Due: ₹0</>
+                        <>Due: $0</>
                       )}
                     </span>
                   </div>

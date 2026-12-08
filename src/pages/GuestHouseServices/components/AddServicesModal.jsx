@@ -982,7 +982,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                         <th>#</th>
                         <th>Service</th>
                         <th>Code</th>
-                        <th>Unit Price (₹)</th>
+                        <th>Unit Price ($)</th>
                         <th>Qty</th>
                         <th>Disc %</th>
                         <th>Date</th>
@@ -1055,7 +1055,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                                   }
                                 />
                               ) : (
-                                `₹${uPrice.toLocaleString()}`
+                                `$${uPrice.toLocaleString()}`
                               )}
                             </td>
                             <td style={{ width: "75px" }}>
@@ -1112,7 +1112,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                                 svc.date || svc.service_date || svc.start_date || "-"
                               )}
                             </td>
-                            <td className="fw-bold text-success">₹{displayTotal.toLocaleString()}</td>
+                            <td className="fw-bold text-success">${displayTotal.toLocaleString()}</td>
                             <td style={{ width: "125px" }}>
                               {isEditing ? (
                                 <select
@@ -1236,7 +1236,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                     ) : null}
                     <span>{cat.service_name}</span>
                     <strong>
-                      ₹{Number(cat.default_price || cat.price || 0).toLocaleString()}
+                      ${Number(cat.default_price || cat.price || 0).toLocaleString()}
                     </strong>
                     {alreadyAdded && !active && (
                       <span
@@ -1350,7 +1350,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
                       <div className="col-md-2">
                         <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
-                          Unit Price (₹):
+                          Unit Price ($):
                         </label>
                         <input
                           type="number"
@@ -1396,7 +1396,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                           Row Total:
                         </label>
                         <strong className="text-success small d-block">
-                          ₹{rowFinal.toLocaleString()}
+                          ${rowFinal.toLocaleString()}
                         </strong>
                       </div>
                     </div>
@@ -1525,7 +1525,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
                       <div className="col-md-2">
                         <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
-                          Price (₹):
+                          Price ($):
                         </label>
                         <input
                           type="number"
@@ -1571,7 +1571,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                           Total:
                         </label>
                         <strong className="text-success small d-block">
-                          ₹{rowFinal.toLocaleString()}
+                          ${rowFinal.toLocaleString()}
                         </strong>
                       </div>
                     </div>
@@ -1678,7 +1678,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
                       <div className="col-md-2">
                         <label className="form-label text-muted mb-0" style={{ fontSize: "11px" }}>
-                          Price/Session (₹):
+                          Price/Session ($):
                         </label>
                         <input
                           type="number"
@@ -1724,7 +1724,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
                           Total:
                         </label>
                         <strong className="text-success small d-block">
-                          ₹{rowFinal.toLocaleString()}
+                          ${rowFinal.toLocaleString()}
                         </strong>
                       </div>
                     </div>
@@ -1761,17 +1761,17 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
               <div className="d-flex align-items-center gap-3 flex-wrap">
                 {existingServices.length > 0 && (
                   <div className="small text-muted">
-                    Existing: <strong className="text-dark">₹{existingSubtotal.toLocaleString()}</strong>
+                    Existing: <strong className="text-dark">${existingSubtotal.toLocaleString()}</strong>
                   </div>
                 )}
                 <div className="small text-muted">
-                  Amenities: <strong className="text-dark">₹{amenitiesSubtotal.toLocaleString()}</strong>
+                  Amenities: <strong className="text-dark">${amenitiesSubtotal.toLocaleString()}</strong>
                 </div>
                 <div className="small text-muted">
-                  Food & Meals: <strong className="text-dark">₹{foodSubtotal.toLocaleString()}</strong>
+                  Food & Meals: <strong className="text-dark">${foodSubtotal.toLocaleString()}</strong>
                 </div>
                 <div className="small text-muted">
-                  Physiotherapy: <strong className="text-dark">₹{physioSubtotal.toLocaleString()}</strong>
+                  Physiotherapy: <strong className="text-dark">${physioSubtotal.toLocaleString()}</strong>
                 </div>
                 <div className="d-flex align-items-center gap-2">
                   <label className="form-label small fw-semibold text-dark mb-0">
@@ -1792,7 +1792,7 @@ export default function AddServicesModal({ open, onClose, record = null, onSucce
 
               <div>
                 <span className="small text-muted me-2">Final Services Cost:</span>
-                <strong className="fs-5 text-primary">₹{finalCost.toLocaleString()}</strong>
+                <strong className="fs-5 text-primary">${finalCost.toLocaleString()}</strong>
               </div>
             </div>
           </div>

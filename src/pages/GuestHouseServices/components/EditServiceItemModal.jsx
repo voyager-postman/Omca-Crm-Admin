@@ -142,7 +142,7 @@ export default function EditServiceItemModal({
           <div className="row g-3">
             <div className="col-md-6">
               <label className="form-label small fw-semibold text-dark">
-                Unit Price (₹)
+                Unit Price ($)
               </label>
               <input
                 type="number"
@@ -234,7 +234,7 @@ export default function EditServiceItemModal({
             <div className="col-12">
               <div className="p-2 rounded bg-light border d-flex justify-content-between align-items-center">
                 <span className="small text-muted">Recalculated Line Total:</span>
-                <strong className="fs-6 text-success">₹{lineTotal.toLocaleString()}</strong>
+                <strong className="fs-6 text-success">${lineTotal.toLocaleString()}</strong>
               </div>
             </div>
           </div>

@@ -302,7 +302,7 @@ export default function CreateGHServiceModal({
     if (hasAdvancePayment && roomCharge > 0 && advanceAmount > roomCharge) {
       Swal.fire(
         "Validation Error",
-        `Advance payment (₹${advanceAmount.toLocaleString()}) cannot exceed total room charge (₹${roomCharge.toLocaleString()}).`,
+        `Advance payment ($${advanceAmount.toLocaleString()}) cannot exceed total room charge ($${roomCharge.toLocaleString()}).`,
         "warning"
       );
       return;
@@ -405,7 +405,7 @@ export default function CreateGHServiceModal({
         title: "Guest House Booking Created!",
         text:
           hasAdvancePayment && advanceAmount > 0
-            ? `Successfully created booking ${newBookingId} with advance payment of ₹${advanceAmount.toLocaleString()} recorded.`
+            ? `Successfully created booking ${newBookingId} with advance payment of $${advanceAmount.toLocaleString()} recorded.`
             : `Successfully created guest house booking ${newBookingId}.`,
         icon: "success",
         timer: 2200,
@@ -592,7 +592,7 @@ export default function CreateGHServiceModal({
                     <option value="">Select room</option>
                     {availableRooms.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.title || r.room_number} {r.price ? `(₹${r.price}/night)` : ""}
+                        {r.title || r.room_number} {r.price ? `($${r.price}/night)` : ""}
                       </option>
                     ))}
                   </select>
@@ -681,16 +681,16 @@ export default function CreateGHServiceModal({
               <div className="col-md-4 col-6">
                 <div className="d-flex justify-content-between align-items-center mb-1">
                   <label className="form-label small fw-semibold text-dark mb-0">
-                    Room Stay Charge (₹)
+                    Room Stay Charge ($)
                   </label>
                   {selectedRoomPrice > 0 && (
                     <span className="text-muted" style={{ fontSize: "11px" }}>
-                      ({nightsCount} {nightsCount === 1 ? "night" : "nights"} × ₹{selectedRoomPrice.toLocaleString()}{Number(stayFormData.rooms) > 1 ? ` × ${stayFormData.rooms} rooms` : ""})
+                      ({nightsCount} {nightsCount === 1 ? "night" : "nights"} × ${selectedRoomPrice.toLocaleString()}{Number(stayFormData.rooms) > 1 ? ` × ${stayFormData.rooms} rooms` : ""})
                     </span>
                   )}
                 </div>
                 <div className="input-group input-group-sm">
-                  <span className="input-group-text bg-white">₹</span>
+                  <span className="input-group-text bg-white">$</span>
                   <input
                     type="number"
                     name="room_payment_amount"
@@ -792,7 +792,7 @@ export default function CreateGHServiceModal({
                         Math.abs(Number(advancePaymentData.paid_amount) - Math.round(roomCharge / 2)) < 0.01 && (
                           <i className="fa fa-check me-1" style={{ fontSize: "10px" }} />
                         )}
-                      50% Half Stay (₹{Math.round(roomCharge / 2).toLocaleString()})
+                      50% Half Stay (${Math.round(roomCharge / 2).toLocaleString()})
                     </button>
                     <button
                       type="button"
@@ -813,7 +813,7 @@ export default function CreateGHServiceModal({
                         Math.abs(Number(advancePaymentData.paid_amount) - Number(roomCharge)) < 0.01 && (
                           <i className="fa fa-check me-1" style={{ fontSize: "10px" }} />
                         )}
-                      100% Full Payment (₹{roomCharge.toLocaleString()})
+                      100% Full Payment (${roomCharge.toLocaleString()})
                     </button>
                   </div>
                 )}
@@ -821,10 +821,10 @@ export default function CreateGHServiceModal({
                 <div className="row g-2">
                   <div className="col-md-3 col-6">
                     <label className="form-label small fw-semibold text-dark mb-1">
-                      Advance Paid (₹) <span className="text-danger">*</span>
+                      Advance Paid ($) <span className="text-danger">*</span>
                     </label>
                     <div className="input-group input-group-sm">
-                      <span className="input-group-text bg-white">₹</span>
+                      <span className="input-group-text bg-white">$</span>
                       <input
                         type="number"
                         className="form-control form-control-sm fw-bold text-success"
@@ -911,15 +911,15 @@ export default function CreateGHServiceModal({
                 >
                   <div className="small">
                     <span className="text-muted">Stay Charge:</span>{" "}
-                    <strong>₹{roomCharge.toLocaleString()}</strong>
+                    <strong>${roomCharge.toLocaleString()}</strong>
                     <span className="mx-2 text-muted">•</span>
                     <span className="text-muted">Advance Paid:</span>{" "}
-                    <strong className="text-success">₹{(Number(advancePaymentData.paid_amount) || 0).toLocaleString()}</strong>
+                    <strong className="text-success">${(Number(advancePaymentData.paid_amount) || 0).toLocaleString()}</strong>
                   </div>
                   <div className="small">
                     <span className="text-muted">Balance Due:</span>{" "}
                     <strong className={netDue > 0 ? "text-danger" : "text-success"}>
-                      ₹{netDue.toLocaleString()}
+                      ${netDue.toLocaleString()}
                     </strong>
                   </div>
                 </div>
@@ -932,7 +932,7 @@ export default function CreateGHServiceModal({
                 <span>
                   <i className="fa fa-info-circle me-1 text-primary" />
                   No advance payment recorded. The stay charge of{" "}
-                  <strong>₹{roomCharge.toLocaleString()}</strong> will remain pending.
+                  <strong>${roomCharge.toLocaleString()}</strong> will remain pending.
                 </span>
                 <button
                   type="button"
@@ -983,14 +983,14 @@ export default function CreateGHServiceModal({
             <small className="text-muted text-uppercase fw-bold d-block" style={{ fontSize: "10px" }}>
               Room Stay Charge
             </small>
-            <strong className="fs-6 text-dark">₹{roomCharge.toLocaleString()}</strong>
+            <strong className="fs-6 text-dark">${roomCharge.toLocaleString()}</strong>
           </div>
 
           <div>
             <small className="text-muted text-uppercase fw-bold d-block" style={{ fontSize: "10px" }}>
               Advance Paid
             </small>
-            <strong className="fs-6 text-success">₹{advanceAmount.toLocaleString()}</strong>
+            <strong className="fs-6 text-success">${advanceAmount.toLocaleString()}</strong>
           </div>
 
           <div>
@@ -998,7 +998,7 @@ export default function CreateGHServiceModal({
               Net Balance Due
             </small>
             <strong className={`fs-6 ${netDue > 0 ? "text-danger" : "text-success"}`}>
-              ₹{netDue.toLocaleString()}
+              ${netDue.toLocaleString()}
             </strong>
           </div>
         </div>

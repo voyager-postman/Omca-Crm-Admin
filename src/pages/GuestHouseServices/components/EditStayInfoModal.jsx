@@ -337,7 +337,7 @@ export default function EditStayInfoModal({
             </div>
 
             <div className="col-md-4">
-              <label className="form-label small fw-bold text-dark">Amount (₹)</label>
+              <label className="form-label small fw-bold text-dark">Amount ($)</label>
               <input
                 type="number"
                 step="0.01"

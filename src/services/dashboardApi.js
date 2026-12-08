@@ -1112,6 +1112,15 @@ export const changePatientStatus = async (patientId, p_status, travelDetails) =>
   if (statusVal) {
     formData.append("p_status", statusVal);
   }
+  const doctorIdVal =
+    input.assignedDoctorId ?? input.travelDetails?.assignedDoctorId;
+  if (
+    doctorIdVal !== undefined &&
+    doctorIdVal !== null &&
+    String(doctorIdVal).trim() !== ""
+  ) {
+    formData.append("assignedDoctorId", String(doctorIdVal));
+  }
   if (input.travelDetails) {
     const detailsStr = typeof input.travelDetails === "object"
       ? JSON.stringify(input.travelDetails)

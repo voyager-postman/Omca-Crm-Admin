@@ -6,6 +6,7 @@ import { fetchMyDashboardPermissions } from "./dashboardPermissionsApi";
 export const ALL_ADMIN_ENDPOINTS = [
   "/Dashboard",
   "/App_Users",
+  "/OMCAF_Members",
   "/Enquiries",
   "/General_Enquiries",
   "/Manage_Patients",

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   Dialog,
@@ -45,6 +45,8 @@ const DIAL_CODES = [
   { code: "+256", label: "+256 (Uganda)" },
   { code: "+233", label: "+233 (Ghana)" },
   { code: "+251", label: "+251 (Ethiopia)" },
+  { code: "+263", label: "+263 (Zimbabwe)" },
+  { code: "+679", label: "+679 (Fiji)" },
   { code: "+27", label: "+27 (South Africa)" },
   { code: "+998", label: "+998 (Uzbekistan)" },
   { code: "+7", label: "+7 (Kazakhstan/Russia)" },
@@ -76,13 +78,15 @@ const FALLBACK_COUNTRIES = [
   { name: "Qatar", dial_code: "+974", code: "QA" },
   { name: "Ghana", dial_code: "+233", code: "GH" },
   { name: "Ethiopia", dial_code: "+251", code: "ET" },
+  { name: "Zimbabwe", dial_code: "+263", code: "ZW" },
+  { name: "Fiji", dial_code: "+679", code: "FJ" },
 ];
 
 export default function CreateEnquiryModal({
   open,
   onClose,
   leadData,
-  sourceType = "campaign", // "campaign" | "chatbot" | "app_user"
+  sourceType = "campaign", // "campaign" | "chatbot" | "app_user" | "facebook"
   mode = "create", // "create" | "edit"
   onSuccess,
   onSaveLead,
@@ -191,35 +195,66 @@ export default function CreateEnquiryModal({
   const allDialCodes = useMemo(() => {
     const list = [...DIAL_CODES];
     if (dialCode && !list.some((d) => d.code === dialCode)) {
-      list.unshift({ code: dialCode, label: `${dialCode}` });
+      const matchedCountry = allCountries.find(
+        (c) =>
+          c.dial_code === dialCode ||
+          c.dial_code === `+${String(dialCode).replace("+", "")}`
+      );
+      list.unshift({
+        code: dialCode,
+        label: matchedCountry?.name
+          ? `${dialCode} (${matchedCountry.name})`
+          : `${dialCode}`,
+      });
     }
     return list;
-  }, [dialCode]);
+  }, [dialCode, allCountries]);
 
   // Parse phone and dial code from input string
-  const extractPhoneAndCode = (rawPhone, rawCode) => {
-    let code = rawCode || "";
-    let number = String(rawPhone || "").trim();
+  const extractPhoneAndCode = useCallback(
+    (rawPhone, rawCode) => {
+      let code = rawCode || "";
+      let number = String(rawPhone || "").trim();
 
-    if (number.startsWith("+")) {
-      const matched = DIAL_CODES.find((d) => number.startsWith(d.code));
-      if (matched) {
-        code = matched.code;
-        number = number.slice(matched.code.length).trim();
-      } else {
-        const spaceIdx = number.indexOf(" ");
-        if (spaceIdx > 0) {
-          code = number.slice(0, spaceIdx);
-          number = number.slice(spaceIdx + 1).trim();
+      if (number.startsWith("+")) {
+        const knownCodes = [
+          ...DIAL_CODES.map((d) => d.code),
+          ...allCountries
+            .map((c) => {
+              const dc = String(c?.dial_code || "").trim();
+              return dc ? (dc.startsWith("+") ? dc : `+${dc}`) : "";
+            })
+            .filter(Boolean),
+        ];
+        const uniqueCodes = Array.from(new Set(knownCodes)).sort(
+          (a, b) => b.length - a.length
+        );
+        const matchedCode = uniqueCodes.find((c) => number.startsWith(c));
+        if (matchedCode) {
+          code = matchedCode;
+          number = number.slice(matchedCode.length).trim();
+        } else {
+          const spaceIdx = number.indexOf(" ");
+          if (spaceIdx > 0) {
+            code = number.slice(0, spaceIdx);
+            number = number.slice(spaceIdx + 1).trim();
+          } else {
+            const genericMatch = number.match(/^(\+\d{1,3})(\d{6,})$/);
+            if (genericMatch) {
+              code = genericMatch[1];
+              number = genericMatch[2];
+            }
+          }
         }
       }
-    }
 
-    if (!code) code = "+237";
-    number = number.replace(/^[0\s-]+/, "");
+      if (!code) code = "+237";
+      number = number.replace(/^[0\s-]+/, "");
 
-    return { code, number };
-  };
+      return { code, number };
+    },
+    [allCountries]
+  );
 
   // Populate form fields when modal opens or leadData changes
   useEffect(() => {
@@ -240,6 +275,8 @@ export default function CreateEnquiryModal({
     const rawPhone =
       leadData.phoneNumber ||
       leadData.phone ||
+      leadData.phone_number ||
+      leadData.full_phone ||
       leadData.emergency_contact_no ||
       "";
     const rawCode =
@@ -262,6 +299,10 @@ export default function CreateEnquiryModal({
       leadData.treatment ||
       leadData.treatment_name ||
       leadData.disease_name ||
+      leadData.form_name ||
+      (leadData.treatment_requested
+        ? String(leadData.treatment_requested).replace(/_/g, " ")
+        : "") ||
       leadData.adName ||
       leadData.campaignName ||
       leadData?.raw?.treatment_ad_name ||
@@ -277,6 +318,15 @@ export default function CreateEnquiryModal({
       leadData.country_name ||
       leadData.countryName ||
       "";
+
+    if (initialCountry && initialCountry.length === 2) {
+      const byIso = allCountries.find(
+        (c) => String(c.code || "").toUpperCase() === initialCountry.toUpperCase()
+      );
+      if (byIso?.name) {
+        initialCountry = byIso.name;
+      }
+    }
 
     if (!initialCountry && code) {
       const matchedByDial = allCountries.find(
@@ -333,7 +383,7 @@ export default function CreateEnquiryModal({
     setStatusNotes(leadData.status_notes || leadData.statusNotes || leadData.notes || leadData.reason || "");
 
     setErrors({});
-  }, [open, leadData, allCountries]);
+  }, [open, leadData, allCountries, extractPhoneAndCode]);
 
   // Quick Add Treatment (matching AddEnquiry.js behavior)
   const handleCreateTreatment = async () => {
@@ -602,6 +652,12 @@ export default function CreateEnquiryModal({
         formData.append("passport_num", passportNum.trim());
       }
 
+      if (statusNotes.trim()) {
+        formData.append("status_notes", statusNotes.trim());
+        formData.append("notes", statusNotes.trim());
+        formData.append("reason", statusNotes.trim());
+      }
+
       // Reports / Documents (Campaign Contacts)
       if (reports && reports.length > 0) {
         reports.forEach((file) => {
@@ -616,6 +672,8 @@ export default function CreateEnquiryModal({
           ? "App User"
           : sourceType === "campaign"
           ? "Campaign Contact"
+          : sourceType === "facebook"
+          ? "Facebook Lead"
           : "Chatbot Lead";
       formData.append("enquiry_source", sourceLabel);
 

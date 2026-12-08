@@ -118,7 +118,7 @@ export default function GHDetailsModal({
     const payAmt = Number(pay.paid_amount || 0).toLocaleString();
     const result = await Swal.fire({
       title: "Delete Payment Entry?",
-      text: `Are you sure you want to delete payment receipt of ₹${payAmt}? Outstanding balance will update.`,
+      text: `Are you sure you want to delete payment receipt of $${payAmt}? Outstanding balance will update.`,
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#ef4444",
@@ -403,7 +403,7 @@ export default function GHDetailsModal({
                         )}
                         {record.room_payment_amount !== undefined && (
                           <span className="text-secondary">
-                            Stay Rate: <strong>₹{Number(record.room_payment_amount).toLocaleString()}</strong>
+                            Stay Rate: <strong>${Number(record.room_payment_amount).toLocaleString()}</strong>
                           </span>
                         )}
                       </div>
@@ -438,9 +438,9 @@ export default function GHDetailsModal({
                       <div className="col">
                         <div className="p-2 rounded bg-light border">
                           <small className="text-muted d-block" style={{ fontSize: "10.5px" }}>Room Stay</small>
-                          <strong className="fs-6 text-dark">₹{roomStayCharge.toLocaleString()}</strong>
+                          <strong className="fs-6 text-dark">${roomStayCharge.toLocaleString()}</strong>
                           <span className="d-block text-muted" style={{ fontSize: "10px" }}>
-                            Paid: ₹{roomPaid.toLocaleString()} • Due: ₹{roomDue.toLocaleString()}
+                            Paid: ${roomPaid.toLocaleString()} • Due: ${roomDue.toLocaleString()}
                           </span>
                         </div>
                       </div>
@@ -454,29 +454,29 @@ export default function GHDetailsModal({
                               </span>
                             )}
                           </small>
-                          <strong className="fs-6 text-dark">₹{servicesFinal.toLocaleString()}</strong>
+                          <strong className="fs-6 text-dark">${servicesFinal.toLocaleString()}</strong>
                           <span className="d-block text-muted" style={{ fontSize: "10px" }}>
-                            Paid: ₹{servicesPaid.toLocaleString()} • Due: ₹{servicesDue.toLocaleString()}
+                            Paid: ${servicesPaid.toLocaleString()} • Due: ${servicesDue.toLocaleString()}
                           </span>
                         </div>
                       </div>
                       <div className="col">
                         <div className="p-2 rounded bg-light border">
                           <small className="text-muted d-block" style={{ fontSize: "10.5px" }}>Total Billed</small>
-                          <strong className="fs-6 text-primary">₹{totalCombinedBilled.toLocaleString()}</strong>
+                          <strong className="fs-6 text-primary">${totalCombinedBilled.toLocaleString()}</strong>
                         </div>
                       </div>
                       <div className="col">
                         <div className="p-2 rounded bg-light border">
                           <small className="text-muted d-block" style={{ fontSize: "10.5px" }}>Total Paid</small>
-                          <strong className="fs-6 text-success">₹{totalCombinedPaid.toLocaleString()}</strong>
+                          <strong className="fs-6 text-success">${totalCombinedPaid.toLocaleString()}</strong>
                         </div>
                       </div>
                       <div className="col">
                         <div className="p-2 rounded bg-light border">
                           <small className="text-muted d-block" style={{ fontSize: "10.5px" }}>Net Due</small>
                           <strong className={`fs-6 ${totalCombinedDue > 0 ? "text-danger" : "text-success"}`}>
-                            ₹{totalCombinedDue.toLocaleString()}
+                            ${totalCombinedDue.toLocaleString()}
                           </strong>
                         </div>
                       </div>
@@ -589,11 +589,11 @@ export default function GHDetailsModal({
                                     {svc.duration || "One-Time"}
                                   </span>
                                 </td>
-                                <td>₹{uPrice.toLocaleString()}</td>
+                                <td>${uPrice.toLocaleString()}</td>
                                 <td>{svc.quantity || 1}</td>
                                 <td>{svc.discount_percentage ? `${svc.discount_percentage}%` : "-"}</td>
                                 <td className="fw-bold text-success">
-                                  ₹{fPrice.toLocaleString()}
+                                  ${fPrice.toLocaleString()}
                                 </td>
                                 <td className="small text-muted text-nowrap">
                                   {(() => {
@@ -678,25 +678,25 @@ export default function GHDetailsModal({
                     <div className="row g-2 align-items-center">
                       <div className="col-md-4">
                         <div className="small text-muted">Total Billed:</div>
-                        <strong className="text-dark fs-6">₹{totalCombinedBilled.toLocaleString()}</strong>
+                        <strong className="text-dark fs-6">${totalCombinedBilled.toLocaleString()}</strong>
                         <div className="text-muted" style={{ fontSize: "11px" }}>
-                          Room: ₹{roomStayCharge.toLocaleString()} • Services: ₹{servicesFinal.toLocaleString()}
+                          Room: ${roomStayCharge.toLocaleString()} • Services: ${servicesFinal.toLocaleString()}
                         </div>
                       </div>
                       <div className="col-md-4">
                         <div className="small text-muted">Total Paid ({paymentsList.length} receipt{paymentsList.length !== 1 ? "s" : ""}):</div>
-                        <strong className="text-success fs-6">₹{totalCombinedPaid.toLocaleString()}</strong>
+                        <strong className="text-success fs-6">${totalCombinedPaid.toLocaleString()}</strong>
                         <div className="text-muted" style={{ fontSize: "11px" }}>
-                          Room: ₹{roomPaid.toLocaleString()} • Services: ₹{servicesPaid.toLocaleString()}
+                          Room: ${roomPaid.toLocaleString()} • Services: ${servicesPaid.toLocaleString()}
                         </div>
                       </div>
                       <div className="col-md-4">
                         <div className="small text-muted">Net Outstanding Due:</div>
                         <strong className={`fs-6 ${totalCombinedDue > 0 ? "text-danger" : "text-success"}`}>
-                          ₹{totalCombinedDue.toLocaleString()}
+                          ${totalCombinedDue.toLocaleString()}
                         </strong>
                         <div className="text-muted" style={{ fontSize: "11px" }}>
-                          Room: ₹{roomDue.toLocaleString()} • Services: ₹{servicesDue.toLocaleString()}
+                          Room: ${roomDue.toLocaleString()} • Services: ${servicesDue.toLocaleString()}
                         </div>
                       </div>
                     </div>
@@ -749,7 +749,7 @@ export default function GHDetailsModal({
                                 <td className="text-muted">{idx + 1}</td>
                                 <td>{p.payment_date || p.payment_Date || "-"}</td>
                                 <td className="fw-bold text-success">
-                                  ₹{(Number(p.paid_amount) || 0).toLocaleString()}
+                                  ${(Number(p.paid_amount) || 0).toLocaleString()}
                                 </td>
                                 <td>
                                   <span
