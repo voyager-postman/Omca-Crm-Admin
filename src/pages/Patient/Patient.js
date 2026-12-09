@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -255,8 +255,19 @@ export const getPatientTreatmentInfo = (info) => {
   );
 
   const id = String(planObj?.id || planObj?.treatment_id || "").trim();
-  const status = String(planObj?.status || "").trim();
-  const hospitalName = String(planObj?.hospital_name || "").trim();
+  const status = String(
+    planObj?.status ||
+    planObj?.treatment_status ||
+    info.treatment_status ||
+    info.current_treatment_status ||
+    ""
+  ).trim();
+  const hospitalName = String(
+    planObj?.hospital_name ||
+    info.hospital_name ||
+    info.hospitalName ||
+    ""
+  ).trim();
   const createdAt = planObj?.created_at || "";
 
   const tooltipParts = [];
@@ -733,6 +744,65 @@ export default function Patient() {
   const [actionMenuPatient, setActionMenuPatient] = useState(null);
   const [assignmentPopoverAnchor, setAssignmentPopoverAnchor] = useState(null);
   const [assignmentPopoverPatient, setAssignmentPopoverPatient] = useState(null);
+  const [patientTreatmentsCache, setPatientTreatmentsCache] = useState({});
+
+  const loadPatientTreatmentsForBadge = useCallback(
+    async (info) => {
+      const pKey = String(
+        info?.patientNumber || info?.patientId || info?._id || info?.id || ""
+      ).trim();
+      if (!pKey) return;
+      if (Array.isArray(info?.treatments) && info.treatments.length > 0) return;
+      if (patientTreatmentsCache[pKey]?.loaded || patientTreatmentsCache[pKey]?.loading) {
+        return;
+      }
+
+      const fetchId = String(
+        info?.patientId || info?.id || info?._id || info?.patientNumber || ""
+      ).trim();
+      if (!fetchId) return;
+
+      setPatientTreatmentsCache((prev) => ({
+        ...prev,
+        [pKey]: { loading: true, loaded: false, items: [] },
+      }));
+
+      try {
+        const token = localStorage.getItem("token");
+        const headers = {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        };
+        let res;
+        try {
+          res = await axios.get(`${baseurl}get_patient/${encodeURIComponent(fetchId)}`, {
+            headers,
+          });
+        } catch (err) {
+          if (err?.response?.status === 404) {
+            res = await axios.get(
+              `${baseurl}user/get_particular_patient/${encodeURIComponent(fetchId)}`,
+              { headers }
+            );
+          } else {
+            throw err;
+          }
+        }
+        const detail = res?.data?.detail || res?.data?.data || res?.data || {};
+        const items = Array.isArray(detail?.treatments) ? detail.treatments : [];
+        setPatientTreatmentsCache((prev) => ({
+          ...prev,
+          [pKey]: { loading: false, loaded: true, items },
+        }));
+      } catch {
+        setPatientTreatmentsCache((prev) => ({
+          ...prev,
+          [pKey]: { loading: false, loaded: true, items: [] },
+        }));
+      }
+    },
+    [patientTreatmentsCache]
+  );
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [onlyPhysioFilter, setOnlyPhysioFilter] = useState(false);
   const [columnsMenuAnchor, setColumnsMenuAnchor] = useState(null);
@@ -860,11 +930,11 @@ export default function Patient() {
     const stored = getStoredInsuranceForPatient(pId);
     const enrichedPatient = stored
       ? {
-          ...patient,
-          insurance_id: patient.insurance_id || stored.insurance_id,
-          Insurance_Name: patient.Insurance_Name || stored.insurance_name,
-          insurance_name: patient.insurance_name || stored.insurance_name,
-        }
+        ...patient,
+        insurance_id: patient.insurance_id || stored.insurance_id,
+        Insurance_Name: patient.Insurance_Name || stored.insurance_name,
+        insurance_name: patient.insurance_name || stored.insurance_name,
+      }
       : patient;
     setAssignInsurancePatient(enrichedPatient);
     setAssignInsuranceModalOpen(true);
@@ -967,7 +1037,7 @@ export default function Patient() {
 
       toast.success(
         response?.message ||
-          `Notifications ${updatedEnabled ? "enabled" : "disabled"} for ${pName}`
+        `Notifications ${updatedEnabled ? "enabled" : "disabled"} for ${pName}`
       );
     } catch (err) {
       console.error("Failed to update notification status:", err);
@@ -3253,7 +3323,7 @@ export default function Patient() {
                               {visibleColumns.patientName && (
                                 <TableCell style={{ minWidth: 230, maxWidth: 320 }}>
                                   <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                                    
+
                                     {/* Line 1: Notification Bell + Patient Name + Unread Dot */}
                                     <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                                       <Tooltip
@@ -3283,11 +3353,10 @@ export default function Patient() {
                                           aria-label="Toggle Notification"
                                         >
                                           <i
-                                            className={`fa-solid ${
-                                              updatingNotificationId === (info.patientNumber || info.patientId || info._id || info.id)
-                                                ? "fa-spinner fa-spin"
-                                                : "fa-bell"
-                                            }`}
+                                            className={`fa-solid ${updatingNotificationId === (info.patientNumber || info.patientId || info._id || info.id)
+                                              ? "fa-spinner fa-spin"
+                                              : "fa-bell"
+                                              }`}
                                             style={{
                                               color: isPatientNotificationEnabled(info) ? "#16a34a" : "#dc2626",
                                               fontSize: "12px",
@@ -3473,6 +3542,113 @@ export default function Patient() {
                                           </button>
                                         </Tooltip>
                                       )}
+
+                                      {/* H: Hospital / Treatment Status Badge (shows all treatments & statuses) */}
+                                      {(Boolean(treatInfo.status) ||
+                                        (treatInfo.name && treatInfo.name !== "—") ||
+                                        (Array.isArray(info.treatments) && info.treatments.length > 0)) && (() => {
+                                        const hKey = String(
+                                          info.patientNumber || info.patientId || info._id || info.id || ""
+                                        ).trim();
+                                        const cachedEntry = patientTreatmentsCache[hKey];
+                                        const rawTreatmentsList =
+                                          Array.isArray(info.treatments) && info.treatments.length > 0
+                                            ? info.treatments
+                                            : Array.isArray(cachedEntry?.items) && cachedEntry.items.length > 0
+                                              ? cachedEntry.items
+                                              : [];
+                                        const fallbackList =
+                                          rawTreatmentsList.length === 0 &&
+                                          (treatInfo.name !== "—" || treatInfo.status)
+                                            ? [
+                                                {
+                                                  treatment_name: treatInfo.name,
+                                                  treatment_status: treatInfo.status || "Pending",
+                                                  hospital_name: treatInfo.hospitalName,
+                                                },
+                                              ]
+                                            : rawTreatmentsList;
+
+                                        return (
+                                          <Tooltip
+                                            title={
+                                              <div style={{ fontSize: "11.5px", lineHeight: 1.4, maxWidth: 260 }}>
+                                                <div style={{ fontWeight: 700, color: "#fca5a5", marginBottom: "4px" }}>
+                                                  <i className="fa-solid fa-hospital" style={{ marginRight: 5 }} />
+                                                  Treatments & Status ({fallbackList.length})
+                                                </div>
+                                                {cachedEntry?.loading ? (
+                                                  <div style={{ color: "#cbd5e1" }}>Loading treatments...</div>
+                                                ) : (
+                                                  <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                                                    {fallbackList.map((tr, trIdx) => {
+                                                      const trName =
+                                                        tr.treatment_name ||
+                                                        tr.disease_name ||
+                                                        tr.name ||
+                                                        "Treatment";
+                                                      const trStatus =
+                                                        tr.treatment_status ||
+                                                        tr.status ||
+                                                        "Pending";
+                                                      const trHospital =
+                                                        tr.hospital?.details?.hospital_Name ||
+                                                        tr.hospital_name ||
+                                                        "";
+                                                      return (
+                                                        <div
+                                                          key={tr.treatment_id || tr.id || trIdx}
+                                                          style={{
+                                                            borderTop: trIdx > 0 ? "1px solid rgba(255,255,255,0.15)" : "none",
+                                                            paddingTop: trIdx > 0 ? "4px" : 0,
+                                                          }}
+                                                        >
+                                                          <div style={{ fontWeight: 600 }}>
+                                                            {fallbackList.length > 1 ? `${trIdx + 1}. ` : ""}
+                                                            {trName}
+                                                          </div>
+                                                          <div style={{ fontWeight: 600, color: "#fde68a" }}>
+                                                            Status: {trStatus}
+                                                          </div>
+                                                          {trHospital && (
+                                                            <div style={{ fontSize: "10.5px", color: "#cbd5e1" }}>
+                                                              Hospital: {trHospital}
+                                                            </div>
+                                                          )}
+                                                        </div>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            }
+                                            arrow
+                                            placement="top"
+                                          >
+                                            <button
+                                              type="button"
+                                              onMouseEnter={() => loadPatientTreatmentsForBadge(info)}
+                                              onFocus={() => loadPatientTreatmentsForBadge(info)}
+                                              onClick={(e) =>
+                                                PatientDetail(
+                                                  e,
+                                                  info.patientId,
+                                                  info.enquiryId,
+                                                  info.id,
+                                                  info.user_id,
+                                                  null,
+                                                  info.createdAt,
+                                                  info.patientNumber,
+                                                )
+                                              }
+                                              className="assignment-letter-badge is-assigned hospital"
+                                              aria-label="Hospital Treatment Status"
+                                            >
+                                              H
+                                            </button>
+                                          </Tooltip>
+                                        );
+                                      })()}
 
                                       {/* P: Physio Badge (if active or flagged) */}
                                       {(hasPhysio || isPhysioMarked) && (
@@ -3730,7 +3906,7 @@ export default function Patient() {
                                             </button>
                                           </Tooltip>
 
-                                           {/* View Details */}
+                                          {/* View Details */}
                                           <Tooltip title="View Patient Details" arrow placement="top">
                                             <button
                                               type="button"
@@ -4205,7 +4381,7 @@ export default function Patient() {
 
               {/* Content List */}
               <div style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#f8fafc" }}>
-                
+
                 {/* 1. Staff / Coordinator Card */}
                 <div
                   style={{
@@ -4852,17 +5028,17 @@ export default function Patient() {
                               <TableCell>
                                 <span
                                   className={`activity-role-badge ${String(log?.userRole || "").toLowerCase().includes("doc")
-                                      ? "activity-role-doctor"
-                                      : String(log?.userRole || "").toLowerCase().includes("coord")
-                                        ? "activity-role-coordinator"
-                                        : String(log?.userRole || "").toLowerCase().includes("physio")
-                                          ? "activity-role-physio"
-                                          : String(log?.userRole || "").toLowerCase().includes("hosp")
-                                            ? "activity-role-hospital"
-                                            : String(log?.userRole || "").toLowerCase().includes("admin") ||
-                                              String(log?.userRole || "").toLowerCase().includes("manag")
-                                              ? "activity-role-admin"
-                                              : "activity-role-default"
+                                    ? "activity-role-doctor"
+                                    : String(log?.userRole || "").toLowerCase().includes("coord")
+                                      ? "activity-role-coordinator"
+                                      : String(log?.userRole || "").toLowerCase().includes("physio")
+                                        ? "activity-role-physio"
+                                        : String(log?.userRole || "").toLowerCase().includes("hosp")
+                                          ? "activity-role-hospital"
+                                          : String(log?.userRole || "").toLowerCase().includes("admin") ||
+                                            String(log?.userRole || "").toLowerCase().includes("manag")
+                                            ? "activity-role-admin"
+                                            : "activity-role-default"
                                     }`}
                                 >
                                   {log?.userRole || "-"}

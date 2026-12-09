@@ -525,10 +525,13 @@ export default function Inquiry() {
       return [0, 1, 2, 3, 4, 7].includes(tab.value);
     }
     if (tab.value === 8) {
+      const permList = Array.isArray(permissions)
+        ? permissions
+        : String(permissions || "").split(",");
       return (
         hasEnquirySubTabPermission(permissions, tab.permission, role) ||
         hasEnquirySubTabPermission(permissions, "/Facebook_Leads", role) ||
-        permissions.some((p) => {
+        permList.some((p) => {
           const norm = String(p || "")
             .trim()
             .toLowerCase()

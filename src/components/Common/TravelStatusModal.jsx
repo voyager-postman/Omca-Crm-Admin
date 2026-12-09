@@ -55,8 +55,9 @@ const fetchTravelDetail = async (patientId) => {
     // Some APIs wrap it under travelDetails, some return it flat
     const td = record.travelDetails;
     if (td && typeof td === "object" && !Array.isArray(td)) {
-      console.log("[TravelStatusModal] travelDetails found:", td);
-      return td;
+      const merged = { ...record, ...td };
+      console.log("[TravelStatusModal] travelDetails found (merged):", merged);
+      return merged;
     }
 
     // Flat record carrying travel fields directly
@@ -354,9 +355,20 @@ export default function TravelStatusModal({
           details.services || details.service || details.serviceType ||
           details.service_type || "";
         const rawGps =
-          details.gpsLocationPin ?? details.gps_location_pin ??
-          details.gpsLocation ?? details.gps_location ??
-          details.locationPin ?? details.location_pin ?? "";
+          details.gpsLocationPin ??
+          details.gps_location_pin ??
+          details.gpsLocation ??
+          details.gps_location ??
+          details.locationPin ??
+          details.location_pin ??
+          details.pinCode ??
+          details.pin_code ??
+          details.pincode ??
+          details.pin ??
+          details.gps ??
+          details.postalCode ??
+          details.postal_code ??
+          "";
 
         const rawReturnDate = details.returnDate || details.return_date || "";
         const svc = String(rawServices).trim();

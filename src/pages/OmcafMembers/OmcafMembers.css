@@ -322,3 +322,38 @@
   min-height: 0 !important;
   max-height: unset !important;
 }
+
+/* Section tabs matching HospitalCommission */
+.omcaf-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.omcaf-section-tab-btn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 9px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+}
+
+.omcaf-section-tab-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.omcaf-section-tab-btn.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+}

@@ -358,10 +358,17 @@ export default function FacebookLeadsTab({ allowEdit = true, allowExport = true 
     if (!statusTarget?.id) return;
     setStatusSaving(true);
     try {
+      const trimmedNotes = statusNotes.trim();
       const res = await updateFacebookLeadStatus(statusTarget.id, {
         status: newStatus,
-        notes: statusNotes,
+        notes: trimmedNotes,
       });
+      if (!trimmedNotes && statusTarget.status_notes) {
+        await updateFacebookLeadDetails(statusTarget.id, {
+          status: newStatus,
+          status_notes: "",
+        });
+      }
       if (res?.success) {
         toast.success(res.message || "Status updated successfully");
         setStatusModalOpen(false);

@@ -54,12 +54,29 @@
   height: 100%;
 }
 
-.patient-stat-card.stat-all::before { background: #0ba6df; }
-.patient-stat-card.stat-treatment::before { background: #10b981; }
-.patient-stat-card.stat-travel::before { background: #0284c7; }
-.patient-stat-card.stat-completed::before { background: #8b5cf6; }
-.patient-stat-card.stat-physio::before { background: #f59e0b; }
-.patient-stat-card.stat-unread::before { background: #ef4444; }
+.patient-stat-card.stat-all::before {
+  background: #0ba6df;
+}
+
+.patient-stat-card.stat-treatment::before {
+  background: #10b981;
+}
+
+.patient-stat-card.stat-travel::before {
+  background: #0284c7;
+}
+
+.patient-stat-card.stat-completed::before {
+  background: #8b5cf6;
+}
+
+.patient-stat-card.stat-physio::before {
+  background: #f59e0b;
+}
+
+.patient-stat-card.stat-unread::before {
+  background: #ef4444;
+}
 
 .stat-content {
   display: flex;
@@ -99,12 +116,35 @@
   flex-shrink: 0;
 }
 
-.stat-all .stat-icon-wrapper { background: #e0f2fe; color: #0284c7; }
-.stat-treatment .stat-icon-wrapper { background: #ecfdf5; color: #059669; }
-.stat-travel .stat-icon-wrapper { background: #eff6ff; color: #2563eb; }
-.stat-completed .stat-icon-wrapper { background: #f5f3ff; color: #7c3aed; }
-.stat-physio .stat-icon-wrapper { background: #fef3c7; color: #d97706; }
-.stat-unread .stat-icon-wrapper { background: #fee2e2; color: #dc2626; }
+.stat-all .stat-icon-wrapper {
+  background: #e0f2fe;
+  color: #0284c7;
+}
+
+.stat-treatment .stat-icon-wrapper {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.stat-travel .stat-icon-wrapper {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.stat-completed .stat-icon-wrapper {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.stat-physio .stat-icon-wrapper {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.stat-unread .stat-icon-wrapper {
+  background: #fee2e2;
+  color: #dc2626;
+}
 
 /* --------------------------------------------------------------------------
    Modern Toolbar & Header
@@ -529,16 +569,19 @@
   color: #065f46 !important;
   border-color: #a7f3d0 !important;
 }
+
 .status-pill-ongoing-fundraising {
   background-color: #fdf4ff !important;
   color: #86198f !important;
   border-color: #f5d0fe !important;
 }
+
 .status-pill-treatment-completed {
   background-color: #f5f3ff !important;
   color: #6b21a8 !important;
   border-color: #ddd6fe !important;
 }
+
 .status-pill-travelled,
 .status-pill-traveling-today,
 .status-pill-arriving {
@@ -546,24 +589,28 @@
   color: #0369a1 !important;
   border-color: #bae6fd !important;
 }
+
 .status-pill-in-process,
 .status-pill-confirmed {
   background-color: #eff6ff !important;
   color: #1e40af !important;
   border-color: #bfdbfe !important;
 }
+
 .status-pill-pending,
 .status-pill-on-hold {
   background-color: #fffbeb !important;
   color: #92400e !important;
   border-color: #fde68a !important;
 }
+
 .status-pill-cancelled,
 .status-pill-passed-away {
   background-color: #fef2f2 !important;
   color: #991b1b !important;
   border-color: #fecaca !important;
 }
+
 .status-pill-default {
   background-color: #f8fafc !important;
   color: #475569 !important;
@@ -576,21 +623,25 @@
   color: #3730a3 !important;
   border-color: #c7d2fe !important;
 }
+
 .type-pill-foundation {
   background-color: #fff7ed !important;
   color: #9a3412 !important;
   border-color: #fed7aa !important;
 }
+
 .type-pill-insurance {
   background-color: #ecfdf5 !important;
   color: #065f46 !important;
   border-color: #a7f3d0 !important;
 }
+
 .type-pill-insurance-private {
   background-color: #faf5ff !important;
   color: #6b21a8 !important;
   border-color: #e9d5ff !important;
 }
+
 .type-pill-none {
   background-color: #f8fafc !important;
   color: #64748b !important;
@@ -633,6 +684,7 @@
   color: #0284c7;
   border-color: #bae6fd;
 }
+
 .p-action-btn-view:hover {
   background: #0284c7;
   color: #ffffff;
@@ -643,6 +695,7 @@
   color: #d97706;
   border-color: #fde68a;
 }
+
 .p-action-btn-notes:hover {
   background: #d97706;
   color: #ffffff;
@@ -666,6 +719,7 @@
   color: #9333ea;
   border-color: #e9d5ff;
 }
+
 .p-action-btn-edit:hover {
   background: #9333ea;
   color: #ffffff;
@@ -676,6 +730,7 @@
   color: #64748b;
   border-color: #cbd5e1;
 }
+
 .p-action-btn-more:hover {
   background: #e2e8f0;
   color: #1e293b;
@@ -686,6 +741,7 @@
   color: #ef4444;
   border-color: #fecaca;
 }
+
 .p-action-btn-delete:hover {
   background: #ef4444;
   color: #ffffff;
@@ -699,6 +755,7 @@
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(2, 132, 199, 0.2);
 }
+
 .p-action-assigned:hover {
   background: #0284c7 !important;
   color: #ffffff !important;
@@ -710,6 +767,7 @@
   color: #0d9488;
   border-color: #ccfbf1;
 }
+
 .p-action-btn-chat:hover {
   background: #0d9488;
   color: #ffffff;
@@ -720,6 +778,7 @@
   color: #64748b;
   border-color: #e2e8f0;
 }
+
 .p-action-btn-physio:hover {
   background: #0284c7;
   color: #ffffff;
@@ -730,6 +789,7 @@
   color: #64748b;
   border-color: #e2e8f0;
 }
+
 .p-action-btn-coord:hover {
   background: #0284c7;
   color: #ffffff;
@@ -740,6 +800,7 @@
   color: #64748b;
   border-color: #e2e8f0;
 }
+
 .p-action-btn-referral:hover {
   background: #0284c7;
   color: #ffffff;
@@ -750,6 +811,7 @@
   color: #0284c7;
   border-color: #e2e8f0;
 }
+
 .p-action-btn-activity:hover {
   background: #0284c7;
   color: #ffffff;
@@ -760,6 +822,7 @@
   color: #16a34a;
   border-color: #dcfce7;
 }
+
 .p-action-btn-timeline:hover {
   background: #16a34a;
   color: #ffffff;
@@ -785,8 +848,15 @@
 }
 
 @keyframes pMenuFadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .p-menu-item {
@@ -814,6 +884,7 @@
 .p-menu-item.danger-item {
   color: #dc2626;
 }
+
 .p-menu-item.danger-item:hover {
   background: #fee2e2;
   color: #991b1b;
@@ -1042,12 +1113,35 @@
   flex-shrink: 0;
 }
 
-.patient-kpi-icon.blue { background-color: #eff6ff; color: #2563eb; }
-.patient-kpi-icon.green { background-color: #f0fdf4; color: #16a34a; }
-.patient-kpi-icon.indigo { background-color: #eef2ff; color: #4f46e5; }
-.patient-kpi-icon.teal { background-color: #f0fdfa; color: #0d9488; }
-.patient-kpi-icon.purple { background-color: #faf5ff; color: #9333ea; }
-.patient-kpi-icon.amber { background-color: #fffbeb; color: #d97706; }
+.patient-kpi-icon.blue {
+  background-color: #eff6ff;
+  color: #2563eb;
+}
+
+.patient-kpi-icon.green {
+  background-color: #f0fdf4;
+  color: #16a34a;
+}
+
+.patient-kpi-icon.indigo {
+  background-color: #eef2ff;
+  color: #4f46e5;
+}
+
+.patient-kpi-icon.teal {
+  background-color: #f0fdfa;
+  color: #0d9488;
+}
+
+.patient-kpi-icon.purple {
+  background-color: #faf5ff;
+  color: #9333ea;
+}
+
+.patient-kpi-icon.amber {
+  background-color: #fffbeb;
+  color: #d97706;
+}
 
 .patient-kpi-info {
   display: flex;
@@ -1123,6 +1217,12 @@
   color: #0891b2;
 }
 
+.assignment-letter-badge.is-assigned.hospital {
+  background-color: #fef2f2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+
 .assignment-letter-badge.is-assigned.physio {
   background-color: #ecfdf5;
   border-color: #10b981;
@@ -1191,5 +1291,3 @@
   display: inline-flex;
   align-items: center;
 }
-
-

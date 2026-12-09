@@ -178,8 +178,8 @@ export default function OmcafMembers() {
     page: 1,
   });
 
-  // Staff Referral Campaign Report modal
-  const [staffRefOpen, setStaffRefOpen] = useState(false);
+  // Active main tab ("members" | "staff_referrals")
+  const [activeSectionTab, setActiveSectionTab] = useState("members");
   const [staffRefLoading, setStaffRefLoading] = useState(false);
   const [staffRefSummary, setStaffRefSummary] = useState(null);
   const [staffRefRows, setStaffRefRows] = useState([]);
@@ -356,12 +356,12 @@ export default function OmcafMembers() {
   }, []);
 
   useEffect(() => {
-    if (!staffRefOpen) return;
+    if (activeSectionTab !== "staff_referrals") return;
     const t = setTimeout(() => {
       loadStaffReferrals(staffRefFilters);
     }, 250);
     return () => clearTimeout(t);
-  }, [staffRefOpen, staffRefFilters, loadStaffReferrals]);
+  }, [activeSectionTab, staffRefFilters, loadStaffReferrals]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -758,13 +758,6 @@ export default function OmcafMembers() {
           </button>
           <button
             type="button"
-            className="btn btn-outline-info btn-sm"
-            onClick={() => setStaffRefOpen(true)}
-          >
-            <i className="fa fa-users me-1" /> Staff Referrals
-          </button>
-          <button
-            type="button"
             className="btn btn-outline-primary btn-sm"
             onClick={() => {
               setQrResult(null);
@@ -793,6 +786,26 @@ export default function OmcafMembers() {
         </div>
       </div>
 
+      {/* Section Tabs (matching Hospital Commission) */}
+      <div className="omcaf-section-tabs">
+        <button
+          type="button"
+          className={`omcaf-section-tab-btn ${activeSectionTab === "members" ? "active" : ""}`}
+          onClick={() => setActiveSectionTab("members")}
+        >
+          <i className="fa fa-id-card" /> OMCAF Members
+        </button>
+        <button
+          type="button"
+          className={`omcaf-section-tab-btn ${activeSectionTab === "staff_referrals" ? "active" : ""}`}
+          onClick={() => setActiveSectionTab("staff_referrals")}
+        >
+          <i className="fa fa-users" /> Staff Referrals
+        </button>
+      </div>
+
+      {activeSectionTab === "members" && (
+        <>
       {/* Dashboard Stats */}
       <div className="omcaf-stats-grid">
         <div className="omcaf-stat-card">
@@ -843,7 +856,7 @@ export default function OmcafMembers() {
         <div
           className="omcaf-stat-card"
           style={{ cursor: "pointer" }}
-          onClick={() => setStaffRefOpen(true)}
+          onClick={() => setActiveSectionTab("staff_referrals")}
           title="View Staff Referral Campaign Report"
         >
           <span className="omcaf-stat-label">Staff Referrals</span>
@@ -1189,6 +1202,164 @@ export default function OmcafMembers() {
           </div>
         </div>
       </div>
+        </>
+      )}
+
+      {activeSectionTab === "staff_referrals" && (
+        <div className="omcaf-table-card p-3 mb-3">
+          <div className="d-flex align-items-center justify-content-between mb-3">
+            <h5 className="mb-0 fw-bold">
+              Staff Referral Campaign Report (INR 50 / Member)
+            </h5>
+          </div>
+
+          {staffRefSummary && (
+            <div className="omcaf-stats-grid mb-3">
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Reward / Member</span>
+                <span className="omcaf-stat-value">
+                  {staffRefSummary.currency || "INR"} {formatAmount(staffRefSummary.reward_per_member ?? 50)}
+                </span>
+              </div>
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Total Staff</span>
+                <span className="omcaf-stat-value">
+                  {staffRefSummary.total_staff_count ?? 0}
+                </span>
+              </div>
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Referred Members</span>
+                <span className="omcaf-stat-value text-primary">
+                  {staffRefSummary.total_referred_members ?? 0}
+                </span>
+              </div>
+              <div className="omcaf-stat-card">
+                <span className="omcaf-stat-label">Total Reward Payable</span>
+                <span className="omcaf-stat-value text-success">
+                  {staffRefSummary.currency || "INR"} {formatAmount(staffRefSummary.total_reward_payable ?? 0)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="row g-2 mb-3">
+            <div className="col-md-4">
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Search staff name..."
+                value={staffRefFilters.search}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, search: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-md-3">
+              <select
+                className="form-select form-select-sm"
+                value={staffRefFilters.workflow_status}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, workflow_status: e.target.value }))
+                }
+              >
+                <option value="all">All Statuses</option>
+                {allowedStatuses.map((st) => (
+                  <option key={st} value={st}>
+                    {formatLabel(st)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-2">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={staffRefFilters.date_from}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, date_from: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-md-2">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={staffRefFilters.date_to}
+                onChange={(e) =>
+                  setStaffRefFilters((p) => ({ ...p, date_to: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-md-1">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm w-100"
+                title="Refresh"
+                onClick={() => loadStaffReferrals(staffRefFilters)}
+              >
+                <i className={`fa fa-refresh ${staffRefLoading ? "fa-spin" : ""}`} />
+              </button>
+            </div>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-sm table-bordered mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Staff ID</th>
+                  <th>Staff Name</th>
+                  <th>Referred Members</th>
+                  <th>Reward / Member</th>
+                  <th>Total Reward</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {staffRefLoading ? (
+                  <tr>
+                    <td colSpan={6} className="text-center py-4 text-muted">
+                      <i className="fa fa-spinner fa-spin me-2" /> Loading staff referrals...
+                    </td>
+                  </tr>
+                ) : staffRefRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="text-center py-4 text-muted">
+                      No staff referral records found.
+                    </td>
+                  </tr>
+                ) : (
+                  staffRefRows.map((row, idx) => (
+                    <tr key={`${row.referred_by_staff_id}-${idx}`}>
+                      <td>#{row.referred_by_staff_id}</td>
+                      <td className="fw-semibold">{row.referred_by_name || "—"}</td>
+                      <td className="fw-semibold text-primary">{row.members_count ?? 0}</td>
+                      <td>
+                        {row.currency || "INR"} {formatAmount(row.reward_per_member ?? 50)}
+                      </td>
+                      <td className="fw-semibold text-success">
+                        {row.currency || "INR"} {formatAmount(row.total_reward_amount ?? 0)}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-outline-primary py-0 px-2"
+                          style={{ fontSize: "11.5px" }}
+                          onClick={() => {
+                            updateFilter("referred_by_staff_id", String(row.referred_by_staff_id || ""));
+                            setActiveSectionTab("members");
+                          }}
+                        >
+                          View Members
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Member Full Details & Actions Modal */}
       <Dialog
@@ -2364,177 +2535,6 @@ export default function OmcafMembers() {
               )}
             </button>
           </DialogActions>
-      </Dialog>
-
-      {/* Staff Referral Campaign Report Modal (INR 50 / Member) */}
-      <Dialog
-        className="omcaf-dialog"
-        open={staffRefOpen}
-        onClose={() => setStaffRefOpen(false)}
-        maxWidth="md"
-        fullWidth
-        scroll="paper"
-      >
-        <DialogTitle className="d-flex align-items-center justify-content-between py-2 px-3">
-          <strong>Staff Referral Campaign Report (INR 50 / Member)</strong>
-          <button
-            type="button"
-            className="btn-close"
-            style={{ fontSize: "12px" }}
-            onClick={() => setStaffRefOpen(false)}
-            aria-label="Close"
-          />
-        </DialogTitle>
-        <DialogContent dividers>
-          {staffRefSummary && (
-            <div className="omcaf-stats-grid mb-3">
-              <div className="omcaf-stat-card">
-                <span className="omcaf-stat-label">Reward / Member</span>
-                <span className="omcaf-stat-value">
-                  {staffRefSummary.currency || "INR"} {formatAmount(staffRefSummary.reward_per_member ?? 50)}
-                </span>
-              </div>
-              <div className="omcaf-stat-card">
-                <span className="omcaf-stat-label">Total Staff</span>
-                <span className="omcaf-stat-value">
-                  {staffRefSummary.total_staff_count ?? 0}
-                </span>
-              </div>
-              <div className="omcaf-stat-card">
-                <span className="omcaf-stat-label">Referred Members</span>
-                <span className="omcaf-stat-value text-primary">
-                  {staffRefSummary.total_referred_members ?? 0}
-                </span>
-              </div>
-              <div className="omcaf-stat-card">
-                <span className="omcaf-stat-label">Total Reward Payable</span>
-                <span className="omcaf-stat-value text-success">
-                  {staffRefSummary.currency || "INR"} {formatAmount(staffRefSummary.total_reward_payable ?? 0)}
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className="row g-2 mb-3">
-            <div className="col-md-4">
-              <input
-                type="text"
-                className="form-control form-control-sm"
-                placeholder="Search staff name..."
-                value={staffRefFilters.search}
-                onChange={(e) =>
-                  setStaffRefFilters((p) => ({ ...p, search: e.target.value }))
-                }
-              />
-            </div>
-            <div className="col-md-3">
-              <select
-                className="form-select form-select-sm"
-                value={staffRefFilters.workflow_status}
-                onChange={(e) =>
-                  setStaffRefFilters((p) => ({ ...p, workflow_status: e.target.value }))
-                }
-              >
-                <option value="all">All Statuses</option>
-                {allowedStatuses.map((st) => (
-                  <option key={st} value={st}>
-                    {formatLabel(st)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-md-2">
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                value={staffRefFilters.date_from}
-                onChange={(e) =>
-                  setStaffRefFilters((p) => ({ ...p, date_from: e.target.value }))
-                }
-              />
-            </div>
-            <div className="col-md-2">
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                value={staffRefFilters.date_to}
-                onChange={(e) =>
-                  setStaffRefFilters((p) => ({ ...p, date_to: e.target.value }))
-                }
-              />
-            </div>
-            <div className="col-md-1">
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm w-100"
-                title="Refresh"
-                onClick={() => loadStaffReferrals(staffRefFilters)}
-              >
-                <i className={`fa fa-refresh ${staffRefLoading ? "fa-spin" : ""}`} />
-              </button>
-            </div>
-          </div>
-
-          <div className="table-responsive">
-            <table className="table table-sm table-bordered mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th>Staff ID</th>
-                  <th>Staff Name</th>
-                  <th>Referred Members</th>
-                  <th>Reward / Member</th>
-                  <th>Total Reward</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {staffRefLoading ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-4 text-muted">
-                      <i className="fa fa-spinner fa-spin me-2" /> Loading staff referrals...
-                    </td>
-                  </tr>
-                ) : staffRefRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-4 text-muted">
-                      No staff referral records found.
-                    </td>
-                  </tr>
-                ) : (
-                  staffRefRows.map((row, idx) => (
-                    <tr key={`${row.referred_by_staff_id}-${idx}`}>
-                      <td>#{row.referred_by_staff_id}</td>
-                      <td className="fw-semibold">{row.referred_by_name || "—"}</td>
-                      <td className="fw-semibold text-primary">{row.members_count ?? 0}</td>
-                      <td>
-                        {row.currency || "INR"} {formatAmount(row.reward_per_member ?? 50)}
-                      </td>
-                      <td className="fw-semibold text-success">
-                        {row.currency || "INR"} {formatAmount(row.total_reward_amount ?? 0)}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-xs btn-outline-primary py-0 px-2"
-                          style={{ fontSize: "11.5px" }}
-                          onClick={() => {
-                            updateFilter("referred_by_staff_id", String(row.referred_by_staff_id || ""));
-                            setStaffRefOpen(false);
-                          }}
-                        >
-                          View Members
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setStaffRefOpen(false)}>Close</Button>
-        </DialogActions>
       </Dialog>
         </div>
       </div>
