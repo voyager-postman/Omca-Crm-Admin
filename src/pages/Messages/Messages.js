@@ -715,6 +715,74 @@ const extractAttachmentInfo = (msg = {}) => {
   };
 };
 
+const extractAllAttachments = (msg = {}) => {
+  const rawList =
+    Array.isArray(msg.attachments) && msg.attachments.length > 0
+      ? msg.attachments
+      : Array.isArray(msg.files) && msg.files.length > 0
+        ? msg.files
+        : msg.attachment
+          ? [msg.attachment]
+          : msg.attachmentUrl
+            ? [msg.attachmentUrl]
+            : [];
+
+  return rawList
+    .map((item) => {
+      if (!item) return null;
+      if (typeof item === "string") {
+        const name = item.split("/").pop()?.split("?")[0] || "Attachment";
+        return { url: item, name, type: "", size: null };
+      }
+      if (typeof item === "object") {
+        const url =
+          item.url ||
+          item.path ||
+          item.file ||
+          item.filePath ||
+          item.filename ||
+          item.fileName ||
+          item.location ||
+          item.src ||
+          "";
+        if (!url) return null;
+        const name =
+          item.name ||
+          item.originalname ||
+          item.originalName ||
+          item.fileName ||
+          item.filename ||
+          String(url).split("/").pop()?.split("?")[0] ||
+          "Attachment";
+        const type = item.mimetype || item.mimeType || item.type || "";
+        const size = item.size || item.fileSize || null;
+        return { url, name, type, size };
+      }
+      return null;
+    })
+    .filter(Boolean);
+};
+
+const getEmojiOnlyStyle = (text) => {
+  const trimmed = String(text || "").trim();
+  if (!trimmed) return null;
+  const compact = trimmed.replace(/\s+/g, "");
+  if (!/\p{Extended_Pictographic}/u.test(compact)) return null;
+  const emojiOnlyRegex = /^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\p{Emoji_Modifier})+$/u;
+  if (!emojiOnlyRegex.test(compact)) return null;
+
+  let count = 0;
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    count = Array.from(seg.segment(compact)).length;
+  } else {
+    count = Array.from(compact.replace(/[\uFE0F\u200D]/g, "")).length;
+  }
+  if (count === 1) return { fontSize: "42px", lineHeight: 1.15, padding: "2px 0" };
+  if (count >= 2 && count <= 3) return { fontSize: "30px", lineHeight: 1.2, padding: "2px 0" };
+  return null;
+};
+
 const normalizeMessage = (raw = {}, crmUserId) => {
   const msg = unwrapRawMessage(raw);
   const senderId = String(
@@ -746,6 +814,7 @@ const normalizeMessage = (raw = {}, crmUserId) => {
 
   const { attachment, attachmentName, attachmentType, attachmentSize } =
     extractAttachmentInfo(msg);
+  const attachments = extractAllAttachments(msg);
 
   const isGroup = !!(
     msg.isGroup ||
@@ -873,6 +942,7 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     deletedBy: msg.deletedBy || null,
     callInfo,
     attachment: isDeleted ? null : attachment,
+    attachments: isDeleted ? [] : attachments,
     attachmentName,
     attachmentType,
     attachmentSize,
@@ -1090,8 +1160,7 @@ export default function Messages() {
   const [mentionLoading, setMentionLoading] = useState(false);
   const [mentionActiveIdx, setMentionActiveIdx] = useState(0);
   const [selectedMentions, setSelectedMentions] = useState([]);
-  const [attachmentFile, setAttachmentFile] = useState(null);
-  const [attachmentPreview, setAttachmentPreview] = useState(null);
+  const [attachmentFiles, setAttachmentFiles] = useState([]); // [{ file, previewUrl }]
   const [search, setSearch] = useState("");
   const [chatFilterTab, setChatFilterTab] = useState("all"); // 'all' | 'direct' | 'groups'
   const [listLoading, setListLoading] = useState(true);
@@ -1204,6 +1273,15 @@ export default function Messages() {
   const [candidateType, setCandidateType] = useState("all"); // 'all' | 'staff' | 'patient'
   const [isGroupInfoOpen, setIsGroupInfoOpen] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
+  const [lightboxGallery, setLightboxGallery] = useState({ images: [], index: 0 });
+
+  const openLightbox = (url, galleryUrls = [], idx = 0) => {
+    setLightboxImage(url);
+    setLightboxGallery({
+      images: Array.isArray(galleryUrls) && galleryUrls.length > 0 ? galleryUrls : [url],
+      index: idx,
+    });
+  };
 
   // Create Group Form state
   const [newGroupName, setNewGroupName] = useState("");
@@ -1745,32 +1823,63 @@ export default function Messages() {
 
   const startChatWithPatient = startChatWithUser;
 
-  // File Attachment selection handler
+  // File Attachment selection handler (supports up to 10 files per message)
   const handleAttachmentChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = Array.from(e.target.files || []);
+    if (picked.length === 0) return;
 
-    // Max 25MB check
-    if (file.size > 25 * 1024 * 1024) {
-      toast.error("File size must be under 25MB");
-      return;
+    const validItems = [];
+    for (const file of picked) {
+      if (file.size > 25 * 1024 * 1024) {
+        toast.error(`"${file.name}" exceeds 25MB limit`);
+        continue;
+      }
+      validItems.push({
+        file,
+        previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+      });
     }
 
-    setAttachmentFile(file);
-    if (file.type.startsWith("image/")) {
-      const previewUrl = URL.createObjectURL(file);
-      setAttachmentPreview(previewUrl);
-    } else {
-      setAttachmentPreview(null);
+    if (validItems.length === 0) return;
+
+    setAttachmentFiles((prev) => {
+      const combined = [...prev, ...validItems];
+      if (combined.length > 10) {
+        toast.warning("Maximum 10 files allowed per message");
+        combined.slice(10).forEach((item) => {
+          if (item.previewUrl?.startsWith("blob:")) {
+            URL.revokeObjectURL(item.previewUrl);
+          }
+        });
+        return combined.slice(0, 10);
+      }
+      return combined;
+    });
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
   };
 
-  const handleClearAttachment = () => {
-    if (attachmentPreview && attachmentPreview.startsWith("blob:")) {
-      URL.revokeObjectURL(attachmentPreview);
+  const handleRemoveAttachmentAt = (index) => {
+    setAttachmentFiles((prev) => {
+      const target = prev[index];
+      if (target?.previewUrl?.startsWith("blob:")) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const handleClearAttachment = (revokeBlobs = true) => {
+    if (revokeBlobs) {
+      attachmentFiles.forEach((item) => {
+        if (item.previewUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      });
     }
-    setAttachmentFile(null);
-    setAttachmentPreview(null);
+    setAttachmentFiles([]);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -3535,10 +3644,12 @@ export default function Messages() {
   const handleSend = async (e) => {
     e?.preventDefault?.();
     const text = draft.trim();
-    const file = attachmentFile;
+    const pendingItems = [...attachmentFiles];
+    const files = pendingItems.map((item) => item.file).filter(Boolean);
+    const firstFile = files[0] || null;
 
     if (
-      (!text && !file) ||
+      (!text && files.length === 0) ||
       !activeChat?.chatId ||
       sending ||
       sendingRef.current ||
@@ -3564,19 +3675,27 @@ export default function Messages() {
     setSelectedMentions([]);
     setMentionPopupOpen(false);
     setShowEmojiPicker(false);
-    handleClearAttachment();
+    handleClearAttachment(false);
 
     const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const optimisticAttachments = pendingItems.map((item) => ({
+      url: item.previewUrl || URL.createObjectURL(item.file),
+      name: item.file.name,
+      type: item.file.type,
+      size: item.file.size,
+    }));
 
     const optimistic = normalizeMessage(
       {
         _id: localId,
         chatId: activeChat.chatId,
         message: text,
-        attachment: attachmentPreview || (file ? URL.createObjectURL(file) : null),
-        attachmentName: file?.name,
-        attachmentType: file?.type,
-        attachmentSize: file?.size,
+        attachment: optimisticAttachments[0]?.url || null,
+        attachments: optimisticAttachments,
+        attachmentName: firstFile?.name,
+        attachmentType: firstFile?.type,
+        attachmentSize: firstFile?.size,
         senderUserId: crmUserId,
         senderName: "You",
         createdAt: new Date().toISOString(),
@@ -3594,7 +3713,13 @@ export default function Messages() {
       return [
         {
           ...activeChat,
-          lastMessage: text || (file ? "📎 Attachment" : ""),
+          lastMessage:
+            text ||
+            (files.length > 1
+              ? `📎 ${files.length} Attachments`
+              : files.length === 1
+                ? "📎 Attachment"
+                : ""),
           lastMessageAt: optimistic.createdAt,
           unreadCount: 0,
         },
@@ -3604,13 +3729,13 @@ export default function Messages() {
     scrollToBottom();
 
     try {
-      // If uploading an attachment, send via multipart/form-data REST API
-      if (file) {
+      // If uploading attachment(s), send via multipart/form-data REST API
+      if (files.length > 0) {
         const restResult = await sendChatMessageRest({
           message: text,
           chatId: activeChat.chatId,
           contactUserId: activeChat.otherUser?.userId,
-          attachment: file,
+          attachments: files,
           mentions: mentionPayload,
           mentionedUserIds: mentionedUserIdsPayload,
           sendWhatsApp: sendAlsoWhatsApp,
@@ -3628,9 +3753,9 @@ export default function Messages() {
         const confirmed = normalizeMessage(
           {
             ...confirmedRaw,
-            attachmentName: confirmedRaw.attachmentName || file?.name,
-            attachmentType: confirmedRaw.attachmentType || file?.type,
-            attachmentSize: confirmedRaw.attachmentSize || file?.size,
+            attachmentName: confirmedRaw.attachmentName || firstFile?.name,
+            attachmentType: confirmedRaw.attachmentType || firstFile?.type,
+            attachmentSize: confirmedRaw.attachmentSize || firstFile?.size,
             message: confirmedRaw.message || text,
             chatId: activeChat.chatId,
             senderUserId: crmUserId,
@@ -3703,7 +3828,7 @@ export default function Messages() {
       toast.error(errMsg);
       setMessages((prev) => prev.filter((m) => m._id !== localId));
       setDraft(text);
-      if (file) setAttachmentFile(file);
+      if (pendingItems.length > 0) setAttachmentFiles(pendingItems);
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -4810,13 +4935,6 @@ export default function Messages() {
                             (!activeChat.isGroup ? activeChat.otherUser?.image : null)
                           : null;
 
-                        const isImage = !isCallEvent && isImageAttachment(
-                          msg.attachment,
-                          msg.attachmentType,
-                          msg.attachmentName,
-                        );
-                        const fileUrl = !isCallEvent ? resolveAttachmentUrl(msg.attachment) : "";
-
                         return (
                           <React.Fragment key={msg._id || `chat-item-${idx}`}>
                             {showDateDivider && (
@@ -4882,60 +5000,192 @@ export default function Messages() {
                                     </div>
                                   )}
                                   <div className="crm-chat-bubble-and-actions">
-                                <div className="crm-chat-bubble">
+                                {(() => {
+                                  const hasAtt =
+                                    (Array.isArray(msg.attachments) && msg.attachments.length > 0) ||
+                                    Boolean(msg.attachment);
+                                  const isEmojiOnly =
+                                    !msg.isDeleted &&
+                                    editingMessageId !== msg._id &&
+                                    !hasAtt &&
+                                    Boolean(getEmojiOnlyStyle(msg.message));
+                                  const isMediaOnly =
+                                    !msg.isDeleted &&
+                                    editingMessageId !== msg._id &&
+                                    hasAtt &&
+                                    !String(msg.message || "").trim();
+                                  const hasMediaCaption =
+                                    !msg.isDeleted &&
+                                    editingMessageId !== msg._id &&
+                                    hasAtt &&
+                                    Boolean(String(msg.message || "").trim());
+                                  const bubbleClass = [
+                                    "crm-chat-bubble",
+                                    isEmojiOnly ? "is-emoji-only" : "",
+                                    isMediaOnly ? "is-media-only" : "",
+                                    hasMediaCaption ? "has-media-caption" : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" ");
+                                  return (
+                                <div className={bubbleClass}>
 
-                                  {/* Attachment Card / Image */}
-                                  {msg.attachment && (
-                                    <div className="crm-chat-attachment-box">
-                                      {isImage ? (
-                                        <div
-                                          className="crm-chat-attachment-image-wrap"
-                                          onClick={() => setLightboxImage(fileUrl)}
-                                          title="Click to enlarge"
-                                        >
-                                          <img
-                                            src={fileUrl}
-                                            alt={msg.attachmentName || "Attachment"}
-                                            className="crm-chat-attachment-image"
-                                          />
-                                          <div className="crm-chat-attachment-overlay">
-                                            <i className="fa fa-search-plus" />
+                                  {/* Attachments (Single or Multi-file Gallery) */}
+                                  {(() => {
+                                    const msgFiles =
+                                      Array.isArray(msg.attachments) && msg.attachments.length > 0
+                                        ? msg.attachments
+                                        : msg.attachment
+                                          ? [
+                                              {
+                                                url: msg.attachment,
+                                                name: msg.attachmentName || "Attached Document",
+                                                type: msg.attachmentType || "",
+                                                size: msg.attachmentSize || null,
+                                              },
+                                            ]
+                                          : [];
+                                    if (msgFiles.length === 0 || isCallEvent) return null;
+                                    const imageFiles = msgFiles.filter((att) =>
+                                      isImageAttachment(att.url, att.type, att.name),
+                                    );
+                                    const docFiles = msgFiles.filter(
+                                      (att) => !isImageAttachment(att.url, att.type, att.name),
+                                    );
+                                    const allImgUrls = imageFiles.map((att) =>
+                                      resolveAttachmentUrl(att.url),
+                                    );
+                                    const visibleImages = imageFiles.slice(0, 4);
+                                    const extraCount = imageFiles.length - 4;
+
+                                    return (
+                                      <div
+                                        className="crm-chat-attachment-box"
+                                        style={{
+                                          display: "flex",
+                                          flexDirection: "column",
+                                          gap: "6px",
+                                        }}
+                                      >
+                                        {imageFiles.length === 1 && (
+                                          <div
+                                            className="crm-chat-attachment-image-wrap"
+                                            onClick={() => openLightbox(allImgUrls[0], allImgUrls, 0)}
+                                            title="Click to enlarge"
+                                          >
+                                            <img
+                                              src={allImgUrls[0]}
+                                              alt={imageFiles[0].name || "Attachment"}
+                                              className="crm-chat-attachment-image"
+                                            />
+                                            <div className="crm-chat-attachment-overlay">
+                                              <i className="fa fa-search-plus" />
+                                            </div>
                                           </div>
-                                        </div>
-                                      ) : (
-                                        <a
-                                          href={fileUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          download
-                                          className="crm-chat-file-card"
-                                        >
-                                          <i
-                                            className={`crm-chat-file-icon ${getFileIcon(
-                                              msg.attachment,
-                                              msg.attachmentType,
-                                              msg.attachmentName,
-                                            )}`}
-                                          />
-                                          <div className="crm-chat-file-info">
-                                            <span className="crm-chat-file-name">
-                                              {msg.attachmentName ||
-                                                "Attached Document"}
-                                            </span>
-                                            <span className="crm-chat-file-action">
-                                              <i className="fa fa-download" />{" "}
-                                              Download
-                                              {msg.attachmentSize
-                                                ? ` (${formatFileSize(
-                                                  msg.attachmentSize,
-                                                )})`
-                                                : ""}
-                                            </span>
+                                        )}
+
+                                        {imageFiles.length >= 2 && (
+                                          <div
+                                            className="crm-chat-media-album"
+                                            style={{
+                                              display: "grid",
+                                              gridTemplateColumns: "repeat(2, 1fr)",
+                                              gap: "4px",
+                                              width: "248px",
+                                              maxWidth: "100%",
+                                            }}
+                                          >
+                                            {visibleImages.map((att, imgIdx) => {
+                                              const attUrl = allImgUrls[imgIdx];
+                                              const isLastWithExtra = imgIdx === 3 && extraCount > 0;
+                                              const spanFull = imageFiles.length === 3 && imgIdx === 2;
+                                              return (
+                                                <div
+                                                  key={`${attUrl}-${imgIdx}`}
+                                                  onClick={() => openLightbox(attUrl, allImgUrls, imgIdx)}
+                                                  title={
+                                                    isLastWithExtra
+                                                      ? `View all ${imageFiles.length} images`
+                                                      : "Click to enlarge"
+                                                  }
+                                                  style={{
+                                                    position: "relative",
+                                                    height: "110px",
+                                                    borderRadius: "8px",
+                                                    overflow: "hidden",
+                                                    cursor: "pointer",
+                                                    backgroundColor: "#0f172a",
+                                                    gridColumn: spanFull ? "span 2" : undefined,
+                                                  }}
+                                                >
+                                                  <img
+                                                    src={attUrl}
+                                                    alt={att.name || "Attachment"}
+                                                    style={{
+                                                      width: "100%",
+                                                      height: "100%",
+                                                      objectFit: "cover",
+                                                      display: "block",
+                                                    }}
+                                                  />
+                                                  {isLastWithExtra && (
+                                                    <div
+                                                      style={{
+                                                        position: "absolute",
+                                                        inset: 0,
+                                                        background: "rgba(15, 23, 42, 0.58)",
+                                                        color: "#ffffff",
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        justifyContent: "center",
+                                                        fontSize: "20px",
+                                                        fontWeight: 700,
+                                                      }}
+                                                    >
+                                                      +{extraCount}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              );
+                                            })}
                                           </div>
-                                        </a>
-                                      )}
-                                    </div>
-                                  )}
+                                        )}
+
+                                        {docFiles.map((att, docIdx) => {
+                                          const attUrl = resolveAttachmentUrl(att.url);
+                                          return (
+                                            <a
+                                              key={`${attUrl}-${docIdx}`}
+                                              href={attUrl}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              download
+                                              className="crm-chat-file-card"
+                                            >
+                                              <i
+                                                className={`crm-chat-file-icon ${getFileIcon(
+                                                  att.url,
+                                                  att.type,
+                                                  att.name,
+                                                )}`}
+                                              />
+                                              <div className="crm-chat-file-info">
+                                                <span className="crm-chat-file-name">
+                                                  {att.name || "Attached Document"}
+                                                </span>
+                                                <span className="crm-chat-file-action">
+                                                  <i className="fa fa-download" /> Download
+                                                  {att.size
+                                                    ? ` (${formatFileSize(att.size)})`
+                                                    : ""}
+                                                </span>
+                                              </div>
+                                            </a>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  })()}
 
                                   {/* Text / Deleted / Inline Edit */}
                                   {msg.isDeleted ? (
@@ -4992,16 +5242,22 @@ export default function Messages() {
                                       </div>
                                     </div>
                                   ) : (
-                                    msg.message && (
-                                      <p>
-                                        {renderMessageWithMentions(
-                                          msg.message,
-                                          msg.mentions,
-                                          msg.mine,
-                                          crmUserId,
-                                        )}
-                                      </p>
-                                    )
+                                    msg.message && (() => {
+                                      const hasAtt =
+                                        (Array.isArray(msg.attachments) && msg.attachments.length > 0) ||
+                                        Boolean(msg.attachment);
+                                      const emojiStyle = !hasAtt ? getEmojiOnlyStyle(msg.message) : null;
+                                      return (
+                                        <p style={emojiStyle || undefined}>
+                                          {renderMessageWithMentions(
+                                            msg.message,
+                                            msg.mentions,
+                                            msg.mine,
+                                            crmUserId,
+                                          )}
+                                        </p>
+                                      );
+                                    })()
                                   )}
 
                                   <div className="crm-chat-meta">
@@ -5033,6 +5289,8 @@ export default function Messages() {
                                     )}
                                   </div>
                                 </div>
+                                  );
+                                })()}
 
                                 {msg._id &&
                                   !String(msg._id).startsWith("local-") &&
@@ -5253,46 +5511,56 @@ export default function Messages() {
                       )}
 
                       {/* Attachment Preview */}
-                      {attachmentFile && (
-                        <div className="crm-chat-attachment-preview">
-                          {attachmentPreview ? (
-                            <img
-                              src={attachmentPreview}
-                              alt="Preview"
-                              className="crm-chat-attachment-preview-thumb"
-                            />
-                          ) : (
-                            <div className="crm-chat-attachment-preview-icon">
-                              <i
-                                className={getFileIcon(
-                                  attachmentFile.name,
-                                  attachmentFile.type,
-                                )}
-                              />
+                      {attachmentFiles.length > 0 && (
+                        <div className="d-flex flex-wrap gap-2 px-3 py-2 border-top bg-light" style={{ maxHeight: "140px", overflowY: "auto" }}>
+                          {attachmentFiles.map((item, idx) => (
+                            <div
+                              key={`${item.file.name}-${idx}`}
+                              className="crm-chat-attachment-preview m-0"
+                              style={{ padding: "6px 10px", maxWidth: "240px" }}
+                            >
+                              {item.previewUrl ? (
+                                <img
+                                  src={item.previewUrl}
+                                  alt="Preview"
+                                  className="crm-chat-attachment-preview-thumb"
+                                />
+                              ) : (
+                                <div className="crm-chat-attachment-preview-icon">
+                                  <i
+                                    className={getFileIcon(
+                                      item.file.name,
+                                      item.file.type,
+                                    )}
+                                  />
+                                </div>
+                              )}
+                              <div className="crm-chat-attachment-preview-meta">
+                                <div className="crm-chat-attachment-preview-name">
+                                  {item.file.name}
+                                </div>
+                                <div className="crm-chat-attachment-preview-size">
+                                  {formatFileSize(item.file.size)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="crm-chat-attachment-remove-btn"
+                                onClick={() => handleRemoveAttachmentAt(idx)}
+                                title="Remove attachment"
+                              >
+                                <i className="fa fa-times" />
+                              </button>
                             </div>
-                          )}
-                          <div className="crm-chat-attachment-preview-meta">
-                            <div className="crm-chat-attachment-preview-name">
-                              {attachmentFile.name}
-                            </div>
-                            <div className="crm-chat-attachment-preview-size">
-                              {formatFileSize(attachmentFile.size)}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="crm-chat-attachment-remove-btn"
-                            onClick={handleClearAttachment}
-                            title="Remove attachment"
-                          >
-                            <i className="fa fa-times" />
-                          </button>
+                          ))}
                         </div>
                       )}
 
                       <form className="crm-chat-composer" onSubmit={handleSend}>
                         <input
                           type="file"
+                          multiple
+                          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
                           ref={fileInputRef}
                           style={{ display: "none" }}
                           onChange={handleAttachmentChange}
@@ -5323,7 +5591,7 @@ export default function Messages() {
                           ref={draftInputRef}
                           type="text"
                           placeholder={
-                            attachmentFile
+                            attachmentFiles.length > 0
                               ? "Add a caption (optional)…"
                               : activeChat?.isGroup
                                 ? "Type a message… (use @ to mention)"
@@ -5354,7 +5622,7 @@ export default function Messages() {
                           type="submit"
                           className="crm-chat-send-btn"
                           onMouseDown={(e) => e.preventDefault()}
-                          disabled={(!draft.trim() && !attachmentFile) || sending}
+                          disabled={(!draft.trim() && attachmentFiles.length === 0) || sending}
                           title="Send"
                         >
                           {sending ? (
@@ -6403,6 +6671,38 @@ export default function Messages() {
             className="crm-chat-lightbox-actions"
             onClick={(e) => e.stopPropagation()}
           >
+            {lightboxGallery.images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="crm-chat-lightbox-btn border-0"
+                  onClick={() => {
+                    const nextIdx =
+                      (lightboxGallery.index - 1 + lightboxGallery.images.length) %
+                      lightboxGallery.images.length;
+                    setLightboxGallery((p) => ({ ...p, index: nextIdx }));
+                    setLightboxImage(lightboxGallery.images[nextIdx]);
+                  }}
+                >
+                  <i className="fa fa-chevron-left" /> Prev
+                </button>
+                <span className="text-white small d-flex align-items-center px-2">
+                  {lightboxGallery.index + 1} / {lightboxGallery.images.length}
+                </span>
+                <button
+                  type="button"
+                  className="crm-chat-lightbox-btn border-0"
+                  onClick={() => {
+                    const nextIdx =
+                      (lightboxGallery.index + 1) % lightboxGallery.images.length;
+                    setLightboxGallery((p) => ({ ...p, index: nextIdx }));
+                    setLightboxImage(lightboxGallery.images[nextIdx]);
+                  }}
+                >
+                  Next <i className="fa fa-chevron-right" />
+                </button>
+              </>
+            )}
             <a
               href={lightboxImage}
               target="_blank"

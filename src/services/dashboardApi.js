@@ -1313,3 +1313,32 @@ export const addEnquiryNotes = async (enquiryId, { note, date }) => {
   }
   return body?.data ?? body;
 };
+
+/**
+ * GET /api/patient/:patientId/all-notes
+ * Optional Query Params: ?source=all|lead|enquiry|doctor_review|dashboard|patient|treatment_plan|treatment|guest_house&search=...&page=1&limit=50
+ */
+export const fetchPatientAllNotes = async (
+  patientId,
+  { source = "all", search = "", page = 1, limit = 50 } = {},
+) => {
+  if (!patientId) {
+    throw new Error("Patient ID is required to fetch notes");
+  }
+  const params = { source, page, limit };
+  if (search && String(search).trim()) {
+    params.search = String(search).trim();
+  }
+  const response = await axios.get(
+    `${baseurl}patient/${encodeURIComponent(patientId)}/all-notes`,
+    {
+      params,
+      headers: authHeaders(),
+    },
+  );
+  const body = response.data;
+  if (body?.success === false) {
+    throw new Error(body?.message || "Failed to fetch patient notes");
+  }
+  return body;
+};

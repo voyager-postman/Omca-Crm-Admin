@@ -10,6 +10,8 @@ const participantJoinedListeners = new Set();
 const participantLeftListeners = new Set();
 const participantDeclinedListeners = new Set();
 const mediaToggledListeners = new Set();
+const convertedToGroupListeners = new Set();
+const participantsInvitedListeners = new Set();
 const busyListeners = new Set();
 const missedListeners = new Set();
 const errorListeners = new Set();
@@ -34,6 +36,8 @@ const handleParticipantJoined = (payload) => notify(participantJoinedListeners, 
 const handleParticipantLeft = (payload) => notify(participantLeftListeners, payload);
 const handleParticipantDeclined = (payload) => notify(participantDeclinedListeners, payload);
 const handleMediaToggled = (payload) => notify(mediaToggledListeners, payload);
+const handleConvertedToGroup = (payload) => notify(convertedToGroupListeners, payload);
+const handleParticipantsInvited = (payload) => notify(participantsInvitedListeners, payload);
 const handleBusy = (payload) => notify(busyListeners, payload);
 const handleMissed = (payload) => notify(missedListeners, payload);
 const handleError = (payload) => notify(errorListeners, payload);
@@ -55,6 +59,8 @@ export const bindCallEventListeners = (sock = getSosSocket()) => {
   sock.off("call:participant_left", handleParticipantLeft);
   sock.off("call:participant_declined", handleParticipantDeclined);
   sock.off("call:media_toggled", handleMediaToggled);
+  sock.off("call:converted_to_group", handleConvertedToGroup);
+  sock.off("call:participants_invited", handleParticipantsInvited);
   sock.off("call:busy", handleBusy);
   sock.off("call:missed", handleMissed);
   sock.off("call:error", handleError);
@@ -69,6 +75,8 @@ export const bindCallEventListeners = (sock = getSosSocket()) => {
   sock.on("call:participant_left", handleParticipantLeft);
   sock.on("call:participant_declined", handleParticipantDeclined);
   sock.on("call:media_toggled", handleMediaToggled);
+  sock.on("call:converted_to_group", handleConvertedToGroup);
+  sock.on("call:participants_invited", handleParticipantsInvited);
   sock.on("call:busy", handleBusy);
   sock.on("call:missed", handleMissed);
   sock.on("call:error", handleError);
@@ -149,10 +157,47 @@ export const cancelCall = (callId) => {
 export const endCall = (callId, endForAll = false) => {
   const sock = getSosSocket();
   if (!sock?.connected || !callId) return false;
-  const payload = { callId };
-  if (endForAll) payload.endForAll = true;
-  sock.emit("call:end", payload);
+  sock.emit("call:end", { callId, endForAll: !!endForAll });
   return true;
+};
+
+/**
+ * Add participants to an ongoing 1-on-1 or group call
+ */
+export const addCallParticipants = ({ callId, participantIds = [] } = {}) => {
+  return new Promise((resolve) => {
+    const sock = getSosSocket();
+    if (!sock?.connected || !callId) {
+      resolve({ success: false, fallbackRest: true, message: "Socket not connected" });
+      return;
+    }
+    const ids = (Array.isArray(participantIds) ? participantIds : [participantIds])
+      .map((id) => String(id || "").trim())
+      .filter(Boolean);
+    if (ids.length === 0) {
+      resolve({ success: false, message: "No participants selected" });
+      return;
+    }
+
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ success: false, fallbackRest: true, message: "Socket acknowledgement timeout" });
+      }
+    }, 6000);
+
+    sock.emit(
+      "call:add_participants",
+      { callId, participantIds: ids },
+      (ack) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ack || { success: true, callId });
+      }
+    );
+  });
 };
 
 /**
@@ -215,6 +260,16 @@ export const onCallParticipantDeclined = (fn) => {
 export const onCallMediaToggled = (fn) => {
   mediaToggledListeners.add(fn);
   return () => mediaToggledListeners.delete(fn);
+};
+
+export const onCallConvertedToGroup = (fn) => {
+  convertedToGroupListeners.add(fn);
+  return () => convertedToGroupListeners.delete(fn);
+};
+
+export const onCallParticipantsInvited = (fn) => {
+  participantsInvitedListeners.add(fn);
+  return () => participantsInvitedListeners.delete(fn);
 };
 
 export const onCallBusy = (fn) => {

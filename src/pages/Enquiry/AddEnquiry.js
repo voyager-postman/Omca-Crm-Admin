@@ -337,10 +337,22 @@ export default function AddEnquiry() {
         key !== "patient_Profile" &&
         key !== "patient_relation_id" &&
         key !== "treatingIn" &&
-        key !== "documents"
+        key !== "documents" &&
+        key !== "notes" &&
+        key !== "noteDate"
       ) {
         formData.append(key, values[key]);
       }
+    }
+    if (values.notes && String(values.notes).trim()) {
+      const trimmedNote = String(values.notes).trim();
+      const resolvedNoteDate = values.noteDate
+        ? new Date(values.noteDate).toISOString()
+        : new Date().toISOString();
+      formData.append("notes", trimmedNote);
+      formData.append("note", trimmedNote);
+      formData.append("noteDate", resolvedNoteDate);
+      formData.append("date", resolvedNoteDate);
     }
     if (values.dial_code) {
       formData.append("phoneCode", values.dial_code);
@@ -605,6 +617,8 @@ export default function AddEnquiry() {
                 patient_emergency_dial_code: resolvedLeadInitial?.patient_emergency_dial_code || "",
                 patient_relation_dial_code: resolvedLeadInitial?.patient_relation_dial_code || "",
                 showAttendant: false,
+                notes: resolvedLeadInitial?.notes || "",
+                noteDate: "",
               }}
               validationSchema={basicSchema}
               onSubmit={async (values, { setSubmitting }) => {
@@ -1783,6 +1797,34 @@ export default function AddEnquiry() {
                             )}
                           </div>
                         </div>
+                      </div>
+                    </div>
+                    <div className="col-md-8">
+                      <div className="set-field">
+                        <label>
+                          Notes{" "}
+                          <span className="text-muted fw-normal">(Optional)</span>
+                        </label>
+                        <Field
+                          as="textarea"
+                          rows={2}
+                          className="form-control"
+                          name="notes"
+                          placeholder="Enter optional enquiry notes..."
+                        />
+                      </div>
+                    </div>
+                    <div className="col-md-4">
+                      <div className="set-field">
+                        <label>
+                          Note Date{" "}
+                          <span className="text-muted fw-normal">(Optional)</span>
+                        </label>
+                        <Field
+                          type="datetime-local"
+                          className="form-control"
+                          name="noteDate"
+                        />
                       </div>
                     </div>
                     <div className="col-md-12">

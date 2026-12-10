@@ -15,6 +15,8 @@ import {
   onCallMissed,
   onCallBusy,
   onCallError,
+  onCallConvertedToGroup,
+  onCallParticipantsInvited,
   acceptCall,
   rejectCall,
   cancelCall,
@@ -257,7 +259,8 @@ const GlobalCallNotificationManager = () => {
         token: payload.token,
         callType: payload.callType || "video",
         isGroup: !!payload.isGroup,
-        groupName: payload.groupName,
+        groupId: payload.groupId || incomingCallRef.current?.groupId,
+        groupName: payload.groupName || incomingCallRef.current?.groupName,
         otherUser: payload.otherUser,
         isHost: false,
         chatId: payload.chatId || incomingCallRef.current?.chatId,
@@ -333,6 +336,40 @@ const GlobalCallNotificationManager = () => {
       stopAudio();
       setIncomingCall(null);
       setGlobalOutgoingCall(null);
+    });
+
+    // Call Converted to Group (1-on-1 promoted mid-call)
+    const unsubConvertedToGroup = onCallConvertedToGroup((payload) => {
+      if (!payload?.callId) return;
+      const current = getGlobalActiveCall();
+      if (!current || String(current.callId) !== String(payload.callId)) return;
+      setGlobalActiveCall({
+        ...current,
+        isGroup: true,
+        groupId: payload.groupId || current.groupId,
+        groupName: payload.groupName || current.groupName || "Group Call",
+        members: Array.isArray(payload.participants) ? payload.participants : current.members,
+      });
+    });
+
+    // Participants Invited mid-call
+    const unsubParticipantsInvited = onCallParticipantsInvited((payload) => {
+      if (!payload?.callId) return;
+      const current = getGlobalActiveCall();
+      if (!current || String(current.callId) !== String(payload.callId)) return;
+      if (Array.isArray(payload.participants)) {
+        setGlobalActiveCall({
+          ...current,
+          isGroup: true,
+          members: payload.participants,
+        });
+      }
+      const names = (Array.isArray(payload.invited) ? payload.invited : [])
+        .map((u) => u?.name)
+        .filter(Boolean);
+      if (names.length > 0) {
+        toast.info(`Inviting ${names.join(", ")}...`, { autoClose: 3000 });
+      }
     });
 
     // 4. Chat Message Listener for Teams-style Notification
@@ -424,6 +461,8 @@ const GlobalCallNotificationManager = () => {
       unsubBusy();
       unsubMissed();
       unsubError();
+      unsubConvertedToGroup();
+      unsubParticipantsInvited();
       unsubChatMessage();
     };
   }, [navigate]);

@@ -177,6 +177,7 @@ export const sendChatMessageRest = async ({
   chatId,
   contactUserId,
   attachment,
+  attachments,
   mentions,
   mentionedUserIds,
   sendWhatsApp = false,
@@ -196,7 +197,14 @@ export const sendChatMessageRest = async ({
       ? targetUserIds.map(String)
       : null;
 
-  if (attachment) {
+  const fileList =
+    Array.isArray(attachments) && attachments.length > 0
+      ? attachments.filter(Boolean).slice(0, 10)
+      : attachment
+        ? [attachment]
+        : [];
+
+  if (fileList.length > 0) {
     const formData = new FormData();
     if (userId) formData.append("userId", userId);
     if (chatId) formData.append("chatId", chatId);
@@ -209,7 +217,9 @@ export const sendChatMessageRest = async ({
       formData.append("whatsappMode", whatsappMode || "message");
       if (safeTargets) formData.append("targetUserIds", JSON.stringify(safeTargets));
     }
-    formData.append("attachment", attachment);
+    fileList.forEach((file) => {
+      formData.append("attachments", file);
+    });
 
     const response = await axios.post(`${baseurl}chat/send`, formData, {
       headers: {

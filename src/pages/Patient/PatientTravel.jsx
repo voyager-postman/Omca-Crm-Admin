@@ -1885,9 +1885,17 @@ export default function PatientTravel() {
         maxWidth="lg"
         fullWidth
         scroll="paper"
-        PaperProps={{ sx: { maxHeight: "90vh", height: "auto" } }}
+        PaperProps={{
+          sx: {
+            maxHeight: "90vh",
+            height: "auto",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          },
+        }}
       >
-        <DialogTitle className="d-flex justify-content-between align-items-center py-2 px-3">
+        <DialogTitle className="d-flex justify-content-between align-items-center py-2 px-3" sx={{ flexShrink: 0 }}>
           <strong>Airport Service Notification Logs</strong>
           <button
             type="button"
@@ -1896,7 +1904,15 @@ export default function PatientTravel() {
             onClick={() => setAirportNotifOpen(false)}
           />
         </DialogTitle>
-        <DialogContent dividers>
+        <DialogContent
+          dividers
+          sx={{
+            overflowY: "auto",
+            flex: "1 1 auto",
+            minHeight: 0,
+            maxHeight: "calc(90vh - 110px)",
+          }}
+        >
           <div className="row g-2 mb-3">
             <div className="col-md-3">
               <input
@@ -1966,9 +1982,12 @@ export default function PatientTravel() {
             </div>
           </div>
 
-          <div className="table-responsive">
+          <div
+            className="table-responsive"
+            style={{ maxHeight: "55vh", overflowY: "auto", overflowX: "auto" }}
+          >
             <table className="table table-sm table-bordered mb-0" style={{ fontSize: 12.5 }}>
-              <thead className="table-light">
+              <thead className="table-light" style={{ position: "sticky", top: 0, zIndex: 1 }}>
                 <tr>
                   <th>Patient</th>
                   <th>Type</th>

@@ -653,9 +653,13 @@ export default function CreateEnquiryModal({
       }
 
       if (statusNotes.trim()) {
+        const nowIso = new Date().toISOString();
         formData.append("status_notes", statusNotes.trim());
         formData.append("notes", statusNotes.trim());
+        formData.append("note", statusNotes.trim());
         formData.append("reason", statusNotes.trim());
+        formData.append("noteDate", nowIso);
+        formData.append("date", nowIso);
       }
 
       // Reports / Documents (Campaign Contacts)
@@ -1079,6 +1083,24 @@ export default function CreateEnquiryModal({
               placeholder="e.g. patient@example.com"
             />
           </div>
+
+          {/* 9. Notes / Remarks (when !isEditMode) */}
+          {!isEditMode && (
+            <div className="col-md-12">
+              <label className="form-label fw-semibold text-dark mb-1" style={{ fontSize: "13px" }}>
+                Notes / Remarks <span className="text-muted fw-normal">(Optional)</span>
+              </label>
+              <TextField
+                size="small"
+                fullWidth
+                multiline
+                rows={2}
+                value={statusNotes}
+                onChange={(e) => setStatusNotes(e.target.value)}
+                placeholder="e.g. Patient enquiry notes or follow-up details"
+              />
+            </div>
+          )}
 
           {/* 9. Status & Status Notes (when isEditMode) */}
           {isEditMode && (

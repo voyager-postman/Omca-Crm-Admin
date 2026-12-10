@@ -78,6 +78,29 @@ export const fetchMissedCallsCount = async (userId = crmUserId()) => {
 };
 
 /**
+ * 4. Add Participants to an ongoing call (REST fallback)
+ * POST /api/call/add-participants
+ */
+export const addCallParticipantsRest = async ({
+  callId,
+  userId = crmUserId(),
+  participantIds = [],
+}) => {
+  const response = await axios.post(
+    `${baseurl}call/add-participants`,
+    {
+      callId: String(callId),
+      userId: String(userId),
+      participantIds: (Array.isArray(participantIds) ? participantIds : [participantIds]).map(
+        String
+      ),
+    },
+    { headers: authHeaders(), timeout: 8000 }
+  );
+  return response?.data;
+};
+
+/**
  * 4. Mark Missed Calls as Read
  * POST /api/call/mark-read
  * Body: { userId, callId }

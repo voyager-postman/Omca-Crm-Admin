@@ -4,11 +4,17 @@ import { toast } from "react-toastify";
 import {
   endCall,
   toggleCallMedia,
+  addCallParticipants,
   onCallMediaToggled,
   onCallParticipantJoined,
   onCallParticipantLeft,
+  onCallParticipantDeclined,
+  onCallRejected,
+  onCallMissed,
+  onCallConvertedToGroup,
+  onCallParticipantsInvited,
 } from "../../../services/callSocket";
-import { fetchCallToken } from "../../../services/callApi";
+import { fetchCallToken, addCallParticipantsRest } from "../../../services/callApi";
 import { fetchChatUsers, fetchChatList, fetchChatMessages } from "../../../services/chatApi";
 import { resolveCrmImageUrl } from "../../../Basurl/Baseurl";
 import { getUserId } from "../../../utils/authStorage";
@@ -326,6 +332,13 @@ const ActiveCallModal = ({
   const [participantInfoMap, setParticipantInfoMap] = useState({});
   const [callDuration, setCallDuration] = useState(0);
   const [showEndDropdown, setShowEndDropdown] = useState(false);
+  const [invitedList, setInvitedList] = useState([]);
+  const [showAddPicker, setShowAddPicker] = useState(false);
+  const [availableUsers, setAvailableUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [selectedInviteIds, setSelectedInviteIds] = useState([]);
+  const [inviting, setInviting] = useState(false);
 
   const roomRef = useRef(null);
   const isMountedRef = useRef(true);
@@ -593,6 +606,18 @@ const ActiveCallModal = ({
             },
           }));
         }
+        if (uid || pName) {
+          const cleanJoinedName = String(pName || "").trim().toLowerCase();
+          setInvitedList((prev) =>
+            prev.filter((inv) => {
+              const idMatch = uid && getCanonicalUserId(inv.id) === uid;
+              const nameMatch =
+                cleanJoinedName &&
+                String(inv.name || "").trim().toLowerCase() === cleanJoinedName;
+              return !idMatch && !nameMatch;
+            })
+          );
+        }
         if (
           pName &&
           !pName.startsWith("mongo_") &&
@@ -617,12 +642,121 @@ const ActiveCallModal = ({
       }
     });
 
+    const removeInvitedFromPayload = (payload) => {
+      const p = payload?.participant || payload?.user || payload;
+      const uid = getCanonicalUserId(
+        p?.userId || p?._id || p?.id || p?.identity || payload?.userId || payload?.participantId
+      );
+      const pName = String(p?.name || p?.fullname || "").trim().toLowerCase();
+      if (!uid && !pName) return;
+      setInvitedList((prev) =>
+        prev.filter((inv) => {
+          const idMatch = uid && getCanonicalUserId(inv.id) === uid;
+          const nameMatch =
+            pName && String(inv.name || "").trim().toLowerCase() === pName;
+          return !idMatch && !nameMatch;
+        })
+      );
+    };
+
+    const unsubDeclined = onCallParticipantDeclined((payload) => {
+      removeInvitedFromPayload(payload);
+    });
+
+    const unsubRejected = onCallRejected((payload) => {
+      removeInvitedFromPayload(payload);
+    });
+
+    const unsubMissed = onCallMissed((payload) => {
+      removeInvitedFromPayload(payload);
+    });
+
+    const unsubConverted = onCallConvertedToGroup((payload) => {
+      if (!payload) return;
+      const list = Array.isArray(payload.participants) ? payload.participants : [];
+      if (list.length > 0) {
+        setParticipantInfoMap((prev) => {
+          const next = { ...prev };
+          list.forEach((m) => {
+            const uid = getCanonicalUserId(m?.userId || m?._id || m?.id || m?.user_id);
+            if (uid && m?.name) {
+              next[uid] = {
+                name: m.name,
+                role: m.role || "Member",
+                image: m.profileImage || m.image,
+              };
+            }
+          });
+          return next;
+        });
+      }
+    });
+
+    const unsubInvited = onCallParticipantsInvited((payload) => {
+      if (!payload) return;
+      const invited = Array.isArray(payload.invited) ? payload.invited : [];
+      const participants = Array.isArray(payload.participants) ? payload.participants : [];
+      if (invited.length > 0) {
+        const now = Date.now();
+        setInvitedList((prev) => {
+          const next = [...prev];
+          invited.forEach((u) => {
+            const uid = getCanonicalUserId(u?.id || u?._id || u?.userId);
+            if (!uid) return;
+            if (!next.some((item) => getCanonicalUserId(item.id) === uid)) {
+              next.push({
+                id: String(u.id || u._id || u.userId),
+                name: u.name || "User",
+                status: u.status || "invited",
+                invitedAt: now,
+              });
+            }
+          });
+          return next;
+        });
+      }
+      const all = [...invited, ...participants];
+      if (all.length > 0) {
+        setParticipantInfoMap((prev) => {
+          const next = { ...prev };
+          all.forEach((m) => {
+            const uid = getCanonicalUserId(m?.userId || m?._id || m?.id || m?.user_id);
+            if (uid && m?.name) {
+              next[uid] = {
+                name: m.name,
+                role: m.role || "Member",
+                image: m.profileImage || m.image,
+              };
+            }
+          });
+          return next;
+        });
+      }
+    });
+
     return () => {
       unsubMedia();
       unsubJoined();
       unsubLeft();
+      unsubDeclined();
+      unsubRejected();
+      unsubMissed();
+      unsubConverted();
+      unsubInvited();
     };
   }, []);
+
+  // Auto-expire pending invite badges after 35s if user doesn't answer
+  useEffect(() => {
+    if (invitedList.length === 0) return;
+    const timer = setTimeout(() => {
+      const cutoff = Date.now() - 35000;
+      setInvitedList((prev) =>
+        prev.filter((inv) => (inv.invitedAt || 0) > cutoff)
+      );
+    }, 35000);
+    return () => clearTimeout(timer);
+  }, [invitedList]);
 
   // Preload user directory on mount so group call participants display real names instead of raw IDs
   useEffect(() => {
@@ -1117,6 +1251,122 @@ const ActiveCallModal = ({
     ? groupName || "Group Call"
     : otherUser?.name || "Direct Call";
 
+  const handleOpenAddPicker = async () => {
+    const nextOpen = !showAddPicker;
+    setShowAddPicker(nextOpen);
+    if (!nextOpen) return;
+    setSelectedInviteIds([]);
+    setUserSearch("");
+    setLoadingUsers(true);
+    try {
+      const users = await fetchChatUsers({ limit: 200 });
+      setAvailableUsers(Array.isArray(users) ? users : []);
+    } catch {
+      setAvailableUsers([]);
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  const toggleInviteUser = (idStr) => {
+    setSelectedInviteIds((prev) =>
+      prev.includes(idStr) ? prev.filter((x) => x !== idStr) : [...prev, idStr]
+    );
+  };
+
+  const handleInviteSelected = async () => {
+    if (!callId || selectedInviteIds.length === 0 || inviting) return;
+    setInviting(true);
+    try {
+      let res = await addCallParticipants({
+        callId,
+        participantIds: selectedInviteIds,
+      });
+      if (res?.fallbackRest) {
+        res = await addCallParticipantsRest({
+          callId,
+          participantIds: selectedInviteIds,
+        });
+      }
+      if (res?.success) {
+        const invited = Array.isArray(res.invited) ? res.invited : [];
+        if (invited.length > 0) {
+          const now = Date.now();
+          setInvitedList((prev) => {
+            const next = [...prev];
+            invited.forEach((u) => {
+              const uid = getCanonicalUserId(u?.id || u?._id || u?.userId);
+              if (uid && !next.some((item) => getCanonicalUserId(item.id) === uid)) {
+                next.push({
+                  id: String(u.id || u._id || u.userId),
+                  name: u.name || "User",
+                  status: u.status || "invited",
+                  invitedAt: now,
+                });
+              }
+            });
+            return next;
+          });
+          setParticipantInfoMap((prev) => {
+            const next = { ...prev };
+            invited.forEach((u) => {
+              const uid = getCanonicalUserId(u?.id || u?._id || u?.userId);
+              if (uid && u?.name) {
+                next[uid] = {
+                  name: u.name,
+                  role: u.role || "Member",
+                  image: u.profileImage || u.image,
+                };
+              }
+            });
+            return next;
+          });
+        }
+        toast.success(res.message || "Participants invited to call");
+        setShowAddPicker(false);
+        setSelectedInviteIds([]);
+      } else {
+        toast.error(res?.message || "Failed to invite participants");
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to invite participants");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const filteredInviteUsers = useMemo(() => {
+    const myId = getCanonicalUserId(
+      getUserId() || localStorage.getItem("id") || localStorage.getItem("userId")
+    );
+    const activeIds = new Set(
+      uniqueRemoteParticipants.map((p) => getCanonicalUserId(p.identity))
+    );
+    if (myId) activeIds.add(myId);
+
+    const q = userSearch.trim().toLowerCase();
+    return availableUsers.filter((u) => {
+      const uid = String(u.userId || u._id || u.id || u.user_id || "").trim();
+      const cId = getCanonicalUserId(uid);
+      if (!uid || activeIds.has(cId)) return false;
+      if (!q) return true;
+      const uName = String(u.name || u.fullname || u.patient_name || u.username || "").toLowerCase();
+      const uRole = String(u.role || "").toLowerCase();
+      return uName.includes(q) || uRole.includes(q);
+    });
+  }, [availableUsers, uniqueRemoteParticipants, userSearch]);
+
+  const pendingInvites = useMemo(() => {
+    const joinedIds = new Set(
+      uniqueRemoteParticipants.map((p) => getCanonicalUserId(p.identity))
+    );
+    return invitedList.filter((inv) => {
+      if (inv.status === "joined") return false;
+      const uid = getCanonicalUserId(inv.id);
+      return !joinedIds.has(uid);
+    });
+  }, [invitedList, uniqueRemoteParticipants]);
+
   return (
     <div className={`omca-call-overlay-backdrop ${isMinimized ? "p-0" : ""}`}>
       <div
@@ -1147,7 +1397,98 @@ const ActiveCallModal = ({
         </div>
 
         {/* Video Stage Grid */}
-        <div className="omca-active-call-stage">
+        <div className="omca-active-call-stage position-relative">
+          {pendingInvites.length > 0 && (
+            <div
+              className="position-absolute top-0 start-50 translate-middle-x mt-2 d-flex flex-wrap gap-1 justify-content-center"
+              style={{ zIndex: 20, maxWidth: "90%" }}
+            >
+              {pendingInvites.map((inv) => (
+                <span
+                  key={inv.id}
+                  className={`badge ${inv.status === "joined" ? "bg-success" : "bg-warning text-dark"}`}
+                  style={{ fontSize: "11px" }}
+                >
+                  {inv.status === "joined"
+                    ? `${inv.name} joined`
+                    : `Inviting ${inv.name}...`}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {showAddPicker && (
+            <div
+              className="position-absolute bottom-0 start-50 translate-middle-x mb-2 bg-white text-dark rounded shadow-lg p-3"
+              style={{ width: "min(360px, 92%)", zIndex: 30, maxHeight: "320px", display: "flex", flexDirection: "column" }}
+            >
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <strong style={{ fontSize: "13.5px" }}>Add Participant to Call</strong>
+                <button
+                  type="button"
+                  className="btn-close"
+                  style={{ fontSize: "11px" }}
+                  onClick={() => setShowAddPicker(false)}
+                />
+              </div>
+              <input
+                type="text"
+                className="form-control form-control-sm mb-2"
+                placeholder="Search name or role..."
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+              />
+              <div style={{ overflowY: "auto", flex: 1, maxHeight: "180px" }}>
+                {loadingUsers ? (
+                  <div className="text-center text-muted small py-3">Loading users...</div>
+                ) : filteredInviteUsers.length === 0 ? (
+                  <div className="text-center text-muted small py-3">No available users found</div>
+                ) : (
+                  filteredInviteUsers.map((u) => {
+                    const uid = String(u.userId || u._id || u.id || u.user_id);
+                    const uName = u.name || u.fullname || u.patient_name || u.username || "User";
+                    const checked = selectedInviteIds.includes(uid);
+                    return (
+                      <label
+                        key={uid}
+                        className="d-flex align-items-center gap-2 py-1 px-2 rounded"
+                        style={{ cursor: "pointer", fontSize: "12.5px", backgroundColor: checked ? "#eff6ff" : "transparent" }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleInviteUser(uid)}
+                        />
+                        <span className="text-truncate fw-semibold">{uName}</span>
+                        {u.role && (
+                          <span className="badge bg-light text-secondary border ms-auto" style={{ fontSize: "10px" }}>
+                            {u.role}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+              <div className="d-flex justify-content-end gap-2 mt-2 pt-2 border-top">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-light"
+                  onClick={() => setShowAddPicker(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={selectedInviteIds.length === 0 || inviting}
+                  onClick={handleInviteSelected}
+                >
+                  {inviting ? "Inviting..." : `Invite (${selectedInviteIds.length})`}
+                </button>
+              </div>
+            </div>
+          )}
           {connecting ? (
             <div className="text-center text-white">
               <div className="spinner-border text-info mb-2" role="status" />
@@ -1231,6 +1572,17 @@ const ActiveCallModal = ({
             <i className={`fa ${isVideoDisabled ? "fa-video-slash" : "fa-video"}`} />
           </button>
 
+          {/* Add Participant Button */}
+          <button
+            type="button"
+            className={`omca-control-btn ${showAddPicker ? "bg-primary text-white" : ""}`}
+            onClick={handleOpenAddPicker}
+            title="Add Participant"
+            aria-label="Add Participant"
+          >
+            <i className="fa fa-user-plus" />
+          </button>
+
           {/* End Call Button with Group Host Dropdown */}
           {isGroup && isHost ? (
             <div className="position-relative">
@@ -1244,8 +1596,17 @@ const ActiveCallModal = ({
               </button>
               {showEndDropdown && (
                 <div
-                  className="dropdown-menu show position-absolute"
-                  style={{ bottom: "60px", left: "50%", transform: "translateX(-50%)" }}
+                  className="dropdown-menu show position-absolute shadow-lg"
+                  style={{
+                    top: "auto",
+                    bottom: "62px",
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    zIndex: 50,
+                    minWidth: "185px",
+                    borderRadius: "10px",
+                    padding: "6px 0",
+                  }}
                 >
                   <button
                     type="button"

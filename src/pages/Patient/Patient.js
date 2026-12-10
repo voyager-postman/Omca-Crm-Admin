@@ -91,7 +91,7 @@ import {
   quickMarkPatientNeedPhysio,
   unassignPatientFromPhysiotherapist,
 } from "../../services/physiotherapyApi";
-import { addPatientNotes } from "../../services/dashboardApi";
+import { addPatientNotes, fetchPatientAllNotes } from "../../services/dashboardApi";
 import { fetchAndApplyUserDetails } from "../../services/userDetailsService";
 import {
   updatePatientNotification,
@@ -716,6 +716,71 @@ export default function Patient() {
   const [noteDate, setNoteDate] = useState("");
   const [noteSubmitting, setNoteSubmitting] = useState(false);
   const [noteError, setNoteError] = useState({ note: false, date: false });
+  const [noteSourceFilter, setNoteSourceFilter] = useState("all");
+  const [noteSearchQuery, setNoteSearchQuery] = useState("");
+  const [noteCountsBySource, setNoteCountsBySource] = useState({});
+  const [notePagination, setNotePagination] = useState({
+    page: 1,
+    limit: 50,
+    total: 0,
+    totalPages: 1,
+  });
+
+  const loadPatientAllNotes = useCallback(
+    async (
+      primaryId,
+      altId = "",
+      { source = "all", search = "", page = 1 } = {},
+    ) => {
+      const candidates = [primaryId, altId].filter(
+        (v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx,
+      );
+      if (candidates.length === 0) return null;
+
+      setNotesLoading(true);
+      try {
+        let res = null;
+        for (const cId of candidates) {
+          try {
+            res = await fetchPatientAllNotes(cId, {
+              source,
+              search,
+              page,
+              limit: 50,
+            });
+            if (res) break;
+          } catch (err) {
+            if (err?.response?.status === 404 && candidates.length > 1) {
+              continue;
+            }
+            throw err;
+          }
+        }
+        if (res) {
+          setDiscussionNotes(Array.isArray(res.data) ? res.data : []);
+          if (res.countsBySource && typeof res.countsBySource === "object") {
+            setNoteCountsBySource(res.countsBySource);
+          }
+          if (res.pagination && typeof res.pagination === "object") {
+            setNotePagination(res.pagination);
+          }
+          if (res.patientName) {
+            setNotePatientName((prev) => prev || res.patientName);
+          }
+          if (res.patientId) {
+            setNotePatientNumber((prev) => prev || res.patientId);
+          }
+          return res;
+        }
+      } catch (err) {
+        console.warn("all-notes API failed, falling back to get_patient:", err?.message);
+      } finally {
+        setNotesLoading(false);
+      }
+      return null;
+    },
+    [],
+  );
   const [travelStatusModal, setTravelStatusModal] = useState({
     open: false,
     patientId: "",
@@ -1883,9 +1948,23 @@ export default function Patient() {
     setNoteDate(new Date().toISOString().slice(0, 10));
     setNoteError({ note: false, date: false });
     setNoteSubmitting(false);
+    setNoteSourceFilter("all");
+    setNoteSearchQuery("");
+    setNoteCountsBySource({});
+    setNotePagination({ page: 1, limit: 50, total: 0, totalPages: 1 });
 
     setOpenPatientNotes(true);
     setNotesLoading(true);
+
+    // Prefer unified GET /api/patient/:patientId/all-notes
+    const allNotesRes = await loadPatientAllNotes(
+      patientNum || targetId,
+      fallbackId || targetId,
+      { source: "all", search: "", page: 1 },
+    );
+    if (allNotesRes) {
+      return;
+    }
 
     const token = localStorage.getItem("token");
     try {
@@ -1961,6 +2040,10 @@ export default function Patient() {
     setNoteDate("");
     setNoteError({ note: false, date: false });
     setNoteSubmitting(false);
+    setNoteSourceFilter("all");
+    setNoteSearchQuery("");
+    setNoteCountsBySource({});
+    setNotePagination({ page: 1, limit: 50, total: 0, totalPages: 1 });
   };
 
   const handleAddPatientNote = async (e) => {
@@ -2057,6 +2140,11 @@ export default function Patient() {
       setNoteText("");
       setNoteDate(new Date().toISOString().slice(0, 10));
       setNoteError({ note: false, date: false });
+      loadPatientAllNotes(targetPatientId, notePatientId, {
+        source: noteSourceFilter,
+        search: noteSearchQuery,
+        page: 1,
+      });
     } catch (err) {
       console.error("Failed to add patient note:", err);
       toast.error(
@@ -3547,108 +3635,108 @@ export default function Patient() {
                                       {(Boolean(treatInfo.status) ||
                                         (treatInfo.name && treatInfo.name !== "—") ||
                                         (Array.isArray(info.treatments) && info.treatments.length > 0)) && (() => {
-                                        const hKey = String(
-                                          info.patientNumber || info.patientId || info._id || info.id || ""
-                                        ).trim();
-                                        const cachedEntry = patientTreatmentsCache[hKey];
-                                        const rawTreatmentsList =
-                                          Array.isArray(info.treatments) && info.treatments.length > 0
-                                            ? info.treatments
-                                            : Array.isArray(cachedEntry?.items) && cachedEntry.items.length > 0
-                                              ? cachedEntry.items
-                                              : [];
-                                        const fallbackList =
-                                          rawTreatmentsList.length === 0 &&
-                                          (treatInfo.name !== "—" || treatInfo.status)
-                                            ? [
+                                          const hKey = String(
+                                            info.patientNumber || info.patientId || info._id || info.id || ""
+                                          ).trim();
+                                          const cachedEntry = patientTreatmentsCache[hKey];
+                                          const rawTreatmentsList =
+                                            Array.isArray(info.treatments) && info.treatments.length > 0
+                                              ? info.treatments
+                                              : Array.isArray(cachedEntry?.items) && cachedEntry.items.length > 0
+                                                ? cachedEntry.items
+                                                : [];
+                                          const fallbackList =
+                                            rawTreatmentsList.length === 0 &&
+                                              (treatInfo.name !== "—" || treatInfo.status)
+                                              ? [
                                                 {
                                                   treatment_name: treatInfo.name,
                                                   treatment_status: treatInfo.status || "Pending",
                                                   hospital_name: treatInfo.hospitalName,
                                                 },
                                               ]
-                                            : rawTreatmentsList;
+                                              : rawTreatmentsList;
 
-                                        return (
-                                          <Tooltip
-                                            title={
-                                              <div style={{ fontSize: "11.5px", lineHeight: 1.4, maxWidth: 260 }}>
-                                                <div style={{ fontWeight: 700, color: "#fca5a5", marginBottom: "4px" }}>
-                                                  <i className="fa-solid fa-hospital" style={{ marginRight: 5 }} />
-                                                  Treatments & Status ({fallbackList.length})
-                                                </div>
-                                                {cachedEntry?.loading ? (
-                                                  <div style={{ color: "#cbd5e1" }}>Loading treatments...</div>
-                                                ) : (
-                                                  <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                                                    {fallbackList.map((tr, trIdx) => {
-                                                      const trName =
-                                                        tr.treatment_name ||
-                                                        tr.disease_name ||
-                                                        tr.name ||
-                                                        "Treatment";
-                                                      const trStatus =
-                                                        tr.treatment_status ||
-                                                        tr.status ||
-                                                        "Pending";
-                                                      const trHospital =
-                                                        tr.hospital?.details?.hospital_Name ||
-                                                        tr.hospital_name ||
-                                                        "";
-                                                      return (
-                                                        <div
-                                                          key={tr.treatment_id || tr.id || trIdx}
-                                                          style={{
-                                                            borderTop: trIdx > 0 ? "1px solid rgba(255,255,255,0.15)" : "none",
-                                                            paddingTop: trIdx > 0 ? "4px" : 0,
-                                                          }}
-                                                        >
-                                                          <div style={{ fontWeight: 600 }}>
-                                                            {fallbackList.length > 1 ? `${trIdx + 1}. ` : ""}
-                                                            {trName}
-                                                          </div>
-                                                          <div style={{ fontWeight: 600, color: "#fde68a" }}>
-                                                            Status: {trStatus}
-                                                          </div>
-                                                          {trHospital && (
-                                                            <div style={{ fontSize: "10.5px", color: "#cbd5e1" }}>
-                                                              Hospital: {trHospital}
-                                                            </div>
-                                                          )}
-                                                        </div>
-                                                      );
-                                                    })}
+                                          return (
+                                            <Tooltip
+                                              title={
+                                                <div style={{ fontSize: "11.5px", lineHeight: 1.4, maxWidth: 260 }}>
+                                                  <div style={{ fontWeight: 700, color: "#fca5a5", marginBottom: "4px" }}>
+                                                    <i className="fa-solid fa-hospital" style={{ marginRight: 5 }} />
+                                                    Treatments & Status ({fallbackList.length})
                                                   </div>
-                                                )}
-                                              </div>
-                                            }
-                                            arrow
-                                            placement="top"
-                                          >
-                                            <button
-                                              type="button"
-                                              onMouseEnter={() => loadPatientTreatmentsForBadge(info)}
-                                              onFocus={() => loadPatientTreatmentsForBadge(info)}
-                                              onClick={(e) =>
-                                                PatientDetail(
-                                                  e,
-                                                  info.patientId,
-                                                  info.enquiryId,
-                                                  info.id,
-                                                  info.user_id,
-                                                  null,
-                                                  info.createdAt,
-                                                  info.patientNumber,
-                                                )
+                                                  {cachedEntry?.loading ? (
+                                                    <div style={{ color: "#cbd5e1" }}>Loading treatments...</div>
+                                                  ) : (
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                                                      {fallbackList.map((tr, trIdx) => {
+                                                        const trName =
+                                                          tr.treatment_name ||
+                                                          tr.disease_name ||
+                                                          tr.name ||
+                                                          "Treatment";
+                                                        const trStatus =
+                                                          tr.treatment_status ||
+                                                          tr.status ||
+                                                          "Pending";
+                                                        const trHospital =
+                                                          tr.hospital?.details?.hospital_Name ||
+                                                          tr.hospital_name ||
+                                                          "";
+                                                        return (
+                                                          <div
+                                                            key={tr.treatment_id || tr.id || trIdx}
+                                                            style={{
+                                                              borderTop: trIdx > 0 ? "1px solid rgba(255,255,255,0.15)" : "none",
+                                                              paddingTop: trIdx > 0 ? "4px" : 0,
+                                                            }}
+                                                          >
+                                                            <div style={{ fontWeight: 600 }}>
+                                                              {fallbackList.length > 1 ? `${trIdx + 1}. ` : ""}
+                                                              {trName}
+                                                            </div>
+                                                            <div style={{ fontWeight: 600, color: "#fde68a" }}>
+                                                              Status: {trStatus}
+                                                            </div>
+                                                            {trHospital && (
+                                                              <div style={{ fontSize: "10.5px", color: "#cbd5e1" }}>
+                                                                Hospital: {trHospital}
+                                                              </div>
+                                                            )}
+                                                          </div>
+                                                        );
+                                                      })}
+                                                    </div>
+                                                  )}
+                                                </div>
                                               }
-                                              className="assignment-letter-badge is-assigned hospital"
-                                              aria-label="Hospital Treatment Status"
+                                              arrow
+                                              placement="top"
                                             >
-                                              H
-                                            </button>
-                                          </Tooltip>
-                                        );
-                                      })()}
+                                              <button
+                                                type="button"
+                                                onMouseEnter={() => loadPatientTreatmentsForBadge(info)}
+                                                onFocus={() => loadPatientTreatmentsForBadge(info)}
+                                                onClick={(e) =>
+                                                  PatientDetail(
+                                                    e,
+                                                    info.patientId,
+                                                    info.enquiryId,
+                                                    info.id,
+                                                    info.user_id,
+                                                    null,
+                                                    info.createdAt,
+                                                    info.patientNumber,
+                                                  )
+                                                }
+                                                className="assignment-letter-badge is-assigned hospital"
+                                                aria-label="Hospital Treatment Status"
+                                              >
+                                                H
+                                              </button>
+                                            </Tooltip>
+                                          );
+                                        })()}
 
                                       {/* P: Physio Badge (if active or flagged) */}
                                       {(hasPhysio || isPhysioMarked) && (
@@ -4779,7 +4867,77 @@ export default function Patient() {
                   </div>
                 ))}
 
-              <div className="msd-notes-divider">Existing Notes</div>
+              <div className="msd-notes-divider">
+                All Notes {noteCountsBySource?.all != null ? `(${noteCountsBySource.all})` : ""}
+              </div>
+
+              {/* Source Filter Pills */}
+              <div className="d-flex flex-wrap gap-1 mb-2">
+                {[
+                  { key: "all", label: "All" },
+                  { key: "lead", label: "Lead" },
+                  { key: "enquiry", label: "Enquiry" },
+                  { key: "doctor_review", label: "Doctor Review" },
+                  { key: "dashboard", label: "Dashboard" },
+                  { key: "patient", label: "Patient" },
+                  { key: "treatment_plan", label: "Treatment Plan" },
+                  { key: "treatment", label: "Treatment" },
+                  { key: "guest_house", label: "Guest House" },
+                ].map((src) => {
+                  const allCount =
+                    noteSourceFilter === "all" && !noteSearchQuery.trim()
+                      ? Math.max(
+                          Number(noteCountsBySource?.all) || 0,
+                          Number(notePagination?.total) || 0,
+                          discussionNotes.length,
+                        )
+                      : (noteCountsBySource?.all ?? discussionNotes.length);
+                  const cnt =
+                    src.key === "all"
+                      ? allCount
+                      : (noteCountsBySource?.[src.key] ?? 0);
+                  const isActive = noteSourceFilter === src.key;
+                  if (src.key !== "all" && cnt === 0 && !isActive) return null;
+                  return (
+                    <button
+                      key={src.key}
+                      type="button"
+                      className={`btn btn-xs py-0 px-2 ${isActive ? "btn-primary" : "btn-outline-secondary"
+                        }`}
+                      style={{ fontSize: "11px", borderRadius: "12px" }}
+                      onClick={() => {
+                        setNoteSourceFilter(src.key);
+                        loadPatientAllNotes(
+                          notePatientNumber || notePatientId,
+                          notePatientId,
+                          { source: src.key, search: noteSearchQuery, page: 1 },
+                        );
+                      }}
+                    >
+                      {src.label} ({cnt})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Search Notes */}
+              <div className="mb-2 d-flex gap-2">
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Search notes, staff, or stage..."
+                  value={noteSearchQuery}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNoteSearchQuery(val);
+                    loadPatientAllNotes(
+                      notePatientNumber || notePatientId,
+                      notePatientId,
+                      { source: noteSourceFilter, search: val, page: 1 },
+                    );
+                  }}
+                />
+              </div>
 
               {notesLoading ? (
                 <div className="msd-aging-empty">
@@ -4792,19 +4950,74 @@ export default function Patient() {
                 <div className="msd-notes-list">
                   {discussionNotes.map((item, index) => (
                     <div
-                      key={item.id || item._id || `${item.date}-${index}`}
+                      key={item.id || item._id || `${item.createdAt || item.date}-${index}`}
                       className="msd-notes-item"
                     >
                       <div className="msd-notes-item-head">
-                        <strong>Note-{index + 1}</strong>
+                        <div className="d-flex align-items-center gap-2 flex-wrap">
+                          <strong>{item.stageLabel || item.sourceLabel || `Note-${index + 1}`}</strong>
+                          {item.sourceLabel && (
+                            <span
+                              className="badge bg-info-subtle text-info-emphasis border"
+                              style={{ fontSize: "10px" }}
+                            >
+                              {item.sourceLabel}
+                            </span>
+                          )}
+                        </div>
                         <span>
-                          {formatNoteDate(item.date)}
+                          {formatNoteDate(item.createdAt || item.date)}
                           {item.addedBy && ` | ${item.addedBy}`}
                         </span>
                       </div>
                       <p className="msd-notes-item-text">{item.note || "—"}</p>
                     </div>
                   ))}
+                  {notePagination.totalPages > 1 && (
+                    <div className="d-flex justify-content-between align-items-center mt-2 pt-2 border-top small text-muted">
+                      <span>
+                        Page {notePagination.page} of {notePagination.totalPages} ({notePagination.total} total)
+                      </span>
+                      <div className="d-flex gap-1">
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-outline-secondary py-0 px-2"
+                          disabled={notePagination.page <= 1 || notesLoading}
+                          onClick={() =>
+                            loadPatientAllNotes(
+                              notePatientNumber || notePatientId,
+                              notePatientId,
+                              {
+                                source: noteSourceFilter,
+                                search: noteSearchQuery,
+                                page: notePagination.page - 1,
+                              },
+                            )
+                          }
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-outline-secondary py-0 px-2"
+                          disabled={notePagination.page >= notePagination.totalPages || notesLoading}
+                          onClick={() =>
+                            loadPatientAllNotes(
+                              notePatientNumber || notePatientId,
+                              notePatientId,
+                              {
+                                source: noteSourceFilter,
+                                search: noteSearchQuery,
+                                page: notePagination.page + 1,
+                              },
+                            )
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
