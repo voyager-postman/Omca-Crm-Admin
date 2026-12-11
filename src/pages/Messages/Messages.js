@@ -3912,6 +3912,62 @@ export default function Messages() {
     }
   };
 
+  const handleOpenGroupInfo = async () => {
+    if (!activeChat?.isGroup) return;
+    setEditGroupName(activeChat.chatName || "");
+    setIsGroupInfoOpen(true);
+    if (!activeChat.memberIds || activeChat.memberIds.length === 0) {
+      setIsAddMemberSectionOpen(true);
+    }
+    try {
+      const targetChatId = activeChat.chatId;
+      const info = await fetchGroupMembersDetails({
+        chatId: targetChatId,
+        userId: crmUserId,
+        includeSelf: true,
+      });
+      if (Array.isArray(info.members) && info.members.length > 0) {
+        const mappedMembers = info.members.map((m) => ({
+          userId: String(m.userId || m._id || m.id || ""),
+          name: m.name || m.patient_name || "Member",
+          email: m.email || "",
+          phone: m.phone || m.mobile || "",
+          image: m.profileImage || m.image || null,
+          profileImage: m.profileImage || m.image || null,
+          role: m.role || "Member",
+          userType:
+            m.userType ||
+            (String(m.role || "").toLowerCase() === "patient"
+              ? "patient"
+              : "staff"),
+          db: m.db || null,
+          isOnline: Boolean(m.isOnline),
+          isAdmin: Boolean(m.isAdmin),
+          isSelf: Boolean(m.isSelf),
+        }));
+        const nextIds = mappedMembers
+          .map((m) => m.userId)
+          .filter(Boolean);
+        setActiveChat((curr) =>
+          curr && curr.chatId === targetChatId
+            ? {
+                ...curr,
+                admin: info.admin || curr.admin,
+                admins:
+                  info.admins?.length > 0
+                    ? info.admins
+                    : curr.admins,
+                members: mappedMembers,
+                memberIds: nextIds,
+              }
+            : curr,
+        );
+      }
+    } catch {
+      // Keep existing members if refresh fails
+    }
+  };
+
   const handleUpdateGroupLogoOrName = async ({ file, removeLogo = false, rename } = {}) => {
     if (!activeChat?.chatId) return;
     setUpdatingGroupInfo(true);
@@ -4647,7 +4703,28 @@ export default function Messages() {
                         isGroup={activeChat.isGroup}
                       />
                     </div>
-                    <div className="crm-chat-thread-user">
+                    <div
+                      className="crm-chat-thread-user"
+                      onClick={activeChat.isGroup ? handleOpenGroupInfo : undefined}
+                      onKeyDown={
+                        activeChat.isGroup
+                          ? (e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleOpenGroupInfo();
+                              }
+                            }
+                          : undefined
+                      }
+                      role={activeChat.isGroup ? "button" : undefined}
+                      tabIndex={activeChat.isGroup ? 0 : undefined}
+                      title={
+                        activeChat.isGroup
+                          ? "Click to view group info, participants & rename"
+                          : undefined
+                      }
+                      style={activeChat.isGroup ? { cursor: "pointer" } : undefined}
+                    >
                       <div className="d-flex align-items-center gap-2 flex-wrap">
                         <h5 className="mb-0">
                           {activeChat.chatName || activeChat.otherUser?.name}
@@ -4741,69 +4818,6 @@ export default function Messages() {
                         )}
                         <span className="crm-call-btn-text">Notify WA</span>
                       </button>
-                      {activeChat.isGroup && (
-                        <button
-                          type="button"
-                          className="crm-chat-header-btn"
-                          onClick={async () => {
-                            setEditGroupName(activeChat.chatName || "");
-                            setIsGroupInfoOpen(true);
-                            if (!activeChat.memberIds || activeChat.memberIds.length === 0) {
-                              setIsAddMemberSectionOpen(true);
-                            }
-                            try {
-                              const targetChatId = activeChat.chatId;
-                              const info = await fetchGroupMembersDetails({
-                                chatId: targetChatId,
-                                userId: crmUserId,
-                                includeSelf: true,
-                              });
-                              if (Array.isArray(info.members) && info.members.length > 0) {
-                                const mappedMembers = info.members.map((m) => ({
-                                  userId: String(m.userId || m._id || m.id || ""),
-                                  name: m.name || m.patient_name || "Member",
-                                  email: m.email || "",
-                                  phone: m.phone || m.mobile || "",
-                                  image: m.profileImage || m.image || null,
-                                  profileImage: m.profileImage || m.image || null,
-                                  role: m.role || "Member",
-                                  userType:
-                                    m.userType ||
-                                    (String(m.role || "").toLowerCase() === "patient"
-                                      ? "patient"
-                                      : "staff"),
-                                  db: m.db || null,
-                                  isOnline: Boolean(m.isOnline),
-                                  isAdmin: Boolean(m.isAdmin),
-                                  isSelf: Boolean(m.isSelf),
-                                }));
-                                const nextIds = mappedMembers
-                                  .map((m) => m.userId)
-                                  .filter(Boolean);
-                                setActiveChat((curr) =>
-                                  curr && curr.chatId === targetChatId
-                                    ? {
-                                        ...curr,
-                                        admin: info.admin || curr.admin,
-                                        admins:
-                                          info.admins?.length > 0
-                                            ? info.admins
-                                            : curr.admins,
-                                        members: mappedMembers,
-                                        memberIds: nextIds,
-                                      }
-                                    : curr,
-                                );
-                              }
-                            } catch {
-                              // Keep existing members if refresh fails
-                            }
-                          }}
-                          title="View Group Details & Members"
-                        >
-                          <i className="fa fa-info-circle" /> Group Info
-                        </button>
-                      )}
                     </div>
                   </div>
 

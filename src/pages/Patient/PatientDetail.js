@@ -14,6 +14,8 @@ import VisibilityIcon from "@mui/icons-material/Visibility";
 import avtar from "../../img/avtarImg.jpg";
 import omcaFoundationLetterhead from "../../img/omca-foundation-letterhead.png";
 import omcaPrivateLetterhead from "../../img/omca-private-letterhead.jpeg";
+import omcaFoundationLogo from "../../img/omca-foundation-logo.png";
+import omcaLtdLogo from "../../img/omca-ltd-logo.png";
 import tawfickSignatureImg from "../../img/tawfick-signature.png";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
@@ -238,7 +240,9 @@ const calculateTotalCost = (formData, pdfType) => {
       formData.evaluation_cost,
       formData.surgery_cost,
       formData.accommodation_cost,
+      formData.guesthouse_cost,
       formData.air_ticket_cost,
+      formData.stretcher_cost,
       formData.other_additional_costs,
       formData.medical_escort_cost
     ];
@@ -250,6 +254,7 @@ const calculateTotalCost = (formData, pdfType) => {
       formData.accommodation_cost,
       formData.guesthouse_cost,
       formData.air_ticket_cost,
+      formData.stretcher_cost,
       formData.medif_cost,
       formData.medical_cost,
       formData.physiotherapy_cost,
@@ -365,14 +370,15 @@ const renderPaymentStatusBadge = (item) => {
   return <span className="badge bg-secondary">{status}</span>;
 };
 const roundTwoDecimals = (val) => Math.round(((Number(val) || 0) + Number.EPSILON) * 100) / 100;
-const getCategoryPaymentTotals = (payments = [], defaultPaid = 0, totalAmount = 0) => {
+const getCategoryPaymentTotals = (payments = [], defaultPaid = 0, totalAmount = 0, apiDueAmount = null) => {
+  const hasApiDue = apiDueAmount !== null && apiDueAmount !== undefined && apiDueAmount !== "";
   if (!Array.isArray(payments) || payments.length === 0) {
     const paid = roundTwoDecimals(defaultPaid);
     const total = Number(totalAmount) || 0;
     return {
       approvedPaid: paid,
       pendingAmount: 0,
-      dueAmount: roundTwoDecimals(Math.max(0, total - paid)),
+      dueAmount: hasApiDue ? roundTwoDecimals(apiDueAmount) : roundTwoDecimals(total - paid),
     };
   }
   let approved = 0;
@@ -390,7 +396,7 @@ const getCategoryPaymentTotals = (payments = [], defaultPaid = 0, totalAmount = 
   return {
     approvedPaid: roundTwoDecimals(approved),
     pendingAmount: roundTwoDecimals(pending),
-    dueAmount: roundTwoDecimals(Math.max(0, total - approved)),
+    dueAmount: hasApiDue ? roundTwoDecimals(apiDueAmount) : roundTwoDecimals(total - approved),
   };
 };
 const getPriceDisplayValue = (price) => (price === 0 || price ? price : "-");
@@ -904,6 +910,7 @@ function PatientDetail() {
     date: "",
     patient_name: "",
     patient_age: "",
+    identification_number: "",
     hospital_name: "",
     hospital_location: "",
     diagnosis: "",
@@ -917,6 +924,7 @@ function PatientDetail() {
     accommodation_cost: "",
     guesthouse_cost: "",
     air_ticket_cost: "",
+    stretcher_cost: "",
     medical_cost: "",
     physiotherapy_cost: "",
     other_additional_costs: "",
@@ -925,6 +933,7 @@ function PatientDetail() {
     sim_card_cost: "",
     medif_cost: "",
     transport_cost: "",
+    total_estimated_cost: "",
     remark: "",
     paragraph_1: "",
     paragraph_2: "",
@@ -974,6 +983,8 @@ function PatientDetail() {
 
   const [base64FoundationLetterhead, setBase64FoundationLetterhead] = useState("");
   const [base64PrivateLetterhead, setBase64PrivateLetterhead] = useState("");
+  const [base64FoundationLogo, setBase64FoundationLogo] = useState("");
+  const [base64PrivateLogo, setBase64PrivateLogo] = useState("");
   const [base64Signature, setBase64Signature] = useState("");
   const [base64TawfickSignature, setBase64TawfickSignature] = useState("");
   const [base64Stamp, setBase64Stamp] = useState("");
@@ -1016,6 +1027,12 @@ function PatientDetail() {
 
       const base64Private = await urlToBase64(omcaPrivateLetterhead);
       setBase64PrivateLetterhead(base64Private);
+
+      const base64FLogo = await urlToBase64(omcaFoundationLogo);
+      setBase64FoundationLogo(base64FLogo);
+
+      const base64PLogo = await urlToBase64(omcaLtdLogo);
+      setBase64PrivateLogo(base64PLogo);
 
       const base64Sig = await urlToBase64(signatureImg);
       setBase64Signature(base64Sig);
@@ -2730,17 +2747,31 @@ function PatientDetail() {
           formData.append("attachFile", file);
         });
       }
-      await dispatch(AddNewTretmentPayment(formData)).unwrap();
+      const paymentResult = await dispatch(AddNewTretmentPayment(formData)).unwrap();
       getDataapi3(selectedTreatmentId);
       setOpen3(false);
       const isPendingGop = isGopPayment(data);
-      Swal.fire(
-        "Success!",
-        isPendingGop
-          ? "GOP Payment added with 'Pending' status. It can only be approved by the Admin and will reflect in Paid/Due totals once approved."
-          : "Payment Details Added Successfully!",
-        "success"
-      );
+      if (paymentResult?.isOverpayment === true) {
+        const warnMsg =
+          paymentResult?.warning ||
+          paymentResult?.overpaymentAlert?.message ||
+          "Payment exceeds current Due Amount. Additional charges may not have been added yet.";
+        toast.warn(warnMsg);
+        await Swal.fire({
+          icon: "warning",
+          title: "Payment Added — Overpayment Alert",
+          text: warnMsg,
+          confirmButtonText: "OK",
+        });
+      } else {
+        Swal.fire(
+          "Success!",
+          isPendingGop
+            ? "GOP Payment added with 'Pending' status. It can only be approved by the Admin and will reflect in Paid/Due totals once approved."
+            : "Payment Details Added Successfully!",
+          "success"
+        );
+      }
       if (location.state?.patientId) {
         dispatch(GetPatientTreatments({ id: (location?.state?.patientId || effectivePatientDetailId) }));
       }
@@ -5044,6 +5075,8 @@ function PatientDetail() {
         "",
       patient_age:
         ispatient?.age || ispatient?.patient_age || ispatient?.enq_userAge || "",
+      identification_number:
+        ispatient?.id_number || ispatient?.identification_number || "",
       hospital_name: hospitalItem?.name || hospitalItem?.hospitalName || "",
       hospital_location:
         hospitalItem?.location ||
@@ -5068,6 +5101,7 @@ function PatientDetail() {
       accommodation_cost: "10 USD",
       guesthouse_cost: "10 USD",
       air_ticket_cost: "2500 USD",
+      stretcher_cost: "",
       medical_cost: "2500 USD",
       physiotherapy_cost: "3200 USD",
       other_additional_costs: "1500 USD",
@@ -5076,6 +5110,7 @@ function PatientDetail() {
       sim_card_cost: "100 USD",
       medif_cost: "500 USD",
       transport_cost: "350 USD",
+      total_estimated_cost: "",
       remark: "",
       paragraph_1:
         resolvedType === "Foundation"
@@ -8378,13 +8413,27 @@ function PatientDetail() {
       console.log("API Response:", res);
       console.log("Response Data:", res.data);
       getDataapi3(data.treatment_id);
-      await Swal.fire({
-        icon: "success",
-        title: "Success",
-        text: res?.data?.message || "Payment updated successfully.",
-        timer: 2000,
-        showConfirmButton: false,
-      });
+      if (res?.data?.isOverpayment === true) {
+        const warnMsg =
+          res?.data?.warning ||
+          res?.data?.overpaymentAlert?.message ||
+          "Payment exceeds current Due Amount. Additional charges may not have been added yet.";
+        toast.warn(warnMsg);
+        await Swal.fire({
+          icon: "warning",
+          title: "Payment Updated — Overpayment Alert",
+          text: warnMsg,
+          confirmButtonText: "OK",
+        });
+      } else {
+        await Swal.fire({
+          icon: "success",
+          title: "Success",
+          text: res?.data?.message || "Payment updated successfully.",
+          timer: 2000,
+          showConfirmButton: false,
+        });
+      }
 
       setOpenPaymentmodal(false);
 
@@ -9254,8 +9303,8 @@ function PatientDetail() {
               )}
             <div className="col-md-12">
               <div className="main_content">
-                <div className="row gx-0 align-items-center">
-                  <div className="col-md-5">
+                <div className="row g-3 align-items-center">
+                  <div className="col-lg-4 col-md-12">
                     <div class="profile-sidebar">
                       <div class="top">
                         <form>
@@ -9411,8 +9460,19 @@ function PatientDetail() {
                               />
                             )}
                           </div>
-                          <p>
-                            Patient ID :{" "}
+                          <p
+                            style={{
+                              display: "inline-block",
+                              backgroundColor: "#f1f5f9",
+                              color: "#0f172a",
+                              padding: "2px 10px",
+                              borderRadius: "6px",
+                              fontSize: "12.5px",
+                              fontWeight: 600,
+                              margin: "4px 0 6px",
+                            }}
+                          >
+                            Patient ID:{" "}
                             {ispatient?.patientNumber
                               ? ispatient?.patientNumber
                               : ispatient?.patientId}
@@ -9424,22 +9484,24 @@ function PatientDetail() {
                             ispatient?.registrationDate ||
                             ispatient?.registerDate ||
                             ispatient?.date) && (
-                              <p>
-                                Date of Registration :{" "}
-                                {(() => {
-                                  const regDate =
-                                    patientRegistrationDate ||
-                                    ispatient?.createdAt ||
-                                    ispatient?.created_at ||
-                                    ispatient?.registration_date ||
-                                    ispatient?.registrationDate ||
-                                    ispatient?.registerDate ||
-                                    ispatient?.date;
-                                  const d = new Date(regDate);
-                                  return !isNaN(d.getTime())
-                                    ? d.toLocaleDateString("en-GB")
-                                    : String(regDate);
-                                })()}
+                              <p style={{ fontSize: "12.5px", color: "#64748b", margin: 0, whiteSpace: "nowrap" }}>
+                                Registered:{" "}
+                                <span style={{ color: "#334155", fontWeight: 500 }}>
+                                  {(() => {
+                                    const regDate =
+                                      patientRegistrationDate ||
+                                      ispatient?.createdAt ||
+                                      ispatient?.created_at ||
+                                      ispatient?.registration_date ||
+                                      ispatient?.registrationDate ||
+                                      ispatient?.registerDate ||
+                                      ispatient?.date;
+                                    const d = new Date(regDate);
+                                    return !isNaN(d.getTime())
+                                      ? d.toLocaleDateString("en-GB")
+                                      : String(regDate);
+                                  })()}
+                                </span>
                               </p>
                             )}
                           {showModal && (
@@ -9564,8 +9626,20 @@ function PatientDetail() {
                       </div>
                     </div>
                   </div>
-                  <div className="col-md-7 patinfomain">
+                  <div className="col-lg-8 col-md-12 patinfomain">
                     <div className="user-info-main">
+                      <div
+                        style={{
+                          fontSize: "10.5px",
+                          fontWeight: 700,
+                          letterSpacing: "0.6px",
+                          textTransform: "uppercase",
+                          color: "#94a3b8",
+                          marginBottom: "10px",
+                        }}
+                      >
+                        Contact & Personal
+                      </div>
                       {isAdmin && ispatient?.contact_no && (
                         <p>
                           <i className="fa-solid fa-phone"></i>
@@ -9589,26 +9663,64 @@ function PatientDetail() {
                           <span>{ispatient?.email}</span>
                         </p>
                       )}
+                      {ispatient?.address && (
+                        <p>
+                          <i className="fa-solid fa-house-user"></i>
+                          <span>{ispatient?.address}</span>
+                        </p>
+                      )}
+                      {(ispatient?.town || ispatient?.country) && (
+                        <p>
+                          <i className="fa-solid fa-location-dot"></i>
+                          <span>
+                            {[ispatient?.town, ispatient?.country].filter(Boolean).join(", ")}
+                          </span>
+                        </p>
+                      )}
                       <p>
-                        Gender:<span>{ispatient?.gender}</span>
+                        Gender:<span style={{ flex: "none" }}>{ispatient?.gender}</span>
+                        <span className="mx-2" style={{ color: "#94a3b8", flex: "none" }}>•</span>
+                        <span style={{ flex: "none", fontWeight: 600, color: "var(--bs-heading-color)" }}>Age:</span>
+                        <span style={{ flex: "none" }}>{ispatient?.age}</span>
                       </p>
-                      <p>
-                        Age:<span>{ispatient?.age}</span>
-                      </p>
+                      {isAdmin && ispatient?.passport_num && (
+                        <p>
+                          Passport Number:<span>{ispatient?.passport_num}</span>
+                        </p>
+                      )}
                     </div>
                     <div className="user-info-main">
+                      <div
+                        style={{
+                          fontSize: "10.5px",
+                          fontWeight: 700,
+                          letterSpacing: "0.6px",
+                          textTransform: "uppercase",
+                          color: "#94a3b8",
+                          marginBottom: "10px",
+                        }}
+                      >
+                        Status & Care Team
+                      </div>
                       <p>
-                        <i className="fa-solid fa-house-user"></i>
-                        <span>{ispatient?.address}</span>
-                      </p>
-                      <p>
-                        Town:<span>{ispatient?.town}</span>
-                      </p>
-                      <p>
-                        Country:<span>{ispatient?.country}</span>
-                      </p>
-                      <p>
-                        Patient-Status:<span>{ispatient?.patient_status}</span>
+                        Patient Status:
+                        <span>
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: ispatient?.patient_status === "Confirmed" ? "#dcfce7" : "#f1f5f9",
+                              color: ispatient?.patient_status === "Confirmed" ? "#15803d" : "#334155",
+                              border: `1px solid ${ispatient?.patient_status === "Confirmed" ? "#86efac" : "#cbd5e1"}`,
+                              fontSize: "12px",
+                              fontWeight: 600,
+                              padding: "3px 9px",
+                              borderRadius: "6px",
+                              marginLeft: 0,
+                            }}
+                          >
+                            {ispatient?.patient_status || "-"}
+                          </span>
+                        </span>
                       </p>
                       {(() => {
                         const coord = getAssignedCoordinator(ispatient);
@@ -9616,10 +9728,10 @@ function PatientDetail() {
                           <>
                             <p>
                               Coordinator:
-                              <span>
+                              <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
                                 {coord?.name ? (
                                   <span
-                                    className="badge ms-1"
+                                    className="badge"
                                     style={{
                                       backgroundColor: "#f0f9ff",
                                       color: "#0369a1",
@@ -9631,6 +9743,7 @@ function PatientDetail() {
                                       display: "inline-flex",
                                       alignItems: "center",
                                       gap: "4px",
+                                      marginLeft: 0,
                                     }}
                                     title={`Coordinator: ${coord.name}${coord.email ? ` (${coord.email})` : ""}${coord.phone ? ` • Phone: ${coord.phone}` : ""}`}
                                   >
@@ -9638,14 +9751,14 @@ function PatientDetail() {
                                     {coord.name}
                                   </span>
                                 ) : (
-                                  <span className="text-muted ms-1" style={{ fontSize: "12px" }}>
+                                  <span className="text-muted" style={{ fontSize: "12px", marginLeft: 0 }}>
                                     Unassigned
                                   </span>
                                 )}
                                 {(isAdmin || canAssignCoordinator) && (
                                   <button
                                     type="button"
-                                    className="btn btn-sm btn-outline-primary ms-2"
+                                    className="btn btn-sm btn-outline-primary"
                                     style={{
                                       fontSize: "10.5px",
                                       padding: "1px 7px",
@@ -9682,10 +9795,10 @@ function PatientDetail() {
                         return (
                           <p>
                             Referral Partner:
-                            <span>
+                            <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
                               {hasRef ? (
                                 <span
-                                  className="badge ms-1"
+                                  className="badge"
                                   style={{
                                     backgroundColor: "#eff6ff",
                                     color: "#1d4ed8",
@@ -9697,6 +9810,7 @@ function PatientDetail() {
                                     display: "inline-flex",
                                     alignItems: "center",
                                     gap: "4px",
+                                    marginLeft: 0,
                                   }}
                                   title={`Referral Partner: ${refName || "Referral"}${refId ? ` (${refId})` : ""}`}
                                 >
@@ -9707,14 +9821,14 @@ function PatientDetail() {
                                   )}
                                 </span>
                               ) : (
-                                <span className="text-muted ms-1" style={{ fontSize: "12px" }}>
+                                <span className="text-muted" style={{ fontSize: "12px", marginLeft: 0 }}>
                                   Unassigned
                                 </span>
                               )}
                               {(isAdmin || hasAssignReferralPermission()) && (
                                 <button
                                   type="button"
-                                  className="btn btn-sm btn-outline-primary ms-2"
+                                  className="btn btn-sm btn-outline-primary"
                                   style={{
                                     fontSize: "10.5px",
                                     padding: "1px 7px",
@@ -9722,6 +9836,7 @@ function PatientDetail() {
                                     borderColor: "#0ba6df",
                                     color: "#0ba6df",
                                     lineHeight: 1.4,
+                                    whiteSpace: "nowrap",
                                   }}
                                   onClick={() => setAssignReferralModalOpen(true)}
                                 >
@@ -9739,7 +9854,7 @@ function PatientDetail() {
                           Physiotherapist:
                           <span>
                             <span
-                              className="badge ms-1"
+                              className="badge"
                               style={{
                                 backgroundColor: "#f0fdfa",
                                 color: "#0d9488",
@@ -9751,17 +9866,13 @@ function PatientDetail() {
                                 display: "inline-flex",
                                 alignItems: "center",
                                 gap: "4px",
+                                marginLeft: 0,
                               }}
                             >
                               <i className="fa-solid fa-person-walking"></i>
                               {ispatient?.assignedPhysiotherapist?.name || "Physiotherapist Assigned"}
                             </span>
                           </span>
-                        </p>
-                      )}
-                      {isAdmin && ispatient?.passport_num && (
-                        <p>
-                          Passport Number:<span>{ispatient?.passport_num}</span>
                         </p>
                       )}
                     </div>
@@ -9793,31 +9904,6 @@ function PatientDetail() {
                       >
                         <i className="fa-solid fa-user-doctor me-2"></i>Doctor
                         Review
-                      </a>
-                    </li>
-                    <li className="nav-item">
-                      <a
-                        className={`nav-link ${mainTab === "pre-intimation" ? "active" : ""}`}
-                        href="#pre-intimation-content"
-                        data-toggle="tab"
-                        onClick={() => handleMainTabChange("pre-intimation")}
-                      >
-                        <i className="fa-solid fa-paper-plane me-2"></i>
-                        Pre-Intimation Letter
-                        {isTreatmentPlanLoading ? (
-                          <span
-                            className="spinner-border spinner-border-sm text-primary ms-1"
-                            role="status"
-                            style={{ width: "11px", height: "11px", borderWidth: "1.5px" }}
-                          ></span>
-                        ) : getAllPatientPreIntimations().length > 0 ? (
-                          <span
-                            className="badge bg-primary rounded-pill ms-1"
-                            style={{ fontSize: "10px", padding: "2px 6px" }}
-                          >
-                            {getAllPatientPreIntimations().length}
-                          </span>
-                        ) : null}
                       </a>
                     </li>
                     <li className="nav-item">
@@ -13423,6 +13509,7 @@ function PatientDetail() {
                                                     info?.hospital?.payments,
                                                     info?.hospital?.paidAmount,
                                                     info?.hospital?.totalAmount,
+                                                    info?.hospital?.dueAmount,
                                                   );
                                                   return (
                                                     <>
@@ -14288,6 +14375,7 @@ function PatientDetail() {
                                                     info?.omca?.payments,
                                                     info?.omca?.paidAmount,
                                                     info?.omca?.totalAmount,
+                                                    info?.omca?.dueAmount,
                                                   );
                                                   return (
                                                     <>
@@ -14754,6 +14842,7 @@ function PatientDetail() {
                                                     info?.pharmacy?.payments,
                                                     info?.pharmacy?.paidAmount,
                                                     info?.pharmacy?.totalAmount,
+                                                    info?.pharmacy?.dueAmount,
                                                   );
                                                   return (
                                                     <>
@@ -20534,7 +20623,7 @@ function PatientDetail() {
                   </div>
 
                   <div className="row g-3">
-                    <div className="col-md-4">
+                    <div className="col-md-3">
                       <label className="form-label small fw-semibold text-secondary mb-1">
                         Date <span className="text-danger">*</span>
                       </label>
@@ -20570,7 +20659,7 @@ function PatientDetail() {
                         placeholder="Patient full name"
                       />
                     </div>
-                    <div className="col-md-4">
+                    <div className="col-md-2">
                       <label className="form-label small fw-semibold text-secondary mb-1">
                         Patient Age
                       </label>
@@ -20586,6 +20675,24 @@ function PatientDetail() {
                         value={pdfFormData.patient_age}
                         onChange={handlePdfInputChange}
                         placeholder="e.g. 45"
+                      />
+                    </div>
+                    <div className="col-md-3">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Identification Number
+                      </label>
+                      <input
+                        type="text"
+                        name="identification_number"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.identification_number || ""}
+                        onChange={handlePdfInputChange}
+                        placeholder="ID / Passport No."
                       />
                     </div>
                     <div className="col-md-6">
@@ -20663,7 +20770,7 @@ function PatientDetail() {
                     >
                       2
                     </span>
-                    Medical Details
+                    Patient & Treatment Details
                   </div>
 
                   <div className="row g-3">
@@ -20708,7 +20815,7 @@ function PatientDetail() {
                         </div>
                         <div className="col-md-6">
                           <label className="form-label small fw-semibold text-secondary mb-1">
-                            Treating Doctor
+                            Treating Physician
                           </label>
                           <input
                             type="text"
@@ -20765,7 +20872,7 @@ function PatientDetail() {
                         </div>
                         <div className="col-md-4">
                           <label className="form-label small fw-semibold text-secondary mb-1">
-                            Treating Doctor
+                            Treating Physician
                           </label>
                           <input
                             type="text"
@@ -20783,6 +20890,42 @@ function PatientDetail() {
                         </div>
                       </>
                     )}
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Length of Hospitalization
+                      </label>
+                      <input
+                        type="text"
+                        name="hospital_stay_duration"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.hospital_stay_duration}
+                        onChange={handlePdfInputChange}
+                        placeholder="e.g. 5 Days"
+                      />
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Length of Stay in India
+                      </label>
+                      <input
+                        type="text"
+                        name="india_stay_duration"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.india_stay_duration}
+                        onChange={handlePdfInputChange}
+                        placeholder="e.g. 15 Days"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -20822,13 +20965,13 @@ function PatientDetail() {
                     >
                       3
                     </span>
-                    Costs & Duration Breakdown
+                    Estimated Costs Breakdown
                   </div>
 
                   <div className="row g-3">
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Evaluation Cost
+                        Medical Evaluation Cost
                       </label>
                       <input
                         type="text"
@@ -20864,20 +21007,38 @@ function PatientDetail() {
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Hospital Stay Duration
+                        Treatment Cost
                       </label>
                       <input
                         type="text"
-                        name="hospital_stay_duration"
+                        name="treatment_cost"
                         className="form-control form-control-sm"
                         style={{
                           borderRadius: "6px",
                           borderColor: "#cbd5e1",
                           padding: "6px 10px",
                         }}
-                        value={pdfFormData.hospital_stay_duration}
+                        value={pdfFormData.treatment_cost}
                         onChange={handlePdfInputChange}
-                        placeholder="e.g. 5 Days"
+                        placeholder="e.g. 10 USD"
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Accommodation Cost (Including Transport & Meal Costs)
+                      </label>
+                      <input
+                        type="text"
+                        name="accommodation_cost"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.accommodation_cost}
+                        onChange={handlePdfInputChange}
+                        placeholder="e.g. 10 USD"
                       />
                     </div>
                     <div className="col-md-4">
@@ -20900,7 +21061,7 @@ function PatientDetail() {
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Stretcher / Fligth ticket
+                        Flight Ticket
                       </label>
                       <input
                         type="text"
@@ -20918,7 +21079,61 @@ function PatientDetail() {
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Medical Cost
+                        Stretcher
+                      </label>
+                      <input
+                        type="text"
+                        name="stretcher_cost"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.stretcher_cost || ""}
+                        onChange={handlePdfInputChange}
+                        placeholder="e.g. 1500 USD"
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Medif Cost
+                      </label>
+                      <input
+                        type="text"
+                        name="medif_cost"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.medif_cost}
+                        onChange={handlePdfInputChange}
+                        placeholder="e.g. MUR 2,500."
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Medical Escort
+                      </label>
+                      <input
+                        type="text"
+                        name="medical_escort_cost"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.medical_escort_cost}
+                        onChange={handlePdfInputChange}
+                        placeholder="e.g. 300 USD"
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Additional Medical Costs
                       </label>
                       <input
                         type="text"
@@ -20954,25 +21169,25 @@ function PatientDetail() {
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Medical Escort
+                        Transport Cost
                       </label>
                       <input
                         type="text"
-                        name="medical_escort_cost"
+                        name="transport_cost"
                         className="form-control form-control-sm"
                         style={{
                           borderRadius: "6px",
                           borderColor: "#cbd5e1",
                           padding: "6px 10px",
                         }}
-                        value={pdfFormData.medical_escort_cost}
+                        value={pdfFormData.transport_cost}
                         onChange={handlePdfInputChange}
-                        placeholder="e.g. 300 USD"
+                        placeholder="e.g. 150 USD"
                       />
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Other / Additional Costs
+                        {pdfType === "Foundation" ? "Contingencies" : "Other / Additional Costs"}
                       </label>
                       <input
                         type="text"
@@ -21008,44 +21223,30 @@ function PatientDetail() {
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small fw-semibold text-secondary mb-1">
-                        Medif Cost
+                        Total Estimate Cost
                       </label>
                       <input
                         type="text"
-                        name="medif_cost"
+                        name="total_estimated_cost"
                         className="form-control form-control-sm"
                         style={{
                           borderRadius: "6px",
                           borderColor: "#cbd5e1",
                           padding: "6px 10px",
                         }}
-                        value={pdfFormData.medif_cost}
+                        value={pdfFormData.total_estimated_cost || ""}
                         onChange={handlePdfInputChange}
-                        placeholder="e.g. MUR 2,500."
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Transport Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="transport_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.transport_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 150 USD"
+                        placeholder={calculateTotalCost(pdfFormData, pdfType) || "Auto-calculated if blank"}
                       />
                     </div>
                     <div className="col-12 mt-3 pt-3 border-top d-flex justify-content-between align-items-center">
-                      <span className="fw-bold text-secondary" style={{ fontSize: "13px" }}>Dynamic Summary:</span>
+                      <span className="fw-bold text-secondary" style={{ fontSize: "13px" }}>
+                        Auto-Calculated Total (used if Total Estimate Cost is blank):
+                      </span>
                       <span className="fw-bold text-primary mb-0" style={{ fontSize: "14px" }}>
-                        The total estimated cost for treatment is {calculateTotalCost(pdfFormData, pdfType)}
+                        {pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== ""
+                          ? `${pdfFormData.total_estimated_cost} (Custom)`
+                          : calculateTotalCost(pdfFormData, pdfType) || "-"}
                       </span>
                     </div>
                   </div>
@@ -21338,124 +21539,7 @@ function PatientDetail() {
                   </div>
                 )}
 
-                {/* Card 4: Signatory & Authorization */}
-                <div
-                  style={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "10px",
-                    padding: "18px 20px",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      marginBottom: "16px",
-                      color: "#0284c7",
-                      fontWeight: "700",
-                      fontSize: "14px",
-                    }}
-                  >
-                    <span
-                      style={{
-                        backgroundColor: "#e0f2fe",
-                        width: "26px",
-                        height: "26px",
-                        borderRadius: "50%",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: "12px",
-                      }}
-                    >
-                      4
-                    </span>
-                    Signatory & Authorization
-                  </div>
-
-                  <div className="row g-3">
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Signatory Name
-                      </label>
-                      <input
-                        type="text"
-                        name="signatory_name"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.signatory_name}
-                        onChange={handlePdfInputChange}
-                        placeholder={pdfType === "Foundation" ? FOUNDATION_PDF_SIGNATORY : "e.g. Zaheerah Peerbacus"}
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Designation
-                      </label>
-                      <input
-                        type="text"
-                        name="designation"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.designation}
-                        onChange={handlePdfInputChange}
-                        placeholder={pdfType === "Foundation" ? FOUNDATION_PDF_DESIGNATION : "e.g. Medical Coordinator"}
-                      />
-                    </div>
-                    {pdfType === "Foundation" && (
-                      <div className="col-md-4">
-                        <label className="form-label small fw-semibold text-secondary mb-1">
-                          Approval & Signature Status
-                        </label>
-                        <div
-                          className="form-control form-control-sm d-flex align-items-center justify-content-between"
-                          style={{
-                            borderRadius: "6px",
-                            borderColor: isFoundationApproved ? "#86efac" : "#cbd5e1",
-                            backgroundColor: isFoundationApproved ? "#f0fdf4" : "#f8fafc",
-                            padding: "6px 10px",
-                            fontSize: "12px",
-                            minHeight: "33px",
-                          }}
-                        >
-                          {isFoundationApproved ? (
-                            <span className="text-success fw-semibold text-truncate" title={pdfFormData.approved_by?.name ? `Approved by ${pdfFormData.approved_by.name}` : "Approved"}>
-                              <i className="fa-solid fa-circle-check me-1"></i> Attached & Approved
-                            </span>
-                          ) : (
-                            <span className="text-muted fw-semibold text-truncate" title="Awaiting admin approval">
-                              <i className="fa-solid fa-circle-xmark me-1 text-warning"></i> Blank (Pending Admin Approval)
-                            </span>
-                          )}
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              className={`btn btn-xs ms-1 ${isFoundationApproved ? "btn-outline-danger" : "btn-outline-success"}`}
-                              style={{ fontSize: "11px", padding: "1px 7px", borderRadius: "4px", whiteSpace: "nowrap" }}
-                              onClick={() => handleTogglePdfApproval(!isFoundationApproved)}
-                              disabled={approvingPdf || savingPdf}
-                            >
-                              {approvingPdf ? "..." : isFoundationApproved ? "Revoke" : "Approve"}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Card 5: Estimate Cost Details (Foundation and Private each store their own list) */}
+                {/* Card 4: Estimate Cost Details (Foundation and Private each store their own list) */}
                 {(pdfType === "Foundation" || pdfType === "Private") && (
                   <div
                     style={{
@@ -21499,7 +21583,7 @@ function PatientDetail() {
                         >
                           5
                         </span>
-                        Estimate Cost Details
+                        Additional Cost Rows (Estimate Cost Details)
                       </div>
                       <button
                         type="button"
@@ -21825,6 +21909,123 @@ function PatientDetail() {
                     )}
                   </div>
                 )}
+
+                {/* Card 7: Signatory & Authorization */}
+                <div
+                  style={{
+                    backgroundColor: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    padding: "18px 20px",
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      marginBottom: "16px",
+                      color: "#0284c7",
+                      fontWeight: "700",
+                      fontSize: "14px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        backgroundColor: "#e0f2fe",
+                        width: "26px",
+                        height: "26px",
+                        borderRadius: "50%",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "12px",
+                      }}
+                    >
+                      {pdfType === "Foundation" ? "7" : "6"}
+                    </span>
+                    Signatory & Authorization
+                  </div>
+
+                  <div className="row g-3">
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Signatory Name
+                      </label>
+                      <input
+                        type="text"
+                        name="signatory_name"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.signatory_name}
+                        onChange={handlePdfInputChange}
+                        placeholder={pdfType === "Foundation" ? FOUNDATION_PDF_SIGNATORY : "e.g. Zaheerah Peerbacus"}
+                      />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-semibold text-secondary mb-1">
+                        Designation
+                      </label>
+                      <input
+                        type="text"
+                        name="designation"
+                        className="form-control form-control-sm"
+                        style={{
+                          borderRadius: "6px",
+                          borderColor: "#cbd5e1",
+                          padding: "6px 10px",
+                        }}
+                        value={pdfFormData.designation}
+                        onChange={handlePdfInputChange}
+                        placeholder={pdfType === "Foundation" ? FOUNDATION_PDF_DESIGNATION : "e.g. Medical Coordinator"}
+                      />
+                    </div>
+                    {pdfType === "Foundation" && (
+                      <div className="col-md-4">
+                        <label className="form-label small fw-semibold text-secondary mb-1">
+                          Approval & Signature Status
+                        </label>
+                        <div
+                          className="form-control form-control-sm d-flex align-items-center justify-content-between"
+                          style={{
+                            borderRadius: "6px",
+                            borderColor: isFoundationApproved ? "#86efac" : "#cbd5e1",
+                            backgroundColor: isFoundationApproved ? "#f0fdf4" : "#f8fafc",
+                            padding: "6px 10px",
+                            fontSize: "12px",
+                            minHeight: "33px",
+                          }}
+                        >
+                          {isFoundationApproved ? (
+                            <span className="text-success fw-semibold text-truncate" title={pdfFormData.approved_by?.name ? `Approved by ${pdfFormData.approved_by.name}` : "Approved"}>
+                              <i className="fa-solid fa-circle-check me-1"></i> Attached & Approved
+                            </span>
+                          ) : (
+                            <span className="text-muted fw-semibold text-truncate" title="Awaiting admin approval">
+                              <i className="fa-solid fa-circle-xmark me-1 text-warning"></i> Blank (Pending Admin Approval)
+                            </span>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              className={`btn btn-xs ms-1 ${isFoundationApproved ? "btn-outline-danger" : "btn-outline-success"}`}
+                              style={{ fontSize: "11px", padding: "1px 7px", borderRadius: "4px", whiteSpace: "nowrap" }}
+                              onClick={() => handleTogglePdfApproval(!isFoundationApproved)}
+                              disabled={approvingPdf || savingPdf}
+                            >
+                              {approvingPdf ? "..." : isFoundationApproved ? "Revoke" : "Approve"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </form>
             ) : (
               /* Live Preview of formatted PDF template */
@@ -21880,10 +22081,17 @@ function PatientDetail() {
                     pdfType={pdfType}
                     pdfFormData={pdfFormData}
                     ispatient={ispatient}
-                    totalCostText={calculateTotalCost(pdfFormData, pdfType)}
+                    totalCostText={
+                      pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== ""
+                        ? pdfFormData.total_estimated_cost
+                        : calculateTotalCost(pdfFormData, pdfType)
+                    }
                     getPatientHonorific={getPatientHonorific}
                     shouldShowSignature={pdfType === "Foundation" ? shouldShowFoundationSignature : shouldShowPrivateSignature}
                     signatureSrc={pdfType === "Foundation" ? (base64TawfickSignature || tawfickSignatureImg || tawfickSignaturePath) : (base64Signature || signatureImg)}
+                    stampSrc={base64Stamp || "/assets/img/omca_stamp.png"}
+                    logoSrc={pdfType === "Foundation" ? (base64FoundationLogo || omcaFoundationLogo) : (base64PrivateLogo || omcaLtdLogo)}
+                    letterheadSrc={pdfType === "Foundation" ? (base64FoundationLetterhead || omcaFoundationLetterhead) : (base64PrivateLetterhead || omcaPrivateLetterhead)}
                     qrCodeSrc={base64QrCode || getQrCodeSrc()}
                     defaultSignatory={FOUNDATION_PDF_SIGNATORY}
                     defaultDesignation={FOUNDATION_PDF_DESIGNATION}
@@ -22035,10 +22243,17 @@ function PatientDetail() {
               pdfType={pdfType}
               pdfFormData={pdfFormData}
               ispatient={ispatient}
-              totalCostText={calculateTotalCost(pdfFormData, pdfType)}
+              totalCostText={
+                pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== ""
+                  ? pdfFormData.total_estimated_cost
+                  : calculateTotalCost(pdfFormData, pdfType)
+              }
               getPatientHonorific={getPatientHonorific}
               shouldShowSignature={pdfType === "Foundation" ? shouldShowFoundationSignature : shouldShowPrivateSignature}
               signatureSrc={pdfType === "Foundation" ? (base64TawfickSignature || tawfickSignatureImg || tawfickSignaturePath) : (base64Signature || signatureImg)}
+              stampSrc={base64Stamp || "/assets/img/omca_stamp.png"}
+              logoSrc={pdfType === "Foundation" ? (base64FoundationLogo || omcaFoundationLogo) : (base64PrivateLogo || omcaLtdLogo)}
+              letterheadSrc={pdfType === "Foundation" ? (base64FoundationLetterhead || omcaFoundationLetterhead) : (base64PrivateLetterhead || omcaPrivateLetterhead)}
               qrCodeSrc={base64QrCode || getQrCodeSrc()}
               defaultSignatory={FOUNDATION_PDF_SIGNATORY}
               defaultDesignation={FOUNDATION_PDF_DESIGNATION}

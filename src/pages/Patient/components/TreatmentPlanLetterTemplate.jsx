@@ -8,6 +8,8 @@ export default function TreatmentPlanLetterTemplate({
   getPatientHonorific,
   shouldShowSignature = true,
   signatureSrc = "",
+  stampSrc = "",
+  logoSrc = "",
   qrCodeSrc = "",
   defaultSignatory = "Mr. Tasleem Dilloo (RN, BSN)",
   defaultDesignation = "Chief Executive Officer (CEO OMCA)",
@@ -18,6 +20,11 @@ export default function TreatmentPlanLetterTemplate({
       ? getPatientHonorific(pdfFormData.gender || ispatient?.gender)
       : "";
   const patientName = pdfFormData.patient_name || ispatient?.patient_name || "Patient";
+  const identificationNumber =
+    pdfFormData.identification_number ||
+    ispatient?.id_number ||
+    ispatient?.identification_number ||
+    "";
   const hospitalName = pdfFormData.hospital_name || "Hospital";
   const hospitalLoc = pdfFormData.hospital_location || "";
 
@@ -36,17 +43,17 @@ export default function TreatmentPlanLetterTemplate({
     },
     ...(Array.isArray(pdfFormData.estimate_cost_details)
       ? pdfFormData.estimate_cost_details
-          .filter((d) => d?.description && d.description.trim())
-          .map((d) => {
-            const idx = d.description.indexOf(":");
-            if (idx !== -1) {
-              return {
-                label: d.description.slice(0, idx).trim(),
-                value: d.description.slice(idx + 1).trim(),
-              };
-            }
-            return { label: d.description.trim(), value: "" };
-          })
+        .filter((d) => d?.description && d.description.trim())
+        .map((d) => {
+          const idx = d.description.indexOf(":");
+          if (idx !== -1) {
+            return {
+              label: d.description.slice(0, idx).trim(),
+              value: d.description.slice(idx + 1).trim(),
+            };
+          }
+          return { label: d.description.trim(), value: "" };
+        })
       : []),
     pdfFormData.accommodation_cost && {
       label:
@@ -59,8 +66,12 @@ export default function TreatmentPlanLetterTemplate({
       value: pdfFormData.guesthouse_cost,
     },
     pdfFormData.air_ticket_cost && {
-      label: "Air tickets",
+      label: "Flight Ticket",
       value: pdfFormData.air_ticket_cost,
+    },
+    pdfFormData.stretcher_cost && {
+      label: "Stretcher",
+      value: pdfFormData.stretcher_cost,
     },
     pdfFormData.medif_cost && {
       label: "Medif",
@@ -92,17 +103,16 @@ export default function TreatmentPlanLetterTemplate({
     },
   ].filter(Boolean);
 
-  const referenceText = `${pdfFormData.reference || patientName} ${
-    pdfFormData.reference_text
-      ? pdfFormData.reference_text.startsWith("(")
-        ? pdfFormData.reference_text
-        : `(${pdfFormData.reference_text})`
-      : pdfFormData.contribution_type
+  const referenceText = `${pdfFormData.reference || patientName} ${pdfFormData.reference_text
+    ? pdfFormData.reference_text.startsWith("(")
+      ? pdfFormData.reference_text
+      : `(${pdfFormData.reference_text})`
+    : pdfFormData.contribution_type
       ? pdfFormData.contribution_type.startsWith("(")
         ? pdfFormData.contribution_type
         : `(${pdfFormData.contribution_type})`
       : "(Eligible for Zakaat contributions)"
-  }`;
+    }`;
 
   const isCompact = costRows.length > 4 || (isFoundation && costRows.length > 3);
   const isVeryCompact = costRows.length > 7 || (isFoundation && costRows.length > 5);
@@ -141,29 +151,44 @@ export default function TreatmentPlanLetterTemplate({
             marginBottom: sectionGap,
           }}
         >
-          <div>
-            <div
-              style={{
-                fontSize: "15.5px",
-                fontWeight: 700,
-                color: "#0f172a",
-                letterSpacing: "0.3px",
-              }}
-            >
-              {isFoundation
-                ? "OVERSEAS MEDICAL CARE ASSISTANCE FOUNDATION"
-                : "OVERSEAS MEDICAL CARE ASSISTANCE LTD"}
-            </div>
-            <div
-              style={{
-                fontSize: "10.5px",
-                fontWeight: 600,
-                color: "#008bb0",
-                marginTop: "2px",
-                letterSpacing: "0.3px",
-              }}
-            >
-              CERTIFIED MEDICAL TRAVEL PROFESSIONAL (CMTP)
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            {logoSrc && (
+              <img
+                src={logoSrc}
+                alt={isFoundation ? "OMCA Foundation Logo" : "OMCA Ltd Logo"}
+                style={{
+                  height: isCompact ? "38px" : "44px",
+                  width: "auto",
+                  objectFit: "contain",
+                  display: "block",
+                  flexShrink: 0,
+                }}
+              />
+            )}
+            <div>
+              <div
+                style={{
+                  fontSize: "15.5px",
+                  fontWeight: 700,
+                  color: "#0f172a",
+                  letterSpacing: "0.3px",
+                }}
+              >
+                {isFoundation
+                  ? "OVERSEAS MEDICAL CARE ASSISTANCE FOUNDATION"
+                  : "OVERSEAS MEDICAL CARE ASSISTANCE LTD"}
+              </div>
+              <div
+                style={{
+                  fontSize: "10.5px",
+                  fontWeight: 600,
+                  color: "#008bb0",
+                  marginTop: "2px",
+                  letterSpacing: "0.3px",
+                }}
+              >
+                CERTIFIED MEDICAL TRAVEL PROFESSIONAL (CMTP)
+              </div>
             </div>
           </div>
           <div
@@ -204,11 +229,13 @@ export default function TreatmentPlanLetterTemplate({
               {patientName}
             </strong>
             {pdfFormData.patient_age ? `, ${pdfFormData.patient_age} years of age` : ""}
-            {ispatient?.id_number || ispatient?.identification_number
-              ? `, holder of identification number ${
-                  ispatient?.id_number || ispatient?.identification_number
-                }`
-              : ""}
+            {identificationNumber ? (
+              <>
+                , holder of identification number <strong>{identificationNumber}</strong>
+              </>
+            ) : (
+              ""
+            )}
             , who is scheduled to travel to <strong>{hospitalName}</strong>
             {hospitalLoc ? `, ${hospitalLoc}` : ""} for urgent medical care.
           </p>
@@ -220,6 +247,13 @@ export default function TreatmentPlanLetterTemplate({
                 {honorific}
                 {patientName}
               </strong>
+              {identificationNumber ? (
+                <>
+                  , holder of identification number <strong>{identificationNumber}</strong>
+                </>
+              ) : (
+                ""
+              )}
               , is preparing to undergo medical treatment at <strong>{hospitalName}</strong>
               {hospitalLoc ? `, ${hospitalLoc}` : ""}, accompanied by a family member, as
               recommended by his treating physician.
@@ -277,27 +311,27 @@ export default function TreatmentPlanLetterTemplate({
               >
                 PATIENT AND TREATMENT DETAILS
               </div>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: tableFontSize }}>
-            <tbody>
-              {detailRows.map((row, idx) => (
-                <tr
-                  key={row.label}
-                  style={
-                    idx < detailRows.length - 1
-                      ? { borderBottom: "1px solid #e2e8f0" }
-                      : undefined
-                  }
-                >
-                  <td style={{ width: "38%", padding: cellPad, color: "#475569" }}>
-                    {row.label}
-                  </td>
-                  <td style={{ padding: cellPad, color: "#0f172a", wordBreak: "break-word" }}>
-                    {row.value}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: tableFontSize }}>
+                <tbody>
+                  {detailRows.map((row, idx) => (
+                    <tr
+                      key={row.label}
+                      style={
+                        idx < detailRows.length - 1
+                          ? { borderBottom: "1px solid #e2e8f0" }
+                          : undefined
+                      }
+                    >
+                      <td style={{ width: "38%", padding: cellPad, color: "#475569" }}>
+                        {row.label}
+                      </td>
+                      <td style={{ padding: cellPad, color: "#0f172a", wordBreak: "break-word" }}>
+                        {row.value}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           );
         })()}
@@ -512,43 +546,70 @@ export default function TreatmentPlanLetterTemplate({
           For further information, please do not hesitate to contact our offices at +230 660 0210.
         </div>
 
-        <div style={{ fontSize: "11px", color: "#1e293b" }}>
-          <div style={{ marginBottom: "4px" }}>Yours sincerely,</div>
-          {shouldShowSignature ? (
-            signatureSrc ? (
-              <div style={{ height: "38px", display: "flex", alignItems: "flex-end", marginBottom: "2px" }}>
-                <img src={signatureSrc} alt="Signature" style={{ height: "36px", display: "block" }} />
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "16px",
+            fontSize: "11px",
+            color: "#1e293b",
+          }}
+        >
+          <div>
+            <div style={{ marginBottom: "4px" }}>Yours sincerely,</div>
+            {shouldShowSignature ? (
+              signatureSrc ? (
+                <div style={{ height: "38px", display: "flex", alignItems: "flex-end", marginBottom: "2px" }}>
+                  <img src={signatureSrc} alt="Signature" style={{ height: "38px", display: "block" }} />
+                </div>
+              ) : null
+            ) : (
+              <div style={{ height: "28px", display: "flex", alignItems: "center", marginBottom: "2px" }}>
+                <span
+                  style={{
+                    fontSize: "10px",
+                    color: "#94a3b8",
+                    fontStyle: "italic",
+                    border: "1px dashed #cbd5e1",
+                    padding: "1px 6px",
+                    borderRadius: "4px",
+                  }}
+                >
+                  [ Signature Hidden — Pending Admin Approval ]
+                </span>
               </div>
-            ) : null
-          ) : (
-            <div style={{ height: "28px", display: "flex", alignItems: "center", marginBottom: "2px" }}>
-              <span
+            )}
+            <div style={{ fontWeight: 600, color: "#0f172a" }}>
+              {isFoundation
+                ? pdfFormData.signatory_name || defaultSignatory
+                : "(For) Mr. Tasleem Dilloo (RN, BSN)"}
+            </div>
+            <div style={{ color: "#334155", fontSize: "10.5px" }}>
+              Certified Medical Travel Professional (CMTP)
+            </div>
+            <div style={{ color: "#334155", fontSize: "10.5px" }}>
+              {isFoundation
+                ? pdfFormData.designation || defaultDesignation
+                : "Chief Executive Officer (CEO OMCA)"}
+            </div>
+          </div>
+
+          {shouldShowSignature && stampSrc && (
+            <div style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+              <img
+                src={stampSrc}
+                alt="Official Stamp"
                 style={{
-                  fontSize: "10px",
-                  color: "#94a3b8",
-                  fontStyle: "italic",
-                  border: "1px dashed #cbd5e1",
-                  padding: "1px 6px",
-                  borderRadius: "4px",
+                  height: isVeryCompact ? "96px" : isCompact ? "110px" : "126px",
+                  width: "auto",
+                  objectFit: "contain",
+                  display: "block",
+                  opacity: 0.92,
                 }}
-              >
-                [ Signature Hidden — Pending Admin Approval ]
-              </span>
+              />
             </div>
           )}
-          <div style={{ fontWeight: 600, color: "#0f172a" }}>
-            {isFoundation
-              ? pdfFormData.signatory_name || defaultSignatory
-              : "(For) Mr. Tasleem Dilloo (RN, BSN)"}
-          </div>
-          <div style={{ color: "#334155", fontSize: "10.5px" }}>
-            Certified Medical Travel Professional (CMTP)
-          </div>
-          <div style={{ color: "#334155", fontSize: "10.5px" }}>
-            {isFoundation
-              ? pdfFormData.designation || defaultDesignation
-              : "Chief Executive Officer (CEO OMCA)"}
-          </div>
         </div>
 
         {/* DASHED CONTACT BLOCK */}
