@@ -5,7 +5,9 @@
 .physio-session-dialog .MuiPaper-root,
 .physio-detail-dialog .MuiPaper-root {
   height: min(840px, calc(100vh - 48px)) !important;
+  height: min(840px, calc(100dvh - 32px)) !important;
   max-height: calc(100vh - 48px) !important;
+  max-height: calc(100dvh - 32px) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -19,7 +21,9 @@
 .physio-detail-dialog .MuiDialog-container {
   padding: 18px 14px !important;
   height: 100vh !important;
+  height: 100dvh !important;
   max-height: 100vh !important;
+  max-height: 100dvh !important;
   overflow: hidden !important;
   display: flex !important;
   align-items: center !important;
@@ -32,7 +36,27 @@
   overflow-y: auto !important;
   overflow-x: hidden !important;
   flex: 1 1 auto !important;
+  min-height: 0 !important;
   max-height: unset !important;
+}
+
+@media (max-width: 767px) {
+  .physio-dialog .MuiDialog-container,
+  .physio-session-dialog .MuiDialog-container,
+  .physio-detail-dialog .MuiDialog-container {
+    padding: 10px 8px !important;
+  }
+
+  .physio-dialog .MuiPaper-root,
+  .physio-session-dialog .MuiPaper-root,
+  .physio-detail-dialog .MuiPaper-root {
+    width: 100% !important;
+    margin: 0 !important;
+    height: calc(100vh - 20px) !important;
+    height: calc(100dvh - 20px) !important;
+    max-height: calc(100vh - 20px) !important;
+    max-height: calc(100dvh - 20px) !important;
+  }
 }
 
 .physio-page-wrapper {
@@ -516,4 +540,121 @@
   justify-content: center;
   font-weight: 700;
   font-size: 14px;
+}
+
+/* Mobile Responsive Styles (<= 767px) */
+@media (max-width: 767px) {
+  .physio-page-wrapper {
+    padding: 12px 10px 24px;
+  }
+
+  .physio-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .physio-header h4 {
+    font-size: 18px;
+  }
+
+  .physio-header > div:last-child {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .physio-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .physio-kpi-card {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+
+  .physio-kpi-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .physio-kpi-info {
+    min-width: 0;
+  }
+
+  .physio-kpi-info h3 {
+    font-size: 18px;
+  }
+
+  .physio-kpi-info span {
+    font-size: 11px;
+    display: block;
+    line-height: 1.25;
+  }
+
+  .physio-filter-card {
+    padding: 12px;
+    margin-bottom: 14px;
+  }
+
+  .physio-filter-row {
+    gap: 8px;
+  }
+
+  .physio-search-box {
+    min-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .physio-select {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .physio-table-card .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .physio-table th,
+  .physio-table td {
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .physio-dialog .MuiDialogContent-root,
+  .physio-session-dialog .MuiDialogContent-root,
+  .physio-detail-dialog .MuiDialogContent-root {
+    padding: 14px 12px !important;
+  }
+
+  .physio-dialog .MuiPaper-root > div:first-child,
+  .physio-session-dialog .MuiPaper-root > div:first-child,
+  .physio-detail-dialog .MuiPaper-root > div:first-child {
+    padding: 12px 14px !important;
+  }
+
+  .physio-dialog .MuiPaper-root > div:last-child,
+  .physio-session-dialog .MuiPaper-root > div:last-child,
+  .physio-detail-dialog .MuiPaper-root > div:last-child {
+    padding: 10px 14px !important;
+    gap: 8px !important;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 420px) {
+  .physio-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .physio-select {
+    flex: 1 1 100%;
+  }
 }

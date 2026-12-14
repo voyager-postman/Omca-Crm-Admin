@@ -107,6 +107,8 @@ import AssignCoordinatorModal from "./components/AssignCoordinatorModal";
 import AssignReferralModal from "./components/AssignReferralModal";
 import {
   getAssignedCoordinator,
+  getAssignedCoordinators,
+  getAssignedStaffList,
   isPatientAssignedToCoordinatorUser,
 } from "../../services/coordinatorApi";
 import { hasAssignPatientCoordinatorPermission } from "../../utils/sosPermissions";
@@ -1020,6 +1022,53 @@ function PatientDetail() {
     }
   };
 
+  const thickenSignatureBase64 = (dataUrl) => {
+    if (!dataUrl || typeof document === "undefined") return Promise.resolve(dataUrl);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width || 300;
+          canvas.height = img.height || 120;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(dataUrl);
+          const offsets = [
+            [0, 0],
+            [0.9, 0],
+            [-0.9, 0],
+            [0, 0.9],
+            [0, -0.9],
+            [0.6, 0.6],
+            [-0.6, -0.6],
+          ];
+          offsets.forEach(([dx, dy]) => {
+            ctx.drawImage(img, dx, dy);
+          });
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const a = d[i + 3];
+            const brightness = (d[i] + d[i + 1] + d[i + 2]) / 3;
+            if (a > 20 && brightness < 230) {
+              d[i] = 15;
+              d[i + 1] = 23;
+              d[i + 2] = 42;
+              d[i + 3] = Math.min(255, Math.round(a * 1.4));
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(canvas.toDataURL("image/png"));
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  };
+
   const loadPdfImagesAsBase64 = async () => {
     try {
       const base64Foundation = await urlToBase64(omcaFoundationLetterhead);
@@ -1035,7 +1084,8 @@ function PatientDetail() {
       setBase64PrivateLogo(base64PLogo);
 
       const base64Sig = await urlToBase64(signatureImg);
-      setBase64Signature(base64Sig);
+      const boldSig = await thickenSignatureBase64(base64Sig);
+      setBase64Signature(boldSig);
 
       const base64Tawfick = await urlToBase64(tawfickSignatureImg || tawfickSignaturePath);
       setBase64TawfickSignature(base64Tawfick);
@@ -9722,71 +9772,6 @@ function PatientDetail() {
                           </span>
                         </span>
                       </p>
-                      {(() => {
-                        const coord = getAssignedCoordinator(ispatient);
-                        return (
-                          <>
-                            <p>
-                              Coordinator:
-                              <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
-                                {coord?.name ? (
-                                  <span
-                                    className="badge"
-                                    style={{
-                                      backgroundColor: "#f0f9ff",
-                                      color: "#0369a1",
-                                      border: "1px solid #bae6fd",
-                                      fontSize: "12px",
-                                      fontWeight: 600,
-                                      padding: "3px 8px",
-                                      borderRadius: "6px",
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: "4px",
-                                      marginLeft: 0,
-                                    }}
-                                    title={`Coordinator: ${coord.name}${coord.email ? ` (${coord.email})` : ""}${coord.phone ? ` • Phone: ${coord.phone}` : ""}`}
-                                  >
-                                    <i className="fa-solid fa-user-tie"></i>
-                                    {coord.name}
-                                  </span>
-                                ) : (
-                                  <span className="text-muted" style={{ fontSize: "12px", marginLeft: 0 }}>
-                                    Unassigned
-                                  </span>
-                                )}
-                                {(isAdmin || canAssignCoordinator) && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-primary"
-                                    style={{
-                                      fontSize: "10.5px",
-                                      padding: "1px 7px",
-                                      borderRadius: "4px",
-                                      borderColor: "#0ba6df",
-                                      color: "#0ba6df",
-                                      lineHeight: 1.4,
-                                    }}
-                                    onClick={() => setAssignCoordModalOpen(true)}
-                                  >
-                                    <i className="fa-solid fa-user-gear me-1"></i>
-                                    {coord?.name ? "Change" : "Assign"}
-                                  </button>
-                                )}
-                              </span>
-                            </p>
-                            {coord?.assignedAt && (
-                              <p style={{ fontSize: "12px", color: "#64748b" }}>
-                                Assigned Date:
-                                <span>
-                                  {new Date(coord.assignedAt).toLocaleDateString("en-GB")}
-                                  {coord.assignedBy?.name ? ` (by ${coord.assignedBy.name})` : ""}
-                                </span>
-                              </p>
-                            )}
-                          </>
-                        );
-                      })()}
                       {/* Referral Partner Section */}
                       {(() => {
                         const refName = ispatient?.Referral_Name || ispatient?.referral_name || "";
@@ -9828,16 +9813,7 @@ function PatientDetail() {
                               {(isAdmin || hasAssignReferralPermission()) && (
                                 <button
                                   type="button"
-                                  className="btn btn-sm btn-outline-primary"
-                                  style={{
-                                    fontSize: "10.5px",
-                                    padding: "1px 7px",
-                                    borderRadius: "4px",
-                                    borderColor: "#0ba6df",
-                                    color: "#0ba6df",
-                                    lineHeight: 1.4,
-                                    whiteSpace: "nowrap",
-                                  }}
+                                  className="pat-care-action-btn"
                                   onClick={() => setAssignReferralModalOpen(true)}
                                 >
                                   <i className="fa-solid fa-handshake me-1"></i>
@@ -9846,6 +9822,82 @@ function PatientDetail() {
                               )}
                             </span>
                           </p>
+                        );
+                      })()}
+                      {/* Unified Assigned Staff & Coordinator Section */}
+                      {(() => {
+                        const coord = getAssignedCoordinator(ispatient);
+                        const coords = getAssignedCoordinators(ispatient);
+                        const staffList = getAssignedStaffList(ispatient);
+                        const combinedMap = new Map();
+                        [...coords, ...staffList].forEach((member) => {
+                          if (!member || (!member.userId && !member.name)) return;
+                          const key = String(member.userId || member.name).trim().toLowerCase();
+                          if (!combinedMap.has(key)) combinedMap.set(key, member);
+                        });
+                        const combinedStaff = Array.from(combinedMap.values());
+                        return (
+                          <>
+                            <p>
+                              Assigned Staff:
+                              <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
+                                {combinedStaff.length > 0 ? (
+                                  combinedStaff.map((st, idx) => {
+                                    const isCoordRole = String(st.role || "").toLowerCase().includes("coord");
+                                    return (
+                                      <span
+                                        key={st.userId || st.name || idx}
+                                        className="badge"
+                                        style={{
+                                          backgroundColor: isCoordRole ? "#f0f9ff" : "#fefce8",
+                                          color: isCoordRole ? "#0369a1" : "#a16207",
+                                          border: `1px solid ${isCoordRole ? "#bae6fd" : "#fde68a"}`,
+                                          fontSize: "12px",
+                                          fontWeight: 600,
+                                          padding: "3px 8px",
+                                          borderRadius: "6px",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "4px",
+                                          marginLeft: 0,
+                                        }}
+                                        title={`${st.name}${st.role ? ` (${st.role})` : ""}${st.email ? ` • ${st.email}` : ""}${st.phone ? ` • ${st.phone}` : ""}`}
+                                      >
+                                        <i className={`fa-solid ${isCoordRole ? "fa-user-tie" : "fa-user-gear"}`}></i>
+                                        {st.name}
+                                        {st.role && (
+                                          <span style={{ fontSize: "10px", opacity: 0.85 }}>({st.role})</span>
+                                        )}
+                                      </span>
+                                    );
+                                  })
+                                ) : (
+                                  <span className="text-muted" style={{ fontSize: "12px", marginLeft: 0 }}>
+                                    Unassigned
+                                  </span>
+                                )}
+                                {(isAdmin || canAssignCoordinator) && (
+                                  <button
+                                    type="button"
+                                    className="pat-care-action-btn"
+                                    onClick={() => setAssignCoordModalOpen(true)}
+                                  >
+                                    <i className="fa-solid fa-user-gear me-1"></i>
+                                    Manage
+                                  </button>
+                                )}
+                              </span>
+                            </p>
+                            {coord?.assignedAt && (
+                              <p style={{ fontSize: "12px", color: "#64748b" }}>
+                                Assigned Date:
+                                <span>
+                                  {new Date(coord.assignedAt).toLocaleDateString("en-GB")}
+                                  {coord.assignedBy?.name ? ` (by ${coord.assignedBy.name})` : ""}
+                                </span>
+                              </p>
+                            )}
+                          </>
                         );
                       })()}
                       {/* Assigned Physiotherapist Section */}
@@ -13547,1339 +13599,6 @@ function PatientDetail() {
                                                         style={{
                                                           borderTop:
                                                             "1px solid #0ba6df",
-                                                        }}
-                                                      >
-                                                        <div className="row justify-content-end">
-                                                          <div className="col-md-12">
-                                                            <div className="total-amount">
-                                                              <h6 className="mb-0">
-                                                                Due Amount:
-                                                              </h6>
-                                                              <p>
-                                                                $
-                                                                {totals.dueAmount}
-                                                              </p>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  );
-                                                })()}
-                                              </div>
-                                            </div>
-                                            {/* for omca services */}
-                                            <div className="col-md-12">
-                                              <div
-                                                className="card customstylecard"
-                                                style={{
-                                                  border: "1px solid #22c7b8",
-                                                }}
-                                              >
-                                                <div
-                                                  className="card-header d-flex align-items-center justify-content-between"
-                                                  style={{
-                                                    backgroundColor: "#EAFBF9",
-                                                    borderBottom:
-                                                      "1px solid #22c7b8",
-                                                  }}
-                                                >
-                                                  <div className="d-flex gap-2 align-items-center">
-                                                    <h6>OMCA</h6>
-                                                    <button
-                                                      type="button"
-                                                      className="border-0 bg-transparent"
-                                                      onClick={() => {
-                                                        handleDownloadPDF1(
-                                                          omcaRefs,
-                                                          index,
-                                                          `omca-${index + 1}.pdf`,
-                                                        );
-                                                      }}
-                                                    >
-                                                      <i className="fa-solid fa-download"></i>
-                                                    </button>
-                                                  </div>
-                                                  {!isReferral && (
-                                                    <div className="">
-                                                      <button
-                                                        className="add-button"
-                                                        onClick={(e) =>
-                                                          handleAction(
-                                                            e,
-                                                            "services",
-                                                            info,
-                                                            info.treatment_name,
-                                                          )
-                                                        }
-                                                      >
-                                                        + Add Services
-                                                      </button>
-                                                    </div>
-                                                  )}
-                                                </div>
-                                                <div className="card-body">
-                                                  <div
-                                                    ref={(el) =>
-                                                    (omcaRefs.current[index] =
-                                                      el)
-                                                    }
-                                                  >
-                                                    <div className="row gx-3 gy-3">
-                                                      <div className="col-md-6">
-                                                        <div className="card patientreat">
-                                                          <div className="card-header service-list">
-                                                            <h6>
-                                                              Extra Services
-                                                            </h6>
-                                                          </div>
-                                                          <div className="card-body">
-                                                            <div className="table-responsive table-no-card">
-                                                              <table className="table-card w-100">
-                                                                <thead>
-                                                                  <tr>
-                                                                    <th>
-                                                                      Service
-                                                                      Name
-                                                                    </th>
-                                                                    <th>
-                                                                      Price
-                                                                    </th>
-                                                                    <th>
-                                                                      Discount
-                                                                    </th>
-                                                                    <th>
-                                                                      Final
-                                                                      Charge
-                                                                    </th>
-                                                                    <th>
-                                                                      Valid From
-                                                                    </th>
-                                                                    <th>
-                                                                      Valid To
-                                                                    </th>
-                                                                    {!isReferral && (
-                                                                      <th className="action-col pdf-hide">
-                                                                        Action
-                                                                      </th>
-                                                                    )}
-                                                                  </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                  {info?.omca
-                                                                    ?.extraServices &&
-                                                                    info.omca.extraServices.filter(
-                                                                      (item) =>
-                                                                        item.price ===
-                                                                        0 ||
-                                                                        item.price,
-                                                                    ).length >
-                                                                    0 ? (
-                                                                    info.omca.extraServices.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => {
-                                                                        if (
-                                                                          item.price !==
-                                                                          0 &&
-                                                                          !item.price
-                                                                        )
-                                                                          return null;
-                                                                        return (
-                                                                          <tr
-                                                                            key={
-                                                                              item._id ||
-                                                                              item.service_type
-                                                                            }
-                                                                          >
-                                                                            <td>
-                                                                              {item.serviceName ||
-                                                                                "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {getMoneyDisplayValue(
-                                                                                item.price,
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {getDiscountPercentageDisplay(
-                                                                                item.discount_percentage,
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {getFinalChargeDisplay(
-                                                                                item,
-                                                                                "final_price",
-                                                                                "price",
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {item.startTime
-                                                                                ? new Date(
-                                                                                  item.startTime,
-                                                                                ).toLocaleDateString(
-                                                                                  "en-GB",
-                                                                                )
-                                                                                : "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {item.endTime
-                                                                                ? new Date(
-                                                                                  item.endTime,
-                                                                                ).toLocaleDateString(
-                                                                                  "en-GB",
-                                                                                )
-                                                                                : "-"}
-                                                                            </td>
-                                                                            {!isReferral && (
-                                                                              <td className="pdf-hide">
-                                                                                <div className="action-icon">
-                                                                                  <i
-                                                                                    className="fa-solid fa-pen-to-square"
-                                                                                    onClick={() => {
-                                                                                      hadnlcecEditModal(
-                                                                                        item,
-                                                                                        info,
-                                                                                      );
-                                                                                    }}
-                                                                                  ></i>
-
-                                                                                  {canDeleteAction && (
-                                                                                    <i
-                                                                                      className="fa-solid fa-trash"
-                                                                                      onClick={() => {
-                                                                                        handledeltePatientserveice(
-                                                                                          item,
-                                                                                          info,
-                                                                                          index,
-                                                                                        );
-                                                                                      }}
-                                                                                    ></i>
-                                                                                  )}
-                                                                                </div>
-                                                                              </td>
-                                                                            )}
-                                                                          </tr>
-                                                                        );
-                                                                      },
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan={isReferral ? "6" : "7"}
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
-                                                                </tbody>
-                                                              </table>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      <div className="col-md-6">
-                                                        <div className="card patientreat">
-                                                          <div className="card-header service-list">
-                                                            <h6>
-                                                              Free Services
-                                                            </h6>
-                                                          </div>
-                                                          <div className="card-body">
-                                                            <div className="table-responsive table-no-card">
-                                                              <table className="table-card w-100">
-                                                                <thead>
-                                                                  <tr>
-                                                                    <th>
-                                                                      Service
-                                                                      Name
-                                                                    </th>
-                                                                    {/* <th>Price</th> */}
-                                                                    <th>
-                                                                      Duration
-                                                                    </th>
-                                                                    {/* <th>Valid To</th>*/}
-                                                                    {!isReferral && (
-                                                                      <th className="action-col pdf-hide">
-                                                                        Action
-                                                                      </th>
-                                                                    )}
-                                                                  </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                  {info?.omca
-                                                                    ?.freeServices &&
-                                                                    info.omca
-                                                                      .freeServices
-                                                                      .length >
-                                                                    0 ? (
-                                                                    info.omca.freeServices.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => {
-                                                                        return (
-                                                                          <tr
-                                                                            key={
-                                                                              index
-                                                                            }
-                                                                          >
-                                                                            <td>
-                                                                              {item.serviceName ||
-                                                                                "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {
-                                                                                item.duration
-                                                                              }
-                                                                            </td>
-                                                                            {!isReferral && (
-                                                                              <td className="pdf-hide">
-                                                                                <div className="action-icon">
-                                                                                  {/* <i
-                                                                              className="fa-solid fa-pen-to-square"
-                                                                              onClick={() => {
-                                                                                hadnlcecEditModal(
-                                                                                  item,
-                                                                                  info,
-                                                                                );
-                                                                              }}
-                                                                            ></i> */}
-                                                                                  {canDeleteAction && (
-                                                                                    <i
-                                                                                      className="fa-solid fa-trash"
-                                                                                      onClick={() => {
-                                                                                        handledeltePatientserveice(
-                                                                                          item,
-                                                                                          info,
-                                                                                          index,
-                                                                                        );
-                                                                                      }}
-                                                                                    ></i>
-                                                                                  )}
-                                                                                </div>
-                                                                              </td>
-                                                                            )}
-                                                                          </tr>
-                                                                        );
-                                                                      },
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan={isReferral ? 2 : 3}
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
-                                                                </tbody>
-                                                              </table>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      <div className="col-md-12">
-                                                        <div className="card patientreat">
-                                                          <div className="card-header service-list d-flex justify-content-between">
-                                                            <h6>
-                                                              Guest House
-                                                              Services
-                                                            </h6>
-                                                            {!isReferral && (
-                                                              <div className="pdf-hide">
-                                                                <button
-                                                                  className="add-button"
-                                                                  onClick={() => {
-                                                                    handleclickGuestHouse(
-                                                                      info,
-                                                                    );
-                                                                  }}
-                                                                >
-                                                                  Add Guest House
-                                                                </button>
-                                                              </div>
-                                                            )}
-                                                          </div>
-                                                          <div className="card-body">
-                                                            <div className="table-responsive table-no-card">
-                                                              <table className="table-card w-100">
-                                                                <thead>
-                                                                  <tr>
-                                                                    <th>
-                                                                      Guest
-                                                                      House Name
-                                                                    </th>
-                                                                    <th>
-                                                                      Check In
-                                                                    </th>
-                                                                    <th>
-                                                                      Check Out
-                                                                    </th>
-                                                                    <th>
-                                                                      Total
-                                                                      Rooms
-                                                                    </th>
-                                                                    <th>
-                                                                      Amount
-                                                                    </th>
-                                                                    <th>
-                                                                      Discount
-                                                                    </th>
-                                                                    <th>
-                                                                      Final
-                                                                      Charge
-                                                                    </th>
-                                                                    <th>
-                                                                      Payment
-                                                                      Date
-                                                                    </th>
-                                                                    <th>
-                                                                      Notes
-                                                                    </th>
-                                                                    <th className="action-col pdf-hide">
-                                                                      Document
-                                                                    </th>
-                                                                    {!isReferral && (
-                                                                      <th className="action-col pdf-hide">
-                                                                        Action
-                                                                      </th>
-                                                                    )}
-                                                                  </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                  {guestHouseBooking &&
-                                                                    guestHouseBooking.length >
-                                                                    0 ? (
-                                                                    guestHouseBooking.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => {
-                                                                        return (
-                                                                          <tr
-                                                                            key={
-                                                                              item.id
-                                                                            }
-                                                                          >
-                                                                            <td>
-                                                                              {item.guestHouseName ||
-                                                                                "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {new Date(
-                                                                                item.dateRangeFrom,
-                                                                              ).toLocaleDateString(
-                                                                                "en-GB",
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {new Date(
-                                                                                item.dateRangeTo,
-                                                                              ).toLocaleDateString(
-                                                                                "en-GB",
-                                                                              )}
-                                                                            </td>
-
-                                                                            <td>
-                                                                              {
-                                                                                item.numberOfRooms
-                                                                              }
-                                                                            </td>
-                                                                            <td>
-                                                                              {getMoneyDisplayValue(
-                                                                                item?.paymentAmount,
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {getDiscountPercentageDisplay(
-                                                                                item?.discount_percentage,
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {getFinalChargeDisplay(
-                                                                                item,
-                                                                                "final_amount",
-                                                                                "paymentAmount",
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {new Date(
-                                                                                item?.paymentDate,
-                                                                              ).toLocaleDateString(
-                                                                                "en-GB",
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {
-                                                                                item?.notes
-                                                                              }
-                                                                            </td>
-                                                                            <td className="pdf-hide">
-                                                                              {Array.isArray(
-                                                                                item?.invoiceUrl,
-                                                                              ) &&
-                                                                                item
-                                                                                  .invoiceUrl
-                                                                                  .length >
-                                                                                0 ? (
-                                                                                <div
-                                                                                  style={{
-                                                                                    display:
-                                                                                      "flex",
-                                                                                    flexWrap:
-                                                                                      "wrap",
-                                                                                    gap: "8px",
-                                                                                  }}
-                                                                                >
-                                                                                  {item.invoiceUrl.map(
-                                                                                    (
-                                                                                      file,
-                                                                                      index,
-                                                                                    ) => (
-                                                                                      <button
-                                                                                        key={
-                                                                                          index
-                                                                                        }
-                                                                                        className="btn btn-sm btn-primary"
-                                                                                        onClick={() =>
-                                                                                          window.open(
-                                                                                            getDocFileUrl(file),
-                                                                                            "_blank",
-                                                                                          )
-                                                                                        }
-                                                                                      >
-                                                                                        View
-                                                                                      </button>
-                                                                                    ),
-                                                                                  )}
-                                                                                </div>
-                                                                              ) : (
-                                                                                "No File"
-                                                                              )}
-                                                                            </td>
-                                                                            {!isReferral && (
-                                                                              <td className="pdf-hide">
-                                                                                <div className="action-icon">
-                                                                                  <div className="action-icon">
-                                                                                    <i
-                                                                                      className="fa-solid fa-pen-to-square"
-                                                                                      onClick={() => {
-                                                                                        hadnlcecEdopenmodalGuestHouse(
-                                                                                          item,
-                                                                                          info,
-                                                                                        );
-                                                                                      }}
-                                                                                    ></i>
-                                                                                    {canDeleteAction && (
-                                                                                      <i
-                                                                                        className="fa-solid fa-trash"
-                                                                                        onClick={() => {
-                                                                                          handledelteguestHouse(
-                                                                                            item,
-                                                                                            info,
-                                                                                            index,
-                                                                                          );
-                                                                                        }}
-                                                                                      ></i>
-                                                                                    )}
-                                                                                  </div>
-                                                                                </div>
-                                                                              </td>
-                                                                            )}
-                                                                          </tr>
-                                                                        );
-                                                                      },
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan={isReferral ? "10" : "11"}
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
-                                                                </tbody>
-                                                              </table>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      <div className="col-md-12">
-                                                        <div className="total-amount">
-                                                          <h6 className="mb-0">
-                                                            Total Amount:
-                                                          </h6>
-                                                          <p>
-                                                            $
-                                                            {
-                                                              info?.omca
-                                                                ?.totalAmount
-                                                            }
-                                                          </p>
-                                                        </div>
-                                                      </div>
-                                                      <div className="col-md-12">
-                                                        <div className="card patientreat">
-                                                          <div className="card-header service-list">
-                                                            <h6>Payment</h6>
-                                                          </div>
-                                                          <div className="card-body">
-                                                            <div className="table-responsive table-no-card">
-                                                              <table className="table-card w-100">
-                                                                <thead>
-                                                                  <tr>
-                                                                    <th>
-                                                                      Amount
-                                                                    </th>
-                                                                    <th>
-                                                                      Payment
-                                                                      Date
-                                                                    </th>
-                                                                    <th>
-                                                                      Payment Method
-                                                                    </th>
-                                                                    <th>Status</th>
-                                                                    <th>
-                                                                      Notes
-                                                                    </th>
-                                                                    <th>
-                                                                      Paid To
-                                                                    </th>
-                                                                    <th>
-                                                                      Paid For
-                                                                    </th>
-                                                                    <th className="action-col pdf-hide">
-                                                                      Document
-                                                                    </th>
-                                                                    {canDeleteAction && <th>Action</th>}
-                                                                  </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                  {info?.omca
-                                                                    ?.payments &&
-                                                                    info?.omca
-                                                                      ?.payments
-                                                                      .length >
-                                                                    0 ? (
-                                                                    info?.omca?.payments.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => {
-                                                                        return (
-                                                                          <tr
-                                                                            key={
-                                                                              item.id
-                                                                            }
-                                                                          >
-                                                                            <td>
-                                                                              $
-                                                                              {item.paid_amount ===
-                                                                                0 ||
-                                                                                item.paid_amount
-                                                                                ? item.paid_amount
-                                                                                : "-"}
-                                                                            </td>
-
-                                                                            <td>
-                                                                              {new Date(
-                                                                                item.payment_Date,
-                                                                              ).toLocaleDateString(
-                                                                                "en-GB",
-                                                                              )}
-                                                                            </td>
-                                                                            <td>
-                                                                              {item.paymentMethod || "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {renderPaymentStatusBadge(
-                                                                                item,
-                                                                              )}
-                                                                            </td>
-                                                                            <td
-                                                                              title={
-                                                                                item.notes
-                                                                              }
-                                                                            >
-                                                                              {item.notes
-                                                                                ? item
-                                                                                  .notes
-                                                                                  .length >
-                                                                                  30
-                                                                                  ? item.notes.slice(
-                                                                                    0,
-                                                                                    30,
-                                                                                  ) +
-                                                                                  "..."
-                                                                                  : item.notes
-                                                                                : "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {item
-                                                                                .paid_to
-                                                                                .name ||
-                                                                                "-"}
-                                                                            </td>
-                                                                            <td>
-                                                                              {item
-                                                                                .paid_for
-                                                                                .name ||
-                                                                                "-"}
-                                                                            </td>
-
-                                                                            <td className="pdf-hide">
-                                                                              {(() => {
-                                                                                const docFiles = getDocFilesList(item?.attachFile);
-                                                                                if (docFiles.length === 0) return "No File";
-                                                                                return (
-                                                                                  <div className="d-flex flex-wrap gap-1 align-items-center">
-                                                                                    {docFiles.map((file, fIndex) => (
-                                                                                      <button
-                                                                                        key={fIndex}
-                                                                                        type="button"
-                                                                                        className="btn btn-sm btn-primary"
-                                                                                        onClick={() => handleOpenDocFile(file)}
-                                                                                        title="View Document"
-                                                                                      >
-                                                                                        View{docFiles.length > 1 ? ` ${fIndex + 1}` : ""}
-                                                                                      </button>
-                                                                                    ))}
-                                                                                  </div>
-                                                                                );
-                                                                              })()}
-                                                                            </td>
-                                                                            {canDeleteAction && (
-                                                                              <td>
-                                                                                <div className="action-icon d-flex align-items-center gap-2">
-                                                                                  {getPaymentStatus(item) === "Pending" && (
-                                                                                    <>
-                                                                                      {isAdmin ? (
-                                                                                        <>
-                                                                                          <i
-                                                                                            className="fa-solid fa-circle-check text-success"
-                                                                                            style={{ cursor: "pointer", fontSize: "16px" }}
-                                                                                            title="Approve Payment (Admin Only)"
-                                                                                            onClick={() =>
-                                                                                              handleApprovePayment(
-                                                                                                item,
-                                                                                                info,
-                                                                                              )
-                                                                                            }
-                                                                                          ></i>
-                                                                                          <i
-                                                                                            className="fa-solid fa-circle-xmark text-danger"
-                                                                                            style={{ cursor: "pointer", fontSize: "16px" }}
-                                                                                            title="Reject Payment (Admin Only)"
-                                                                                            onClick={() =>
-                                                                                              handleRejectPayment(
-                                                                                                item,
-                                                                                                info,
-                                                                                              )
-                                                                                            }
-                                                                                          ></i>
-                                                                                        </>
-                                                                                      ) : (
-                                                                                        <span
-                                                                                          title="The GOP Payment request can only be approved by the Admin"
-                                                                                          style={{ cursor: "not-allowed" }}
-                                                                                        >
-                                                                                          <i className="fa-solid fa-lock text-muted" style={{ fontSize: "14px" }}></i>
-                                                                                        </span>
-                                                                                      )}
-                                                                                    </>
-                                                                                  )}
-                                                                                  {getPaymentStatus(item) === "Rejected" && (
-                                                                                    isAdmin ? (
-                                                                                      <i
-                                                                                        className="fa-solid fa-circle-check text-success"
-                                                                                        style={{ cursor: "pointer", fontSize: "16px" }}
-                                                                                        title="Re-approve Payment (Admin Only)"
-                                                                                        onClick={() =>
-                                                                                          handleApprovePayment(
-                                                                                            item,
-                                                                                            info,
-                                                                                          )
-                                                                                        }
-                                                                                      ></i>
-                                                                                    ) : (
-                                                                                      <span
-                                                                                        title="The GOP Payment request can only be approved by the Admin"
-                                                                                        style={{ cursor: "not-allowed" }}
-                                                                                      >
-                                                                                        <i className="fa-solid fa-lock text-muted" style={{ fontSize: "14px" }}></i>
-                                                                                      </span>
-                                                                                    )
-                                                                                  )}
-                                                                                  <i
-                                                                                    className="fa-solid fa-trash"
-                                                                                    style={{ cursor: "pointer" }}
-                                                                                    title="Delete Payment"
-                                                                                    onClick={() => {
-                                                                                      handledeltePayment(
-                                                                                        item,
-                                                                                        info,
-                                                                                        index,
-                                                                                      );
-                                                                                    }}
-                                                                                  ></i>
-                                                                                </div>
-                                                                              </td>
-                                                                            )}
-                                                                          </tr>
-                                                                        );
-                                                                      },
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan={canDeleteAction ? "9" : "8"}
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
-                                                                </tbody>
-                                                              </table>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                    </div>
-                                                  </div>
-                                                </div>
-                                                {(() => {
-                                                  const totals = getCategoryPaymentTotals(
-                                                    info?.omca?.payments,
-                                                    info?.omca?.paidAmount,
-                                                    info?.omca?.totalAmount,
-                                                    info?.omca?.dueAmount,
-                                                  );
-                                                  return (
-                                                    <>
-                                                      <div
-                                                        className="card-footer"
-                                                        style={{
-                                                          borderTop:
-                                                            "1px solid #22c7b8",
-                                                        }}
-                                                      >
-                                                        <div className="row justify-content-end">
-                                                          <div className="col-md-12">
-                                                            <div className="total-amount">
-                                                              <h6 className="mb-0">
-                                                                Paid
-                                                              </h6>
-                                                              <p>
-                                                                $
-                                                                {totals.approvedPaid}
-                                                                {totals.pendingAmount > 0 && (
-                                                                  <span
-                                                                    className="badge bg-warning text-dark ms-2"
-                                                                    style={{ fontSize: "11px", fontWeight: 500 }}
-                                                                  >
-                                                                    Pending: ${totals.pendingAmount}
-                                                                  </span>
-                                                                )}
-                                                              </p>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      <div
-                                                        className="card-footer"
-                                                        style={{
-                                                          borderTop:
-                                                            "1px solid #22c7b8",
-                                                        }}
-                                                      >
-                                                        <div className="row justify-content-end">
-                                                          <div className="col-md-12">
-                                                            <div className="total-amount">
-                                                              <h6 className="mb-0">
-                                                                Due Amount:
-                                                              </h6>
-                                                              <p>
-                                                                $
-                                                                {totals.dueAmount}
-                                                              </p>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  );
-                                                })()}
-                                              </div>
-                                            </div>
-                                            {/* for pharmacy data */}
-                                            <div className="col-md-12">
-                                              <div
-                                                className="card customstylecard"
-                                                style={{
-                                                  border: "1px solid #58C8EC",
-                                                }}
-                                              >
-                                                <div
-                                                  className="card-header d-flex justify-content-between"
-                                                  style={{
-                                                    backgroundColor: "#F2FCFF",
-                                                    borderBottom:
-                                                      "1px solid #58C8EC",
-                                                  }}
-                                                >
-                                                  <div className="d-flex align-items-center gap-3">
-                                                    <h6>Pharmacy</h6>
-                                                    <div className="">
-                                                      <button
-                                                        type="button"
-                                                        className="border-0 bg-transparent"
-                                                        onClick={() => {
-                                                          handleDownloadPDF2(
-                                                            pharmacyRefs,
-                                                            index,
-                                                            `pharmacy-${index + 1}.pdf`,
-                                                          );
-                                                        }}
-                                                      >
-                                                        <i className="fa-solid fa-download"></i>
-                                                      </button>
-                                                    </div>
-                                                  </div>
-                                                  {!isReferral && (
-                                                    <div>
-                                                      <button
-                                                        className="add-button"
-                                                        onClick={() => {
-                                                          handleclickpharmacycharge(
-                                                            info,
-                                                          );
-                                                        }}
-                                                      >
-                                                        Add Charge
-                                                      </button>
-                                                    </div>
-                                                  )}
-                                                </div>
-                                                <div className="card-body">
-                                                  <div
-                                                    ref={(el) =>
-                                                    (pharmacyRefs.current[
-                                                      index
-                                                    ] = el)
-                                                    }
-                                                  >
-                                                    <div className="row gx-3 gy-3">
-                                                      <div className="col-md-12">
-                                                        <div className="card patientreat">
-                                                          <div className="card-header service-list">
-                                                            <h6>Pharmacy</h6>
-                                                          </div>
-                                                          <div className="card-body">
-                                                            <div className="table-responsive table-no-card">
-                                                              <table className="table-card w-100">
-                                                                <thead>
-                                                                  <tr>
-                                                                    <th>
-                                                                      Pharmacy
-                                                                      Name
-                                                                    </th>
-                                                                    <th>
-                                                                      Price
-                                                                    </th>
-                                                                    <th>
-                                                                      Discount
-                                                                    </th>
-                                                                    <th>
-                                                                      Final
-                                                                      Charge
-                                                                    </th>
-                                                                    <th>
-                                                                      Date
-                                                                    </th>
-                                                                    {!isReferral && (
-                                                                      <th>
-                                                                        Action
-                                                                      </th>
-                                                                    )}
-                                                                  </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                  {info
-                                                                    ?.pharmacy
-                                                                    ?.pharmacyCharges
-                                                                    ?.length >
-                                                                    0 ? (
-                                                                    info.pharmacy?.pharmacyCharges?.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => (
-                                                                        <tr
-                                                                          key={
-                                                                            item._id
-                                                                          }
-                                                                        >
-                                                                          <td>
-                                                                            {item?.service_name ||
-                                                                              "-"}
-                                                                          </td>
-                                                                          <td>
-                                                                            {getMoneyDisplayValue(
-                                                                              item?.price,
-                                                                            )}
-                                                                          </td>
-                                                                          <td>
-                                                                            {getDiscountPercentageDisplay(
-                                                                              item?.discount_percentage,
-                                                                            )}
-                                                                          </td>
-                                                                          <td>
-                                                                            {getFinalChargeDisplay(
-                                                                              item,
-                                                                              "final_price",
-                                                                              "price",
-                                                                            )}
-                                                                          </td>
-                                                                          <td>
-                                                                            {new Date(
-                                                                              item?.date,
-                                                                            ).toLocaleDateString(
-                                                                              "en-GB",
-                                                                            ) ||
-                                                                              "-"}
-                                                                          </td>
-                                                                          {!isReferral && (
-                                                                            <td>
-                                                                              <div className="action-icon">
-                                                                                <i
-                                                                                  className="fa-solid fa-pen-to-square"
-                                                                                  onClick={() => {
-                                                                                    handleeditpharmacycharge(
-                                                                                      item,
-                                                                                      info,
-                                                                                    );
-                                                                                  }}
-                                                                                ></i>
-                                                                                {canDeleteAction && (
-                                                                                  <i
-                                                                                    className="fa-solid fa-trash"
-                                                                                    style={{
-                                                                                      cursor:
-                                                                                        "pointer",
-                                                                                    }}
-                                                                                    onClick={() =>
-                                                                                      deletepharmacy(
-                                                                                        info,
-                                                                                        index,
-                                                                                      )
-                                                                                    }
-                                                                                  ></i>
-                                                                                )}
-                                                                              </div>
-                                                                            </td>
-                                                                          )}
-                                                                        </tr>
-                                                                      ),
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan="6"
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
-                                                                </tbody>
-                                                              </table>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      <div className="col-md-12">
-                                                        <div className="total-amount">
-                                                          <h6 className="mb-0">
-                                                            Total Amount:
-                                                          </h6>
-                                                          <p>
-                                                            $
-                                                            {
-                                                              info?.pharmacy
-                                                                ?.totalAmount
-                                                            }
-                                                          </p>
-                                                        </div>
-                                                      </div>
-                                                      <div className="col-md-12">
-                                                        <div className="card patientreat">
-                                                          <div className="card-header service-list">
-                                                            <h6>Payment</h6>
-                                                          </div>
-                                                          <div className="card-body">
-                                                            <div className="table-responsive table-no-card">
-                                                              <table className="table-card w-100">
-                                                                <thead>
-                                                                  <tr>
-                                                                    <th>
-                                                                      Paid
-                                                                      Amount
-                                                                    </th>
-                                                                    <th>
-                                                                      Date
-                                                                    </th>
-                                                                    <th>
-                                                                      Notes
-                                                                    </th>
-                                                                    <th>
-                                                                      Paid To
-                                                                    </th>
-                                                                    <th>
-                                                                      Paid For
-                                                                    </th>
-                                                                    <th>
-                                                                      Method
-                                                                    </th>
-                                                                    <th>Status</th>
-                                                                    {canDeleteAction && <th>Action</th>}
-                                                                  </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                  {info
-                                                                    ?.pharmacy
-                                                                    ?.payments
-                                                                    ?.length >
-                                                                    0 ? (
-                                                                    info?.pharmacy?.payments?.map(
-                                                                      (
-                                                                        item,
-                                                                        index,
-                                                                      ) => (
-                                                                        <tr
-                                                                          key={
-                                                                            item._id
-                                                                          }
-                                                                        >
-                                                                          <td>
-                                                                            $
-                                                                            {item?.paid_amount ===
-                                                                              0 ||
-                                                                              item?.paid_amount
-                                                                              ? item.paid_amount
-                                                                              : "-"}
-                                                                          </td>
-                                                                          <td>
-                                                                            {new Date(
-                                                                              item?.payment_Date,
-                                                                            ).toLocaleDateString(
-                                                                              "en-GB",
-                                                                            ) ||
-                                                                              "-"}
-                                                                          </td>
-                                                                          <td>
-                                                                            {
-                                                                              item.notes
-                                                                            }
-                                                                          </td>
-                                                                          <td>
-                                                                            {
-                                                                              item
-                                                                                .paid_for
-                                                                                .name
-                                                                            }
-                                                                          </td>
-                                                                          <td>
-                                                                            {
-                                                                              item
-                                                                                .paid_to
-                                                                                .name
-                                                                            }
-                                                                          </td>
-                                                                          <td>
-                                                                            {
-                                                                              item.paymentMethod
-                                                                            }
-                                                                          </td>
-                                                                          <td>
-                                                                            {renderPaymentStatusBadge(item)}
-                                                                          </td>
-                                                                          {canDeleteAction && (
-                                                                            <td>
-                                                                              <div className="action-icon d-flex align-items-center gap-2">
-                                                                                {getPaymentStatus(item) === "Pending" && (
-                                                                                  <>
-                                                                                    {isAdmin ? (
-                                                                                      <>
-                                                                                        <i
-                                                                                          className="fa-solid fa-circle-check text-success"
-                                                                                          style={{ cursor: "pointer", fontSize: "16px" }}
-                                                                                          title="Approve Payment (Admin Only)"
-                                                                                          onClick={() =>
-                                                                                            handleApprovePayment(
-                                                                                              item,
-                                                                                              info,
-                                                                                            )
-                                                                                          }
-                                                                                        ></i>
-                                                                                        <i
-                                                                                          className="fa-solid fa-circle-xmark text-danger"
-                                                                                          style={{ cursor: "pointer", fontSize: "16px" }}
-                                                                                          title="Reject Payment (Admin Only)"
-                                                                                          onClick={() =>
-                                                                                            handleRejectPayment(
-                                                                                              item,
-                                                                                              info,
-                                                                                            )
-                                                                                          }
-                                                                                        ></i>
-                                                                                      </>
-                                                                                    ) : (
-                                                                                      <span
-                                                                                        title="The GOP Payment request can only be approved by the Admin"
-                                                                                        style={{ cursor: "not-allowed" }}
-                                                                                      >
-                                                                                        <i className="fa-solid fa-lock text-muted" style={{ fontSize: "14px" }}></i>
-                                                                                      </span>
-                                                                                    )}
-                                                                                  </>
-                                                                                )}
-                                                                                {getPaymentStatus(item) === "Rejected" && (
-                                                                                  isAdmin ? (
-                                                                                    <i
-                                                                                      className="fa-solid fa-circle-check text-success"
-                                                                                      style={{ cursor: "pointer", fontSize: "16px" }}
-                                                                                      title="Re-approve Payment (Admin Only)"
-                                                                                      onClick={() =>
-                                                                                        handleApprovePayment(
-                                                                                          item,
-                                                                                          info,
-                                                                                        )
-                                                                                      }
-                                                                                    ></i>
-                                                                                  ) : (
-                                                                                    <span
-                                                                                      title="The GOP Payment request can only be approved by the Admin"
-                                                                                      style={{ cursor: "not-allowed" }}
-                                                                                    >
-                                                                                      <i className="fa-solid fa-lock text-muted" style={{ fontSize: "14px" }}></i>
-                                                                                    </span>
-                                                                                  )
-                                                                                )}
-                                                                                <i
-                                                                                  className="fa-solid fa-trash"
-                                                                                  style={{ cursor: "pointer" }}
-                                                                                  title="Delete Payment"
-                                                                                  onClick={() => {
-                                                                                    handledeltePayment(
-                                                                                      item,
-                                                                                      info,
-                                                                                      index,
-                                                                                    );
-                                                                                  }}
-                                                                                ></i>
-                                                                              </div>
-                                                                            </td>
-                                                                          )}
-                                                                        </tr>
-                                                                      ),
-                                                                    )
-                                                                  ) : (
-                                                                    <tr>
-                                                                      <td
-                                                                        colSpan={
-                                                                          canDeleteAction
-                                                                            ? 8
-                                                                            : 7
-                                                                        }
-                                                                        style={{
-                                                                          textAlign:
-                                                                            "center",
-                                                                        }}
-                                                                      >
-                                                                        No Data
-                                                                        Found
-                                                                      </td>
-                                                                    </tr>
-                                                                  )}
-                                                                </tbody>
-                                                              </table>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                    </div>
-                                                  </div>
-                                                </div>
-                                                {(() => {
-                                                  const totals = getCategoryPaymentTotals(
-                                                    info?.pharmacy?.payments,
-                                                    info?.pharmacy?.paidAmount,
-                                                    info?.pharmacy?.totalAmount,
-                                                    info?.pharmacy?.dueAmount,
-                                                  );
-                                                  return (
-                                                    <>
-                                                      <div
-                                                        className="card-footer"
-                                                        style={{
-                                                          borderTop:
-                                                            "1px solid #58C8EC",
-                                                        }}
-                                                      >
-                                                        <div className="row justify-content-end">
-                                                          <div className="col-md-12">
-                                                            <div className="total-amount">
-                                                              <h6 className="mb-0">
-                                                                Paid
-                                                              </h6>
-                                                              <p>
-                                                                $
-                                                                {totals.approvedPaid}
-                                                                {totals.pendingAmount > 0 && (
-                                                                  <span
-                                                                    className="badge bg-warning text-dark ms-2"
-                                                                    style={{ fontSize: "11px", fontWeight: 500 }}
-                                                                  >
-                                                                    Pending: ${totals.pendingAmount}
-                                                                  </span>
-                                                                )}
-                                                              </p>
-                                                            </div>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      <div
-                                                        className="card-footer"
-                                                        style={{
-                                                          borderTop:
-                                                            "1px solid #58C8EC",
                                                         }}
                                                       >
                                                         <div className="row justify-content-end">

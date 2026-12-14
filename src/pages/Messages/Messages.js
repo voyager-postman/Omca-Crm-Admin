@@ -1830,8 +1830,8 @@ export default function Messages() {
 
     const validItems = [];
     for (const file of picked) {
-      if (file.size > 25 * 1024 * 1024) {
-        toast.error(`"${file.name}" exceeds 25MB limit`);
+      if (file.size > 100 * 1024 * 1024) {
+        toast.error(`"${file.name}" exceeds 100MB limit`);
         continue;
       }
       validItems.push({

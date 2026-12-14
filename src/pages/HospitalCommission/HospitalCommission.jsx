@@ -12,6 +12,7 @@ import {
   TextField,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import Swal from "sweetalert2";
 import { GetAllCountries2 } from "../../reducer/Countries";
@@ -27,9 +28,11 @@ import {
   fetchHospitalCommissionMaster,
   fetchHospitalCommissionPaymentRecords,
   fetchHospitalCommissionReport,
+  fetchHospitalCommissionTreatmentDetails,
   resetHospitalCommission,
   updateHospitalCommission,
 } from "../../services/hospitalCommissionApi";
+import { resolveCrmImageUrl } from "../../Basurl/Baseurl";
 import "./HospitalCommission.css";
 
 const formatMoney = (val) => {
@@ -101,6 +104,7 @@ const getTreatmentName = (t) => t?.name ?? t?.course_name ?? "";
 
 export default function HospitalCommission() {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { Countries } = useSelector((state) => state.Countries);
   const { Treatment } = useSelector((state) => state.Treatment);
   const { hospital } = useSelector((state) => state.hospital);
@@ -132,6 +136,10 @@ export default function HospitalCommission() {
   const [reportLimit, setReportLimit] = useState(10);
   const [reportLoading, setReportLoading] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
+  const [expandedTreatmentId, setExpandedTreatmentId] = useState(null);
+  const [hospitalDetailsCache, setHospitalDetailsCache] = useState({});
+  const [loadingHospitalDetailsId, setLoadingHospitalDetailsId] = useState(null);
+  const [hospitalDetailsError, setHospitalDetailsError] = useState({});
 
   // Add Payment Modal
   const [addPaymentModal, setAddPaymentModal] = useState({
@@ -246,6 +254,41 @@ export default function HospitalCommission() {
       setReportLoading(false);
     }
   }, [appliedReportFilters, reportPage, reportLimit]);
+
+  const handleToggleExpandRow = async (row) => {
+    const txId = row?.treatment_id;
+    if (!txId) return;
+
+    if (expandedTreatmentId === txId) {
+      setExpandedTreatmentId(null);
+      return;
+    }
+
+    setExpandedTreatmentId(txId);
+    if (hospitalDetailsCache[txId]) return;
+
+    if (row.hospital_details) {
+      setHospitalDetailsCache((prev) => ({ ...prev, [txId]: row.hospital_details }));
+      return;
+    }
+
+    setLoadingHospitalDetailsId(txId);
+    setHospitalDetailsError((prev) => ({ ...prev, [txId]: null }));
+    try {
+      const res = await fetchHospitalCommissionTreatmentDetails(txId);
+      setHospitalDetailsCache((prev) => ({
+        ...prev,
+        [txId]: res?.data || { summary: {}, charges: [], payments: [] },
+      }));
+    } catch (err) {
+      setHospitalDetailsError((prev) => ({
+        ...prev,
+        [txId]: err?.response?.data?.message || err?.message || "Failed to load hospital charges & payments",
+      }));
+    } finally {
+      setLoadingHospitalDetailsId((curr) => (curr === txId ? null : curr));
+    }
+  };
 
   const loadMaster = useCallback(async () => {
     setMasterLoading(true);
@@ -975,6 +1018,7 @@ export default function HospitalCommission() {
                 <table className="table table-hover hc-table">
                   <thead>
                     <tr>
+                      <th style={{ width: "36px" }} />
                       <th style={{ cursor: "pointer" }} onClick={() => handleSortReport("patient_name")}>
                         Patient {appliedReportFilters.sortBy === "patient_name" ? (appliedReportFilters.sortOrder === "asc" ? "↑" : "↓") : ""}
                       </th>
@@ -1009,26 +1053,59 @@ export default function HospitalCommission() {
                   <tbody>
                     {reportLoading ? (
                       <tr>
-                        <td colSpan="13" className="text-center py-5">
+                        <td colSpan="14" className="text-center py-5">
                           <CircularProgress size={32} />
                           <div className="text-muted small mt-2">Loading OMCA commission report...</div>
                         </td>
                       </tr>
                     ) : reportRows.length === 0 ? (
                       <tr>
-                        <td colSpan="13" className="text-center py-5 text-muted">
+                        <td colSpan="14" className="text-center py-5 text-muted">
                           No commission records found for the selected filters.
                         </td>
                       </tr>
                     ) : (
-                      reportRows.map((row, idx) => (
-                        <tr key={`${row.patient_id}-${row.treatment_id}-${idx}`}>
-                          <td className="hc-col-patient">
-                            <div className="fw-bold text-dark hc-ellipsis" title={row.patient_name || ""}>
-                              {row.patient_name || "—"}
-                            </div>
-                            <small className="text-muted font-monospace hc-ellipsis">{row.patient_id}</small>
-                          </td>
+                      reportRows.map((row, idx) => {
+                        const txId = row.treatment_id;
+                        const isExpanded = Boolean(txId && expandedTreatmentId === txId);
+                        const detailData = txId ? hospitalDetailsCache[txId] : null;
+                        const isDetailLoading = Boolean(txId && loadingHospitalDetailsId === txId);
+                        const detailErr = txId ? hospitalDetailsError[txId] : null;
+                        return (
+                          <React.Fragment key={`${row.patient_id}-${row.treatment_id}-${idx}`}>
+                            <tr>
+                              <td className="text-center align-middle" style={{ width: "36px", padding: "6px 4px" }}>
+                                {txId && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-light border-0 p-1"
+                                    style={{ width: "26px", height: "26px", borderRadius: "6px", color: isExpanded ? "#0284c7" : "#64748b" }}
+                                    onClick={() => handleToggleExpandRow(row)}
+                                    title={isExpanded ? "Collapse hospital details" : "Expand hospital charges & payments"}
+                                    aria-label={isExpanded ? "Collapse" : "Expand"}
+                                  >
+                                    <i className={`fa-solid ${isExpanded ? "fa-chevron-down" : "fa-chevron-right"}`} />
+                                  </button>
+                                )}
+                              </td>
+                              <td className="hc-col-patient">
+                                <div
+                                  className={`fw-bold hc-ellipsis ${row.patient_id ? "hc-patient-link" : "text-dark"}`}
+                                  title={row.patient_id ? `View profile of ${row.patient_name || row.patient_id}` : (row.patient_name || "")}
+                                  onClick={() => {
+                                    if (!row.patient_id) return;
+                                    navigate("/Admin/Patient-Detail", {
+                                      state: {
+                                        patientId: row.patient_id,
+                                        patientNumber: row.patient_id,
+                                      },
+                                    });
+                                  }}
+                                >
+                                  {row.patient_name || "—"}
+                                </div>
+                                <small className="text-muted font-monospace hc-ellipsis">{row.patient_id}</small>
+                              </td>
                           <td className="hc-col-location">
                             <div className="hc-ellipsis" title={row.city || ""}>{row.city || "—"}</div>
                             <small className="text-muted hc-ellipsis" title={row.country || ""}>{row.country || "—"}</small>
@@ -1107,8 +1184,213 @@ export default function HospitalCommission() {
                             </div>
                           </td>
                         </tr>
-                      ))
-                    )}
+                        {isExpanded && (
+                          <tr className="hc-expanded-row">
+                            <td colSpan="14">
+                              <div className="hc-expanded-panel">
+                                {isDetailLoading ? (
+                                  <div className="d-flex align-items-center justify-content-center gap-2 py-3 text-muted small bg-white rounded border">
+                                    <CircularProgress size={20} />
+                                    <span>Loading hospital charges &amp; payments for {txId}...</span>
+                                  </div>
+                                ) : detailErr ? (
+                                  <div className="alert alert-danger py-2 px-3 mb-0 small d-flex align-items-center justify-content-between">
+                                    <span>{detailErr}</span>
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline-danger py-0 px-2"
+                                      onClick={() => {
+                                        setHospitalDetailsCache((prev) => {
+                                          const copy = { ...prev };
+                                          delete copy[txId];
+                                          return copy;
+                                        });
+                                        setExpandedTreatmentId(null);
+                                        setTimeout(() => handleToggleExpandRow(row), 0);
+                                      }}
+                                    >
+                                      Retry
+                                    </button>
+                                  </div>
+                                ) : detailData ? (
+                                  <>
+                                    {/* Summary Bar */}
+                                    <div className="hc-summary-bar">
+                                      <div className="small fw-semibold text-dark">
+                                        <i className="fa-solid fa-hospital text-primary me-2" />
+                                        {detailData.hospital_name || row.hospital_name || "Hospital Details"}{" "}
+                                        <span className="text-muted font-monospace ms-1">({txId})</span>
+                                      </div>
+                                      <div className="hc-summary-pills">
+                                        <span className="hc-summary-pill">
+                                          Total Hospital Bills:{" "}
+                                          <strong className="text-dark">
+                                            ${formatMoney(detailData.summary?.total_hospital_bills)}
+                                          </strong>
+                                        </span>
+                                        <span className="hc-summary-pill">
+                                          Hospital Paid:{" "}
+                                          <strong className="text-success">
+                                            ${formatMoney(detailData.summary?.total_hospital_paid)}
+                                          </strong>
+                                        </span>
+                                        <span className="hc-summary-pill">
+                                          Due:{" "}
+                                          <strong className="text-danger">
+                                            ${formatMoney(detailData.summary?.due_hospital_amount)}
+                                          </strong>
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="row g-3">
+                                      {/* Hospital Charges Table */}
+                                      <div className="col-12">
+                                        <div className="hc-subcard">
+                                          <div className="hc-subcard-title">
+                                            <i className="fa-solid fa-file-invoice-dollar text-primary" />
+                                            <span>Hospital Charges ({(detailData.charges || []).length})</span>
+                                          </div>
+                                          <div className="table-responsive">
+                                            <table className="table table-sm table-bordered mb-0" style={{ fontSize: "12px" }}>
+                                              <thead className="table-light">
+                                                <tr>
+                                                  <th>Charge Name</th>
+                                                  <th className="text-end">Price</th>
+                                                  <th className="text-center">Disc %</th>
+                                                  <th className="text-end">Final Amount</th>
+                                                  <th className="text-nowrap">Date</th>
+                                                </tr>
+                                              </thead>
+                                              <tbody>
+                                                {(detailData.charges || []).length === 0 ? (
+                                                  <tr>
+                                                    <td colSpan="5" className="text-center text-muted py-2">
+                                                      No hospital charges found.
+                                                    </td>
+                                                  </tr>
+                                                ) : (
+                                                  (detailData.charges || []).map((c, cIdx) => (
+                                                    <tr key={c._id || `${c.type}-${cIdx}`}>
+                                                      <td>{c.name || c.type || "—"}</td>
+                                                      <td className="text-end">${formatMoney(c.price)}</td>
+                                                      <td className="text-center">
+                                                        {c.discount_percentage !== null && c.discount_percentage !== undefined
+                                                          ? `${c.discount_percentage}%`
+                                                          : "—"}
+                                                      </td>
+                                                      <td className="text-end fw-semibold">${formatMoney(c.final_amount)}</td>
+                                                      <td className="text-nowrap">{formatDateDisplay(c.date)}</td>
+                                                    </tr>
+                                                  ))
+                                                )}
+                                              </tbody>
+                                            </table>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* Hospital Payments Table */}
+                                      <div className="col-12">
+                                        <div className="hc-subcard">
+                                          <div className="hc-subcard-title">
+                                            <i className="fa-solid fa-money-bill-wave text-success" />
+                                            <span>Hospital Payments ({(detailData.payments || []).length})</span>
+                                          </div>
+                                          <div className="table-responsive">
+                                            <table className="table table-sm table-bordered mb-0" style={{ fontSize: "12px" }}>
+                                              <thead className="table-light">
+                                                <tr>
+                                                  <th className="text-end">Amount</th>
+                                                  <th className="text-nowrap">Date</th>
+                                                  <th>Method</th>
+                                                  <th className="text-center">Status</th>
+                                                  <th>Paid For</th>
+                                                  <th>Notes</th>
+                                                  <th className="text-center">File</th>
+                                                </tr>
+                                              </thead>
+                                              <tbody>
+                                                {(detailData.payments || []).length === 0 ? (
+                                                  <tr>
+                                                    <td colSpan="7" className="text-center text-muted py-2">
+                                                      No hospital payments found.
+                                                    </td>
+                                                  </tr>
+                                                ) : (
+                                                  (detailData.payments || []).map((p, pIdx) => {
+                                                    const pStatus = String(p.status || "Approved");
+                                                    const pBadgeClass =
+                                                      pStatus.toLowerCase() === "approved"
+                                                        ? "bg-success"
+                                                        : pStatus.toLowerCase() === "rejected"
+                                                        ? "bg-danger"
+                                                        : "bg-warning text-dark";
+                                                    const files = Array.isArray(p.attachFile)
+                                                      ? p.attachFile
+                                                      : p.attachFile
+                                                      ? [p.attachFile]
+                                                      : [];
+                                                    return (
+                                                      <tr key={p._id || pIdx}>
+                                                        <td className="text-end fw-semibold text-success">
+                                                          ${formatMoney(p.paid_amount)}
+                                                        </td>
+                                                        <td className="text-nowrap">{formatDateDisplay(p.payment_Date)}</td>
+                                                        <td>{p.paymentMethod || "—"}</td>
+                                                        <td className="text-center">
+                                                          <span className={`badge ${pBadgeClass}`} style={{ fontSize: "10.5px" }}>
+                                                            {pStatus}
+                                                          </span>
+                                                        </td>
+                                                        <td>{p.paid_for?.name || "—"}</td>
+                                                        <td style={{ minWidth: "160px", maxWidth: "260px", whiteSpace: "normal", wordBreak: "break-word", lineHeight: 1.4 }}>
+                                                          {p.notes || "—"}
+                                                        </td>
+                                                        <td className="text-center">
+                                                          {files.length === 0 ? (
+                                                            "—"
+                                                          ) : (
+                                                            <div className="d-inline-flex flex-wrap gap-1 justify-content-center">
+                                                              {files.map((f, fIdx) => {
+                                                                const fileUrl = resolveCrmImageUrl(f);
+                                                                return (
+                                                                  <a
+                                                                    key={`${f}-${fIdx}`}
+                                                                    href={fileUrl}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="btn btn-xs btn-outline-primary py-0 px-1"
+                                                                    style={{ fontSize: "10.5px" }}
+                                                                    title="View Attachment"
+                                                                  >
+                                                                    <i className="fa-solid fa-paperclip" />
+                                                                  </a>
+                                                                );
+                                                              })}
+                                                            </div>
+                                                          )}
+                                                        </td>
+                                                      </tr>
+                                                    );
+                                                  })
+                                                )}
+                                              </tbody>
+                                            </table>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
                   </tbody>
                 </table>
               </div>

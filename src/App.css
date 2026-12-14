@@ -8144,6 +8144,7 @@ input:checked+.slider:before {
 .pickdrop-modal-dialog .MuiPaper-root {
   height: auto !important;
   max-height: calc(100vh - 48px) !important;
+  max-height: calc(100dvh - 32px) !important;
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -8164,6 +8165,7 @@ input:checked+.slider:before {
 .send-pickdrop-dialog .MuiPaper-root,
 .pickdrop-modal-dialog .MuiPaper-root {
   height: min(840px, calc(100vh - 48px)) !important;
+  height: min(840px, calc(100dvh - 32px)) !important;
 }
 
 .physio-dialog .MuiDialog-container,
@@ -8177,7 +8179,9 @@ input:checked+.slider:before {
 .pickdrop-modal-dialog .MuiDialog-container {
   padding: 18px 14px !important;
   height: 100vh !important;
+  height: 100dvh !important;
   max-height: 100vh !important;
+  max-height: 100dvh !important;
   overflow: hidden !important;
   display: flex !important;
   align-items: center !important;
@@ -8551,6 +8555,26 @@ input:checked+.slider:before {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.pat-care-action-btn {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid #0ba6df;
+  background-color: transparent;
+  color: #0ba6df;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pat-care-action-btn:hover,
+.pat-care-action-btn:focus {
+  background-color: #0ba6df;
+  border-color: #0ba6df;
+  color: #ffffff;
 }
 
 @media (max-width: 991px) {

@@ -592,7 +592,7 @@ export default function SessionModal({
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
-          maxHeight: "92vh",
+          maxHeight: "calc(100dvh - 24px)",
           boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
         },
       }}

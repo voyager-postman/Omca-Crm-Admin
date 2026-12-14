@@ -88,6 +88,14 @@ export const fetchHospitalCommissionReport = async (params = {}) => {
   return response.data;
 };
 
+export const fetchHospitalCommissionTreatmentDetails = async (treatmentId) => {
+  const response = await axios.get(
+    `${API_BASE}hospital-commission/report/${encodeURIComponent(treatmentId)}/hospital-details`,
+    { headers: getAuthHeaders() }
+  );
+  return response.data;
+};
+
 // ============================================================
 // SECTION 3: Payments Received (Audit & Recording)
 // ============================================================

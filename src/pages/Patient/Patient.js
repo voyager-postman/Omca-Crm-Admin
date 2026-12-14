@@ -83,6 +83,7 @@ import PatientTimelineTab from "./components/PatientTimelineTab";
 import ReferralModal from "../Physiotherapy/components/ReferralModal";
 import {
   getAssignedCoordinator,
+  getAssignedStaffList,
   isPatientAssignedToCoordinatorUser,
 } from "../../services/coordinatorApi";
 import {
@@ -133,6 +134,26 @@ const getStaffNameFromPatient = (info) => {
     }
   }
   return "";
+};
+
+const getCombinedPatientStaff = (coord, staffList = []) => {
+  const combined = [];
+  const seenIds = new Set();
+  const seenNames = new Set();
+  const push = (member) => {
+    if (!member || (!member.userId && !member.name)) return;
+    const idKey = member.userId ? String(member.userId).trim().toLowerCase() : "";
+    const nameKey = member.name ? String(member.name).trim().toLowerCase() : "";
+    if (idKey && seenIds.has(idKey)) return;
+    if (!idKey && nameKey && seenNames.has(nameKey)) return;
+    if (nameKey && seenNames.has(nameKey)) return;
+    if (idKey) seenIds.add(idKey);
+    if (nameKey) seenNames.add(nameKey);
+    combined.push(member);
+  };
+  if (coord && (coord.name || coord.userId)) push(coord);
+  if (Array.isArray(staffList)) staffList.forEach(push);
+  return combined;
 };
 
 const truncateCellText = (text, maxLength = 15) => {
@@ -3354,8 +3375,10 @@ export default function Patient() {
                           const fullPhone = getPatientFullPhone(info);
                           const staffName = getStaffNameFromPatient(info);
                           const hasStaff = Boolean(staffName && staffName.trim());
-
+                          const assignedStaffList = getAssignedStaffList(info);
                           const hasCoord = Boolean(coord && (coord.name || coord.userId));
+                          const combinedTeamList = getCombinedPatientStaff(coord, assignedStaffList);
+                          const hasAssignedStaff = combinedTeamList.length > 0;
                           const hasPhysio = Boolean(assignedTherapist && assignedTherapist.name);
                           const refName =
                             (typeof info.Referral_Name === "string" && info.Referral_Name.trim()) ||
@@ -3544,7 +3567,7 @@ export default function Patient() {
                                       }}
                                     >
                                       {/* S: Staff / Coordinator Badge (only if assigned) */}
-                                      {(hasStaff || hasCoord) && (
+                                      {(hasStaff || hasCoord || hasAssignedStaff) && (
                                         <Tooltip
                                           title={
                                             <div style={{ fontSize: "11.5px", lineHeight: 1.4 }}>
@@ -3552,8 +3575,20 @@ export default function Patient() {
                                                 <i className="fa-solid fa-user-gear" style={{ marginRight: 5 }} />
                                                 Staff / Coordinator
                                               </div>
-                                              <div style={{ fontWeight: 600 }}>{hasStaff ? staffName : hasCoord ? coord.name : "Not Assigned"}</div>
-                                              {hasCoord && coord.phone && <div style={{ fontSize: "11px", color: "#cbd5e1" }}>📞 {coord.phone}</div>}
+                                              {combinedTeamList.length > 0 ? (
+                                                combinedTeamList.map((st, stIdx) => (
+                                                  <div key={st.userId || st.name || stIdx} style={{ marginBottom: stIdx < combinedTeamList.length - 1 ? "3px" : 0 }}>
+                                                    <div style={{ fontWeight: 600 }}>
+                                                      {st.name} {st.role ? `(${st.role})` : ""}
+                                                    </div>
+                                                    {st.phone && (
+                                                      <div style={{ fontSize: "11px", color: "#cbd5e1" }}>📞 {st.phone}</div>
+                                                    )}
+                                                  </div>
+                                                ))
+                                              ) : (
+                                                <div style={{ fontWeight: 600 }}>{hasStaff ? staffName : "Not Assigned"}</div>
+                                              )}
                                               <div style={{ fontSize: "10px", marginTop: "3px", color: "#cbd5e1" }}>
                                                 Click to view or manage assignment
                                               </div>
@@ -4405,7 +4440,9 @@ export default function Patient() {
           const popPatientNumber = popPatient.patientNumber || popPatient.patientId || "";
 
           const popCoord = getAssignedCoordinator(popPatient);
-          const popHasCoord = Boolean(popCoord && (popCoord.name || popCoord.userId));
+          const popStaffList = getAssignedStaffList(popPatient);
+          const popCombinedTeam = getCombinedPatientStaff(popCoord, popStaffList);
+          const popHasTeam = popCombinedTeam.length > 0;
 
           const popPhysio = getPatientPhysioAssignment(popPatient);
           const popHasPhysio = Boolean(popPhysio && popPhysio.name);
@@ -4491,18 +4528,41 @@ export default function Patient() {
                         fontWeight: 700,
                         padding: "1px 6px",
                         borderRadius: "6px",
-                        backgroundColor: popHasCoord ? "#e0e7ff" : "#f1f5f9",
-                        color: popHasCoord ? "#3730a3" : "#64748b",
+                        backgroundColor: popHasTeam ? "#e0e7ff" : "#f1f5f9",
+                        color: popHasTeam ? "#3730a3" : "#64748b",
                       }}
                     >
-                      {popHasCoord ? "Assigned" : "Not Assigned"}
+                      {popHasTeam ? "Assigned" : "Not Assigned"}
                     </span>
                   </div>
-                  {popHasCoord ? (
-                    <div style={{ fontSize: "12px", color: "#1e293b", marginTop: "4px" }}>
-                      <div style={{ fontWeight: 600 }}>{popCoord.name}</div>
-                      {popCoord.phone && <div style={{ fontSize: "11px", color: "#64748b" }}>📞 {popCoord.phone}</div>}
-                      {popCoord.email && <div style={{ fontSize: "11px", color: "#64748b" }}>✉️ {popCoord.email}</div>}
+                  {popHasTeam ? (
+                    <div style={{ fontSize: "12px", color: "#1e293b", marginTop: "4px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                      {popCombinedTeam.map((st, idx) => {
+                        const isCoordRole = String(st.role || "").toLowerCase().includes("coord");
+                        return (
+                          <div key={st.userId || st.name || idx} style={idx > 0 ? { borderTop: "1px dashed #e2e8f0", paddingTop: "4px" } : undefined}>
+                            <div style={{ fontWeight: 600 }}>
+                              {st.name}{" "}
+                              {st.role && (
+                                <span
+                                  style={{
+                                    fontSize: "10px",
+                                    color: isCoordRole ? "#4f46e5" : "#b45309",
+                                    backgroundColor: isCoordRole ? "#e0e7ff" : "#fef3c7",
+                                    padding: "1px 5px",
+                                    borderRadius: "4px",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {st.role}
+                                </span>
+                              )}
+                            </div>
+                            {st.phone && <div style={{ fontSize: "11px", color: "#64748b" }}>📞 {st.phone}</div>}
+                            {st.email && <div style={{ fontSize: "11px", color: "#64748b" }}>✉️ {st.email}</div>}
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div style={{ fontSize: "11.5px", color: "#94a3b8", fontStyle: "italic", marginTop: "2px" }}>
@@ -4529,7 +4589,7 @@ export default function Patient() {
                           textDecoration: "underline",
                         }}
                       >
-                        {popHasCoord ? "Change Coordinator" : "+ Assign Coordinator"}
+                        {popHasTeam ? "Manage Staff / Coordinator" : "+ Assign Staff / Coordinator"}
                       </button>
                     </div>
                   )}
@@ -4887,10 +4947,10 @@ export default function Patient() {
                   const allCount =
                     noteSourceFilter === "all" && !noteSearchQuery.trim()
                       ? Math.max(
-                          Number(noteCountsBySource?.all) || 0,
-                          Number(notePagination?.total) || 0,
-                          discussionNotes.length,
-                        )
+                        Number(noteCountsBySource?.all) || 0,
+                        Number(notePagination?.total) || 0,
+                        discussionNotes.length,
+                      )
                       : (noteCountsBySource?.all ?? discussionNotes.length);
                   const cnt =
                     src.key === "all"

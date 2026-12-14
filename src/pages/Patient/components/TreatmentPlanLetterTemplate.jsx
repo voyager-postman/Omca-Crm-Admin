@@ -10,6 +10,7 @@ export default function TreatmentPlanLetterTemplate({
   signatureSrc = "",
   stampSrc = "",
   logoSrc = "",
+  letterheadSrc = "",
   qrCodeSrc = "",
   defaultSignatory = "Mr. Tasleem Dilloo (RN, BSN)",
   defaultDesignation = "Chief Executive Officer (CEO OMCA)",
@@ -121,17 +122,36 @@ export default function TreatmentPlanLetterTemplate({
   const tableFontSize = isVeryCompact ? "10px" : isCompact ? "10.5px" : "11px";
   const sectionGap = isVeryCompact ? "7px" : isCompact ? "9px" : "13px";
 
+  const hasLetterhead = Boolean(letterheadSrc);
+  const pagePadding = hasLetterhead
+    ? isFoundation
+      ? isVeryCompact
+        ? "122px 42px 118px 42px"
+        : "132px 46px 128px 46px"
+      : isVeryCompact
+      ? "138px 42px 92px 42px"
+      : "148px 46px 100px 46px"
+    : isVeryCompact
+    ? "22px 44px 18px 44px"
+    : isCompact
+    ? "28px 46px 22px 46px"
+    : "38px 48px 30px 48px";
+
   return (
     <div
       style={{
         width: "100%",
         minHeight: "1123px",
-        padding: isVeryCompact ? "22px 44px 18px 44px" : isCompact ? "28px 46px 22px 46px" : "38px 48px 30px 48px",
+        padding: pagePadding,
         fontFamily: "Arial, Helvetica, sans-serif",
         fontSize: bodyFontSize,
         color: "#1e293b",
         lineHeight: isVeryCompact ? "1.35" : isCompact ? "1.42" : "1.5",
         backgroundColor: "#ffffff",
+        backgroundImage: hasLetterhead ? `url("${letterheadSrc}")` : undefined,
+        backgroundSize: hasLetterhead ? "100% 100%" : undefined,
+        backgroundRepeat: hasLetterhead ? "no-repeat" : undefined,
+        backgroundPosition: hasLetterhead ? "center" : undefined,
         boxSizing: "border-box",
         display: "flex",
         flexDirection: "column",
@@ -141,69 +161,85 @@ export default function TreatmentPlanLetterTemplate({
     >
       <div>
         {/* HEADER */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            paddingBottom: isCompact ? "7px" : "10px",
-            borderBottom: "2.5px solid #008bb0",
-            marginBottom: sectionGap,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {logoSrc && (
-              <img
-                src={logoSrc}
-                alt={isFoundation ? "OMCA Foundation Logo" : "OMCA Ltd Logo"}
-                style={{
-                  height: isCompact ? "38px" : "44px",
-                  width: "auto",
-                  objectFit: "contain",
-                  display: "block",
-                  flexShrink: 0,
-                }}
-              />
-            )}
-            <div>
-              <div
-                style={{
-                  fontSize: "15.5px",
-                  fontWeight: 700,
-                  color: "#0f172a",
-                  letterSpacing: "0.3px",
-                }}
-              >
-                {isFoundation
-                  ? "OVERSEAS MEDICAL CARE ASSISTANCE FOUNDATION"
-                  : "OVERSEAS MEDICAL CARE ASSISTANCE LTD"}
-              </div>
-              <div
-                style={{
-                  fontSize: "10.5px",
-                  fontWeight: 600,
-                  color: "#008bb0",
-                  marginTop: "2px",
-                  letterSpacing: "0.3px",
-                }}
-              >
-                CERTIFIED MEDICAL TRAVEL PROFESSIONAL (CMTP)
-              </div>
-            </div>
-          </div>
+        {hasLetterhead ? (
           <div
             style={{
-              textAlign: "right",
-              fontSize: "10.5px",
-              color: "#475569",
-              lineHeight: "1.5",
-              whiteSpace: "nowrap",
+              display: "flex",
+              justifyContent: isFoundation ? "flex-end" : "flex-start",
+              alignItems: "center",
+              marginBottom: isCompact ? "6px" : "8px",
+              fontSize: "11px",
+              fontWeight: 600,
+              color: "#334155",
             }}
           >
             <div>Date: {pdfFormData.date || ""}</div>
-            <div>Tel: +230 5244 0655</div>
           </div>
-        </div>
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              paddingBottom: isCompact ? "7px" : "10px",
+              borderBottom: "2.5px solid #008bb0",
+              marginBottom: sectionGap,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              {logoSrc && (
+                <img
+                  src={logoSrc}
+                  alt={isFoundation ? "OMCA Foundation Logo" : "OMCA Ltd Logo"}
+                  style={{
+                    height: isCompact ? "38px" : "44px",
+                    width: "auto",
+                    objectFit: "contain",
+                    display: "block",
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+              <div>
+                <div
+                  style={{
+                    fontSize: "15.5px",
+                    fontWeight: 700,
+                    color: "#0f172a",
+                    letterSpacing: "0.3px",
+                  }}
+                >
+                  {isFoundation
+                    ? "OVERSEAS MEDICAL CARE ASSISTANCE FOUNDATION"
+                    : "OVERSEAS MEDICAL CARE ASSISTANCE LTD"}
+                </div>
+                <div
+                  style={{
+                    fontSize: "10.5px",
+                    fontWeight: 600,
+                    color: "#008bb0",
+                    marginTop: "2px",
+                    letterSpacing: "0.3px",
+                  }}
+                >
+                  CERTIFIED MEDICAL TRAVEL PROFESSIONAL (CMTP)
+                </div>
+              </div>
+            </div>
+            <div
+              style={{
+                textAlign: "right",
+                fontSize: "10.5px",
+                color: "#475569",
+                lineHeight: "1.5",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <div>Date: {pdfFormData.date || ""}</div>
+              <div>Tel: +230 5244 0655</div>
+            </div>
+          </div>
+        )}
 
         {/* SUBJECT / SALUTATION */}
         <div
@@ -271,9 +307,11 @@ export default function TreatmentPlanLetterTemplate({
           </>
         )}
 
-        <p style={{ margin: "0 0 10px 0", fontSize: "11.5px", lineHeight: "1.5", color: "#1e293b" }}>
-          Below is a breakdown of the estimated costs associated with this medical trip:
-        </p>
+        {(isFoundation || !pdfFormData.paragraph_2 || pdfFormData.paragraph_2.trim() === "") && (
+          <p style={{ margin: "0 0 10px 0", fontSize: "11.5px", lineHeight: "1.5", color: "#1e293b" }}>
+            Below is a breakdown of the estimated costs associated with this medical trip:
+          </p>
+        )}
 
         {/* CARD 1: PATIENT AND TREATMENT DETAILS */}
         {(() => {
@@ -504,13 +542,14 @@ export default function TreatmentPlanLetterTemplate({
         {/* DISCLAIMER / NOTES CALLOUT */}
         <div
           style={{
-            backgroundColor: "#f1f5f9",
+            backgroundColor: "rgba(241, 245, 249, 0.82)",
             borderLeft: "3px solid #0f172a",
             padding: "8px 12px",
-            marginBottom: "12px",
+            marginBottom: isCompact ? "8px" : "10px",
+            marginRight: isFoundation && hasLetterhead ? "115px" : undefined,
             fontSize: "10.5px",
             color: "#334155",
-            lineHeight: "1.5",
+            lineHeight: "1.45",
           }}
         >
           {pdfFormData.remark && (
@@ -560,8 +599,8 @@ export default function TreatmentPlanLetterTemplate({
             <div style={{ marginBottom: "4px" }}>Yours sincerely,</div>
             {shouldShowSignature ? (
               signatureSrc ? (
-                <div style={{ height: "38px", display: "flex", alignItems: "flex-end", marginBottom: "2px" }}>
-                  <img src={signatureSrc} alt="Signature" style={{ height: "38px", display: "block" }} />
+                <div style={{ height: "42px", display: "flex", alignItems: "flex-end", marginBottom: "2px" }}>
+                  <img src={signatureSrc} alt="Signature" style={{ height: "42px", display: "block" }} />
                 </div>
               ) : null
             ) : (
@@ -595,7 +634,7 @@ export default function TreatmentPlanLetterTemplate({
             </div>
           </div>
 
-          {shouldShowSignature && stampSrc && (
+          {shouldShowSignature && stampSrc && !(isFoundation && hasLetterhead) && (
             <div style={{ flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
               <img
                 src={stampSrc}
@@ -612,43 +651,47 @@ export default function TreatmentPlanLetterTemplate({
           )}
         </div>
 
-        {/* DASHED CONTACT BLOCK */}
-        <div
-          style={{
-            borderTop: "1px dashed #cbd5e1",
-            marginTop: "10px",
-            paddingTop: "8px",
-            fontSize: "10px",
-            color: "#475569",
-            lineHeight: "1.5",
-          }}
-        >
-          <div>{!isFoundation ? pdfFormData.signatory_name || "Zaheerah Peerbacus" : "OMCA Foundation Desk"}</div>
-          <div>Tel: +230 660 0210</div>
-          <div>Célicourt Antelme Street, Curepipe, Mauritius</div>
-          <div>
-            Email: info@overseasmca.com
-            {isFoundation ? " | Website: www.omcafoundation.org" : ""}
+        {/* DASHED CONTACT BLOCK (hidden for Foundation when letterhead already includes footer) */}
+        {!(isFoundation && hasLetterhead) && (
+          <div
+            style={{
+              borderTop: "1px dashed #cbd5e1",
+              marginTop: "10px",
+              paddingTop: "8px",
+              fontSize: "10px",
+              color: "#475569",
+              lineHeight: "1.5",
+            }}
+          >
+            <div>{!isFoundation ? pdfFormData.signatory_name || "Zaheerah Peerbacus" : "OMCA Foundation Desk"}</div>
+            <div>Tel: +230 660 0210</div>
+            <div>Célicourt Antelme Street, Curepipe, Mauritius</div>
+            <div>
+              Email: info@overseasmca.com
+              {isFoundation ? " | Website: www.omcafoundation.org" : ""}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* BOTTOM PAGE FOOTER */}
-      <div
-        style={{
-          borderTop: "1px solid #cbd5e1",
-          paddingTop: "6px",
-          marginTop: "12px",
-          fontSize: "9.5px",
-          color: "#64748b",
-        }}
-      >
-        <span>
-          {isFoundation
-            ? "Overseas Medical Care Assistance Foundation - Medical Treatment Plan"
-            : "Overseas Medical Care Assistance Ltd - Medical Treatment Plan"}
-        </span>
-      </div>
+      {/* BOTTOM PAGE FOOTER (only when no letterhead background is used) */}
+      {!hasLetterhead && (
+        <div
+          style={{
+            borderTop: "1px solid #cbd5e1",
+            paddingTop: "6px",
+            marginTop: "12px",
+            fontSize: "9.5px",
+            color: "#64748b",
+          }}
+        >
+          <span>
+            {isFoundation
+              ? "Overseas Medical Care Assistance Foundation - Medical Treatment Plan"
+              : "Overseas Medical Care Assistance Ltd - Medical Treatment Plan"}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

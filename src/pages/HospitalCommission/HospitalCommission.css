@@ -211,3 +211,88 @@
   justify-content: space-between;
   gap: 12px;
 }
+
+.hc-patient-link {
+  color: #0f172a;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.hc-patient-link:hover {
+  color: #0284c7;
+  text-decoration: underline;
+}
+
+.hc-expanded-row > td {
+  background: #f1f5f9 !important;
+  padding: 12px 16px !important;
+  border-bottom: 2px solid #cbd5e1 !important;
+}
+
+.hc-expanded-panel {
+  position: sticky;
+  left: 16px;
+  width: 100%;
+  max-width: calc(100vw - 310px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 991px) {
+  .hc-expanded-panel {
+    max-width: calc(100vw - 48px);
+  }
+}
+
+.hc-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+  border-left: 4px solid #0284c7;
+  border-radius: 8px;
+}
+
+.hc-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hc-summary-pill {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.hc-subcard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.hc-subcard-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hc-subcard .table td,
+.hc-subcard .table th {
+  white-space: normal;
+  vertical-align: middle;
+}
