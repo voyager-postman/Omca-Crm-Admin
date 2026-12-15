@@ -761,9 +761,12 @@ export const updatePatientAgingStage = async (patientId, currentStage) => {
 
 /**
  * POST /api/add_patient_notes/:patientId
- * Body: { note: "Follow up call done", date: "2026-08-04" }
+ * Body: { note: "Follow up call done", date: "2026-08-04", source?: "dashboard" | "patient" }
  */
-export const addPatientNotes = async (patientId, { note, date }) => {
+export const addPatientNotes = async (
+  patientId,
+  { note, date, source, from, module, screen, isDashboard } = {},
+) => {
   if (!patientId) {
     throw new Error("Patient ID is required to add notes");
   }
@@ -773,9 +776,16 @@ export const addPatientNotes = async (patientId, { note, date }) => {
   if (!date) {
     throw new Error("Date is required");
   }
+  const payload = { note: note.trim(), date };
+  if (source !== undefined) payload.source = source;
+  if (from !== undefined) payload.from = from;
+  if (module !== undefined) payload.module = module;
+  if (screen !== undefined) payload.screen = screen;
+  if (isDashboard !== undefined) payload.isDashboard = isDashboard;
+
   const response = await axios.post(
     `${baseurl}add_patient_notes/${encodeURIComponent(patientId)}`,
-    { note: note.trim(), date },
+    payload,
     { headers: authHeaders() },
   );
   const body = response.data;
@@ -1339,6 +1349,35 @@ export const fetchPatientAllNotes = async (
   const body = response.data;
   if (body?.success === false) {
     throw new Error(body?.message || "Failed to fetch patient notes");
+  }
+  return body;
+};
+
+/**
+ * GET /api/patient/:patientId/all-reports
+ * Optional Query Params: ?source=all|enquiry|doctor_review|patient|treatment_plan|treatment|travel&search=...&page=1&limit=50
+ */
+export const fetchPatientAllReports = async (
+  patientId,
+  { source = "all", search = "", page = 1, limit = 50 } = {},
+) => {
+  if (!patientId) {
+    throw new Error("Patient ID is required to fetch reports");
+  }
+  const params = { source, page, limit };
+  if (search && String(search).trim()) {
+    params.search = String(search).trim();
+  }
+  const response = await axios.get(
+    `${baseurl}patient/${encodeURIComponent(patientId)}/all-reports`,
+    {
+      params,
+      headers: authHeaders(),
+    },
+  );
+  const body = response.data;
+  if (body?.success === false) {
+    throw new Error(body?.message || "Failed to fetch patient reports");
   }
   return body;
 };

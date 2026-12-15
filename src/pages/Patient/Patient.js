@@ -93,6 +93,7 @@ import {
   unassignPatientFromPhysiotherapist,
 } from "../../services/physiotherapyApi";
 import { addPatientNotes, fetchPatientAllNotes } from "../../services/dashboardApi";
+import PatientAllReportsTab from "./components/PatientAllReportsTab";
 import { fetchAndApplyUserDetails } from "../../services/userDetailsService";
 import {
   updatePatientNotification,
@@ -678,7 +679,7 @@ export default function Patient() {
   const [dashboardTotalPatients, setDashboardTotalPatients] = useState(0);
 
   useEffect(() => {
-    if (isReferral || isInsurance) return;
+    if (!isAdmin || isReferral || isInsurance) return;
     let isMounted = true;
     const fetchDashboardCounts = async () => {
       try {
@@ -707,7 +708,7 @@ export default function Patient() {
     return () => {
       isMounted = false;
     };
-  }, [isReferral, isInsurance]);
+  }, [isAdmin, isReferral, isInsurance]);
 
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_PATIENT_FILTERS);
   const [patientNameInput, setPatientNameInput] = useState("");
@@ -727,6 +728,7 @@ export default function Patient() {
   const [activityTotalPages, setActivityTotalPages] = useState(1);
   const [activityTotalRecords, setActivityTotalRecords] = useState(0);
   const [openPatientNotes, setOpenPatientNotes] = useState(false);
+  const [reportsModalPatient, setReportsModalPatient] = useState(null);
   const [notePatientId, setNotePatientId] = useState("");
   const [discussionNotes, setDiscussionNotes] = useState([]);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -1356,7 +1358,7 @@ export default function Patient() {
   ]);
 
   const stats = useMemo(() => {
-    if (isCoordinator || isReferral || isInsurance) {
+    if (!isAdmin || isCoordinator || isReferral || isInsurance) {
       const sourceList = isCoordinator ? coordinatorFilteredRows : rows;
       const total = isCoordinator
         ? coordinatorFilteredRows.length
@@ -1387,6 +1389,7 @@ export default function Patient() {
 
     return { total, travelled, confirmed, pending, onHold, completed };
   }, [
+    isAdmin,
     isCoordinator,
     isReferral,
     isInsurance,
@@ -2108,6 +2111,7 @@ export default function Patient() {
           await addPatientNotes(cId, {
             note: noteText.trim(),
             date: noteDate,
+            source: "patient",
           });
           success = true;
           break;
@@ -4220,6 +4224,19 @@ export default function Patient() {
           </span>
         </MenuItem>
 
+        {/* All Reports */}
+        <MenuItem
+          onClick={() => {
+            const targetPatient = actionMenuPatient;
+            handleCloseActionMenu();
+            if (!targetPatient) return;
+            setReportsModalPatient(targetPatient);
+          }}
+        >
+          <i className="fa-solid fa-file-medical" style={{ width: 16, color: "#0284c7" }} />
+          <span>Reports</span>
+        </MenuItem>
+
         {/* Edit Patient */}
         {allowEdit && (
           <MenuItem
@@ -5080,6 +5097,55 @@ export default function Patient() {
                   )}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reportsModalPatient && (
+        <div
+          className="msd-modal-overlay"
+          onClick={() => setReportsModalPatient(null)}
+          role="presentation"
+        >
+          <div
+            className="msd-modal-panel msd-notes-modal"
+            style={{ maxWidth: "900px", width: "95%" }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="patient-reports-title"
+          >
+            <div className="msd-modal-head">
+              <h5 id="patient-reports-title" className="msd-case-modal-title">
+                Reports – {reportsModalPatient.patient_name || reportsModalPatient.name || "Patient"}
+              </h5>
+              {(reportsModalPatient.patientNumber || reportsModalPatient.patientId) ? (
+                <span className="msd-modal-count">
+                  {reportsModalPatient.patientNumber || reportsModalPatient.patientId}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="msd-modal-close"
+                onClick={() => setReportsModalPatient(null)}
+                aria-label="Close"
+              >
+                <i className="fa fa-times"></i>
+              </button>
+            </div>
+            <div className="msd-modal-body">
+              <PatientAllReportsTab
+                patient={reportsModalPatient}
+                patientId={
+                  reportsModalPatient.patientNumber ||
+                  reportsModalPatient.patientId ||
+                  reportsModalPatient.id ||
+                  reportsModalPatient._id ||
+                  ""
+                }
+                isActive={Boolean(reportsModalPatient)}
+              />
             </div>
           </div>
         </div>

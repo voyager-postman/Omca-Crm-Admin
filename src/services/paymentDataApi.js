@@ -1513,5 +1513,27 @@ export const exportSinglePatientExcel = (patient = {}, treatments = [], baseInfo
   return flattenedRows.length;
 };
 
+/**
+ * GET /api/omca-india/payment-data
+ * Query params: category, country, guest_house, guest_house_id, patientId, status, search, datePreset, fromDate, toDate, page, limit
+ */
+export const fetchOmcaIndiaPaymentData = async (params = {}) => {
+  const response = await axios.get(`${baseurl}omca-india/payment-data`, {
+    params: omitEmpty(params),
+    headers: authHeaders(),
+  });
+  return response.data;
+};
+
+/**
+ * GET /api/omca-india/payment-data/filters
+ */
+export const fetchOmcaIndiaFilters = async () => {
+  const response = await axios.get(`${baseurl}omca-india/payment-data/filters`, {
+    headers: authHeaders(),
+  });
+  return response.data;
+};
+
 
 

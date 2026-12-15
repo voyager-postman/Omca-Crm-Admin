@@ -37,6 +37,7 @@ import {
   uniqueOptions,
 } from "../../services/paymentDataApi";
 import PaymentDataCharts from "./PaymentDataCharts";
+import OmcaIndiaPaymentData from "./OmcaIndiaPaymentData";
 
 const autocompleteSx = {
   "& .MuiInputBase-root": {
@@ -63,6 +64,16 @@ const formatCell = (val) => {
   if (val == null || val === "") return "—";
   if (typeof val === "number") return val.toLocaleString();
   if (typeof val === "boolean") return val ? "Yes" : "No";
+  if (typeof val === "object") {
+    return (
+      val.hospital_Name ||
+      val.hospital_name ||
+      val.name ||
+      val.label ||
+      val.title ||
+      "—"
+    );
+  }
   return String(val);
 };
 
@@ -772,7 +783,11 @@ const renderTreatmentBreakdownContent = ({
   const hospPaid = calculateApprovedPaid(hospPayments, trHosp.paidAmount);
   const hospDue = trHosp.dueAmount ?? Math.max(0, hospTotal - hospPaid);
 
-  const omcaFree = Array.isArray(trOmca.freeServices) ? trOmca.freeServices : [];
+  const freeServices = Array.isArray(tr.freeServices)
+    ? tr.freeServices
+    : Array.isArray(trOmca.freeServices)
+      ? trOmca.freeServices
+      : [];
   const omcaExtra = Array.isArray(trOmca.extraServices) ? trOmca.extraServices : [];
   const omcaGuestHouseCharges =
     Array.isArray(trOmca.guestHouseCharges) && trOmca.guestHouseCharges.length > 0
@@ -810,13 +825,6 @@ const renderTreatmentBreakdownContent = ({
     : allPayments.filter((p) => {
         const to = typeof p.paid_to === "object" ? p.paid_to?.name : String(p.paid_to || "");
         return !to || to.toLowerCase().includes("hospital");
-      });
-
-  const omcaPaymentsList = omcaPayments.length
-    ? omcaPayments
-    : allPayments.filter((p) => {
-        const to = typeof p.paid_to === "object" ? p.paid_to?.name : String(p.paid_to || "");
-        return to && to.toLowerCase().includes("omca");
       });
 
   const pharmPaymentsList = pharmPayments.length
@@ -1013,72 +1021,6 @@ const renderTreatmentBreakdownContent = ({
             </span>
           </button>
 
-          {/* OMCA Tab */}
-          <button
-            type="button"
-            className="btn btn-sm d-flex align-items-center gap-1"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSectionChange(treatmentKey, "omca");
-            }}
-            style={{
-              fontSize: "12px",
-              fontWeight: 600,
-              padding: "5px 12px",
-              borderRadius: "6px",
-              backgroundColor: activeSec === "omca" ? "#4f46e5" : "transparent",
-              color: activeSec === "omca" ? "#ffffff" : "#334155",
-              border: "none",
-              transition: "all 0.15s ease-in-out",
-            }}
-          >
-            <i className="fa fa-building-o" />
-            <span>OMCA</span>
-            <span
-              className="badge ms-1"
-              style={{
-                fontSize: "10px",
-                backgroundColor: activeSec === "omca" ? "rgba(255,255,255,0.25)" : "#e2e8f0",
-                color: activeSec === "omca" ? "#ffffff" : "#1e293b",
-              }}
-            >
-              {formatCurrency(omcaTotal)}
-            </span>
-          </button>
-
-          {/* Pharmacy Tab */}
-          <button
-            type="button"
-            className="btn btn-sm d-flex align-items-center gap-1"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSectionChange(treatmentKey, "pharmacy");
-            }}
-            style={{
-              fontSize: "12px",
-              fontWeight: 600,
-              padding: "5px 12px",
-              borderRadius: "6px",
-              backgroundColor: activeSec === "pharmacy" ? "#0f766e" : "transparent",
-              color: activeSec === "pharmacy" ? "#ffffff" : "#334155",
-              border: "none",
-              transition: "all 0.15s ease-in-out",
-            }}
-          >
-            <i className="fa fa-medkit" />
-            <span>Pharmacy</span>
-            <span
-              className="badge ms-1"
-              style={{
-                fontSize: "10px",
-                backgroundColor: activeSec === "pharmacy" ? "rgba(255,255,255,0.25)" : "#e2e8f0",
-                color: activeSec === "pharmacy" ? "#ffffff" : "#1e293b",
-              }}
-            >
-              {formatCurrency(pharmTotal)}
-            </span>
-          </button>
-
           {/* All Sections Tab */}
           <button
             type="button"
@@ -1193,107 +1135,52 @@ const renderTreatmentBreakdownContent = ({
         </div>
       )}
 
-      {/* Tab Content 2: OMCA Section */}
-      {(activeSec === "omca" || activeSec === "all") && (
+      {/* Free Services Section (from row.freeServices) */}
+      {freeServices.length > 0 && (
         <div
-          className="mb-3 p-3"
+          className="mt-2 p-3"
           style={{
-            backgroundColor: "#f5f3ff",
+            backgroundColor: "#f0fdf4",
             borderRadius: "8px",
-            border: "1px solid #ddd6fe",
+            border: "1px solid #bbf7d0",
           }}
         >
-          {/* OMCA Section Header */}
-          <div className="d-flex flex-wrap align-items-center justify-content-between pb-2 mb-2 border-bottom gap-2">
+          <div className="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
             <div className="d-flex align-items-center gap-2">
-              <i className="fa fa-building-o" style={{ fontSize: "16px", color: "#4f46e5" }} />
-              <h6 className="mb-0 fw-bold" style={{ fontSize: "13px", color: "#4338ca" }}>
-                OMCA Services & Payments
+              <i className="fa fa-gift text-success" style={{ fontSize: "15px" }} />
+              <h6 className="mb-0 fw-bold" style={{ fontSize: "13px", color: "#166534" }}>
+                Free Services ({freeServices.length})
               </h6>
             </div>
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <span className="badge" style={{ backgroundColor: "#4f46e5", color: "#fff", fontSize: "11px", padding: "4px 8px" }}>
-                Total: {formatCurrency(omcaTotal)}
-              </span>
-              <span className="badge bg-success text-white" style={{ fontSize: "11px", padding: "4px 8px" }}>
-                Paid: {formatCurrency(omcaPaid)}
-              </span>
-              {parseNumeric(omcaDue) > 0 && (
-                <span className="badge bg-danger text-white" style={{ fontSize: "11px", padding: "4px 8px" }}>
-                  Due: {formatCurrency(omcaDue)}
-                </span>
-              )}
-            </div>
+            <span className="badge bg-success text-white" style={{ fontSize: "11px", padding: "4px 8px" }}>
+              $0.00 (Free)
+            </span>
           </div>
-
-          {/* OMCA Services & Guest House Charges */}
-          <div className="mb-3">
-            {renderOmcaServicesTable(omcaFree, omcaExtra, omcaGuestHouseCharges)}
-          </div>
-
-          {/* OMCA Payments */}
-          <div>
-            <div className="d-flex align-items-center gap-1 mb-1">
-              <span className="fw-semibold text-secondary" style={{ fontSize: "11px" }}>
-                OMCA Payment Transactions ({omcaPaymentsList.length})
-              </span>
-            </div>
-            {renderPaymentsTable(omcaPaymentsList, "No OMCA payment transactions recorded.")}
-          </div>
-        </div>
-      )}
-
-      {/* Tab Content 3: Pharmacy Section */}
-      {(activeSec === "pharmacy" || activeSec === "all") && (
-        <div
-          className="mb-2 p-3"
-          style={{
-            backgroundColor: "#f0fdfa",
-            borderRadius: "8px",
-            border: "1px solid #99f6e4",
-          }}
-        >
-          {/* Pharmacy Section Header */}
-          <div className="d-flex flex-wrap align-items-center justify-content-between pb-2 mb-2 border-bottom gap-2">
-            <div className="d-flex align-items-center gap-2">
-              <i className="fa fa-medkit" style={{ fontSize: "16px", color: "#0d9488" }} />
-              <h6 className="mb-0 fw-bold" style={{ fontSize: "13px", color: "#0f766e" }}>
-                Pharmacy Charges & Payments
-              </h6>
-            </div>
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <span className="badge" style={{ backgroundColor: "#0d9488", color: "#fff", fontSize: "11px", padding: "4px 8px" }}>
-                Total: {formatCurrency(pharmTotal)}
-              </span>
-              <span className="badge bg-success text-white" style={{ fontSize: "11px", padding: "4px 8px" }}>
-                Paid: {formatCurrency(pharmPaid)}
-              </span>
-              {parseNumeric(pharmDue) > 0 && (
-                <span className="badge bg-danger text-white" style={{ fontSize: "11px", padding: "4px 8px" }}>
-                  Due: {formatCurrency(pharmDue)}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Pharmacy Charges */}
-          <div className="mb-3">
-            <div className="d-flex align-items-center gap-1 mb-1">
-              <span className="fw-semibold text-secondary" style={{ fontSize: "11px" }}>
-                Pharmacy Charges & Medicines ({pharmCharges.length})
-              </span>
-            </div>
-            {renderPharmacyChargesTable(pharmCharges)}
-          </div>
-
-          {/* Pharmacy Payments */}
-          <div>
-            <div className="d-flex align-items-center gap-1 mb-1">
-              <span className="fw-semibold text-secondary" style={{ fontSize: "11px" }}>
-                Pharmacy Payment Transactions ({pharmPaymentsList.length})
-              </span>
-            </div>
-            {renderPaymentsTable(pharmPaymentsList, "No pharmacy payment transactions recorded.")}
+          <div className="table-responsive border rounded bg-white">
+            <table className="table table-sm mb-0" style={{ fontSize: "12px" }}>
+              <thead className="table-light">
+                <tr>
+                  <th>Service ID</th>
+                  <th>Service Name</th>
+                  <th>Duration</th>
+                  <th className="text-end">Price</th>
+                </tr>
+              </thead>
+              <tbody>
+                {freeServices.map((svc, idx) => (
+                  <tr key={svc.serviceId || svc._id || idx}>
+                    <td className="text-muted">{svc.serviceId || "—"}</td>
+                    <td className="fw-semibold">{svc.serviceName || "—"}</td>
+                    <td>{svc.duration || "—"}</td>
+                    <td className="text-end">
+                      <span className="badge bg-success-subtle text-success border">
+                        $0.00 (Free)
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -1345,6 +1232,8 @@ const INITIAL_FILTERS = {
 
 export default function PaymentData() {
   const navigate = useNavigate();
+  const [activeDataset, setActiveDataset] = useState("hospital_pharmacy");
+  const [omcaExportSignal, setOmcaExportSignal] = useState(0);
 
   // Dropdown options
   const [dropdownOptions, setDropdownOptions] = useState({
@@ -1813,10 +1702,18 @@ export default function PaymentData() {
               }
 
               // Auto-fill patient's hospital if not selected
-              if (!nextFilters.hospital && (firstPtRow.hospital_name || firstPtRow.hospital)) {
-                const hospVal = firstPtRow.hospital_name || firstPtRow.hospital;
+              const firstHospVal =
+                firstPtRow.hospital_name ||
+                (typeof firstPtRow.hospital === "string"
+                  ? firstPtRow.hospital
+                  : firstPtRow.hospital?.details?.hospital_Name ||
+                    firstPtRow.hospital?.details?.hospital_name ||
+                    firstPtRow.hospital?.hospital_name ||
+                    firstPtRow.hospital?.name ||
+                    "");
+              if (!nextFilters.hospital && firstHospVal) {
                 const hOpt = normalizeHospitalOption({
-                  hospital_name: hospVal,
+                  hospital_name: firstHospVal,
                   hospital_id: firstPtRow.hospital_id,
                   city: firstPtRow.hospital_city || firstPtRow.city,
                   address: firstPtRow.hospital_address || firstPtRow.address,
@@ -1938,7 +1835,13 @@ export default function PaymentData() {
 
     const hospitalName =
       row.hospital_name ||
-      row.hospital ||
+      (typeof row.hospital === "string"
+        ? row.hospital
+        : row.hospital?.details?.hospital_Name ||
+          row.hospital?.details?.hospital_name ||
+          row.hospital?.hospital_name ||
+          row.hospital?.name ||
+          "") ||
       row.hosp_name ||
       row.name ||
       "";
@@ -2350,6 +2253,10 @@ export default function PaymentData() {
    * Export payment data (Excel) with all table data, nested patients, treatments, and calculated totals
    */
   const handleExport = async () => {
+    if (activeDataset === "omca_india") {
+      setOmcaExportSignal((s) => s + 1);
+      return;
+    }
     try {
       setExporting(true);
       const queryParams = {
@@ -2702,6 +2609,54 @@ export default function PaymentData() {
             </div>
           </div>
 
+          {/* Dataset Switcher: Hospital & Pharmacy vs OMCA India */}
+          <div className="col-md-12 mb-3">
+            <div
+              className="d-inline-flex p-1 gap-1"
+              style={{
+                backgroundColor: "#f1f5f9",
+                borderRadius: "10px",
+                border: "1px solid #e2e8f0",
+              }}
+            >
+              <button
+                type="button"
+                className={`btn btn-sm px-3 py-2 fw-semibold ${
+                  activeDataset === "hospital_pharmacy"
+                    ? "btn-primary shadow-sm"
+                    : "btn-light text-secondary border-0 bg-transparent"
+                }`}
+                style={{ borderRadius: "8px", fontSize: "13px" }}
+                onClick={() => setActiveDataset("hospital_pharmacy")}
+              >
+                <i className="fa fa-hospital-o me-2" />
+                Hospital
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm px-3 py-2 fw-semibold ${
+                  activeDataset === "omca_india"
+                    ? "btn-primary shadow-sm"
+                    : "btn-light text-secondary border-0 bg-transparent"
+                }`}
+                style={{ borderRadius: "8px", fontSize: "13px" }}
+                onClick={() => setActiveDataset("omca_india")}
+              >
+                <i className="fa fa-building-o me-2" />
+                OMCA India (Guest House, Services, Food, Physio)
+              </button>
+            </div>
+          </div>
+
+          {activeDataset === "omca_india" ? (
+            <div className="col-md-12 mb-4">
+              <OmcaIndiaPaymentData
+                displayMode={displayMode}
+                exportSignal={omcaExportSignal}
+              />
+            </div>
+          ) : (
+            <>
           {/* Blue Summary Metric Cards */}
           <div className="col-md-12 mb-4">
             <div className="row g-3">
@@ -3710,7 +3665,13 @@ export default function PaymentData() {
                           const cityName = row.city || row.town || row.city_name || "";
                           const hospitalName =
                             row.hospital_name ||
-                            row.hospital ||
+                            (typeof row.hospital === "string"
+                              ? row.hospital
+                              : row.hospital?.details?.hospital_Name ||
+                                row.hospital?.details?.hospital_name ||
+                                row.hospital?.hospital_name ||
+                                row.hospital?.name ||
+                                "") ||
                             row.hosp_name ||
                             "";
 
@@ -5399,6 +5360,8 @@ export default function PaymentData() {
                 Also Show Data Table Above (Combined View)
               </button>
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

@@ -29,17 +29,22 @@ export default function TreatmentPlanLetterTemplate({
   const hospitalName = pdfFormData.hospital_name || "Hospital";
   const hospitalLoc = pdfFormData.hospital_location || "";
 
+  const withCostLabel = (baseHeading, customLabel) => {
+    const trimmed = typeof customLabel === "string" ? customLabel.trim() : "";
+    return trimmed ? `${baseHeading} (${trimmed})` : baseHeading;
+  };
+
   const costRows = [
     pdfFormData.evaluation_cost && {
-      label: "Medical evaluation cost",
+      label: withCostLabel("Medical evaluation cost", pdfFormData.evaluation_cost_label),
       value: pdfFormData.evaluation_cost,
     },
     pdfFormData.surgery_cost && {
-      label: "Surgery cost",
+      label: withCostLabel("Surgery cost", pdfFormData.surgery_cost_label),
       value: pdfFormData.surgery_cost,
     },
     pdfFormData.treatment_cost && {
-      label: "Treatment cost",
+      label: withCostLabel("Treatment cost", pdfFormData.treatment_cost_label),
       value: pdfFormData.treatment_cost,
     },
     ...(Array.isArray(pdfFormData.estimate_cost_details)
@@ -57,49 +62,50 @@ export default function TreatmentPlanLetterTemplate({
         })
       : []),
     pdfFormData.accommodation_cost && {
-      label:
-        (pdfFormData.accommodation_label && pdfFormData.accommodation_label.trim()) ||
-        "Accommodation (Guesthouse)",
+      label: withCostLabel("Accommodation (Guesthouse)", pdfFormData.accommodation_label),
       value: pdfFormData.accommodation_cost,
     },
     pdfFormData.guesthouse_cost && {
-      label: "Guesthouse",
+      label: withCostLabel("Guesthouse", pdfFormData.guesthouse_cost_label),
       value: pdfFormData.guesthouse_cost,
     },
     pdfFormData.air_ticket_cost && {
-      label: "Flight Ticket",
+      label: withCostLabel("Flight Ticket", pdfFormData.air_ticket_cost_label),
       value: pdfFormData.air_ticket_cost,
     },
     pdfFormData.stretcher_cost && {
-      label: "Stretcher",
+      label: withCostLabel("Stretcher", pdfFormData.stretcher_cost_label),
       value: pdfFormData.stretcher_cost,
     },
     pdfFormData.medif_cost && {
-      label: "Medif",
+      label: withCostLabel("Medif", pdfFormData.medif_cost_label),
       value: pdfFormData.medif_cost,
     },
     pdfFormData.medical_escort_cost && {
-      label: "Medical Escort",
+      label: withCostLabel("Medical Escort", pdfFormData.medical_escort_cost_label),
       value: pdfFormData.medical_escort_cost,
     },
     pdfFormData.medical_cost && {
-      label: "Additional medical costs",
+      label: withCostLabel("Additional medical costs", pdfFormData.medical_cost_label),
       value: pdfFormData.medical_cost,
     },
     pdfFormData.physiotherapy_cost && {
-      label: "Physiotherapy",
+      label: withCostLabel("Physiotherapy", pdfFormData.physiotherapy_cost_label),
       value: pdfFormData.physiotherapy_cost,
     },
     pdfFormData.transport_cost && {
-      label: "Transport",
+      label: withCostLabel("Transport", pdfFormData.transport_cost_label),
       value: pdfFormData.transport_cost,
     },
     pdfFormData.other_additional_costs && {
-      label: isFoundation ? "Contingencies" : "Other / Additional costs",
+      label: withCostLabel(
+        isFoundation ? "Contingencies" : "Other / Additional costs",
+        pdfFormData.other_additional_costs_label,
+      ),
       value: pdfFormData.other_additional_costs,
     },
     pdfFormData.sim_card_cost && {
-      label: "Sim card",
+      label: withCostLabel("Sim card", pdfFormData.sim_card_cost_label),
       value: pdfFormData.sim_card_cost,
     },
   ].filter(Boolean);
@@ -427,7 +433,10 @@ export default function TreatmentPlanLetterTemplate({
                   borderBottom: "2.5px solid #008bb0",
                 }}
               >
-                {isFoundation ? "TOTAL AMOUNT REQUIRED" : "TOTAL ESTIMATED TREATMENT COST"}
+                {withCostLabel(
+                  isFoundation ? "TOTAL AMOUNT REQUIRED" : "TOTAL ESTIMATED TREATMENT COST",
+                  pdfFormData.total_estimated_cost_label,
+                )}
               </td>
               <td
                 style={{

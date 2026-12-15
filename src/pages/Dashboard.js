@@ -1570,9 +1570,11 @@ export default function Dashboard() {
 
     setNoteSubmitting(true);
     try {
-      await addPatientNotes(patientId, {
+      const saved = await addPatientNotes(patientId, {
         note: noteText.trim(),
         date: noteDate,
+        source: "dashboard",
+        module: "Patient Aging Monitor",
       });
       const addedByName = localStorage.getItem("name") || "";
       const addedByRole = localStorage.getItem("Role") || "";
@@ -1581,6 +1583,8 @@ export default function Dashboard() {
         note: noteText.trim(),
         date: noteDate,
         addedBy,
+        source: saved?.source || "dashboard",
+        sourceLabel: saved?.sourceLabel || "Dashboard / Patient Aging Monitor",
       };
       setNotesModal((prev) => ({
         ...prev,

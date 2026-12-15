@@ -48,6 +48,9 @@ export default function PermissionPage() {
   const [collapsedCategories, setCollapsedCategories] = useState({});
   const [expandedSubItems, setExpandedSubItems] = useState({});
   const [roleSearch, setRoleSearch] = useState("");
+  const [endpointSearch, setEndpointSearch] = useState("");
+  const [endpointViewMode, setEndpointViewMode] = useState("cards");
+  const [selectedRoleId, setSelectedRoleId] = useState(null);
   const [endpointGroupFilter, setEndpointGroupFilter] = useState("all");
   const [permissionGroups, setPermissionGroups] = useState({
     sidebarItems: [],
@@ -126,6 +129,51 @@ export default function PermissionPage() {
     });
     setPermissionsData(updatedPermissions);
   };
+
+  const handleBulkToggleEndpointsForRole = (roleId, endpoints, allow) => {
+    if (!roleId || !Array.isArray(endpoints) || endpoints.length === 0) return;
+    const updatedPermissions = permissionsData.map((role) => {
+      if (role.Id === roleId) {
+        const nextPerms = { ...role.permissions };
+        endpoints.forEach((ep) => {
+          nextPerms[ep] = allow ? 1 : 0;
+        });
+        return {
+          ...role,
+          permissions: nextPerms,
+        };
+      }
+      return role;
+    });
+    setPermissionsData(updatedPermissions);
+  };
+
+  const allTableEndpoints = permissionsData?.length
+    ? getPermissionTableEndpoints(permissionsData)
+    : [];
+
+  const filteredTableEndpoints = allTableEndpoints.filter((endpoint) => {
+    if (endpointGroupFilter === "sidebar") {
+      if (!permissionGroups.sidebarItems.includes(endpoint)) return false;
+    } else if (endpointGroupFilter === "feature") {
+      if (!permissionGroups.featureItems.includes(endpoint)) return false;
+    } else if (endpointGroupFilter === "patientAction") {
+      if (!permissionGroups.patientActionItems.includes(endpoint)) return false;
+    }
+    if (endpointSearch.trim()) {
+      const q = endpointSearch.trim().toLowerCase();
+      const label = formatPermissionEndpointLabel(endpoint).toLowerCase();
+      return label.includes(q) || endpoint.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const activeCardRole =
+    filteredPermissionsData?.find(
+      (r) => (r.Id || r._id || r.role) === selectedRoleId,
+    ) ||
+    filteredPermissionsData?.[0] ||
+    null;
 
   // Submit Menu/Endpoints permissions
   const handleSubmit = async () => {
@@ -545,33 +593,64 @@ export default function PermissionPage() {
                       <i className="fa fa-search"></i>
                       <input
                         type="text"
-                        placeholder="Search roles (e.g. Coordinator, Doctor, Supervisor)..."
+                        placeholder="Search roles (e.g. Coordinator, Doctor)..."
                         value={roleSearch}
                         onChange={(e) => setRoleSearch(e.target.value)}
                       />
                     </div>
-                    {roleSearch && (
+                    <div className="perm-search-box">
+                      <i className="fa fa-filter"></i>
+                      <input
+                        type="text"
+                        placeholder="Search menu / endpoint..."
+                        value={endpointSearch}
+                        onChange={(e) => setEndpointSearch(e.target.value)}
+                      />
+                    </div>
+                    {(roleSearch || endpointSearch) && (
                       <button
                         type="button"
                         className="btn btn-sm btn-outline-secondary"
-                        onClick={() => setRoleSearch("")}
+                        onClick={() => {
+                          setRoleSearch("");
+                          setEndpointSearch("");
+                        }}
                       >
                         Clear
                       </button>
                     )}
                   </div>
-                  <div className="text-muted small d-flex align-items-center gap-2">
+                  <div className="text-muted small d-flex align-items-center gap-2 flex-wrap">
                     <span
                       className="badge bg-primary px-2 py-1"
                       style={{ fontSize: "12px", borderRadius: "12px" }}
                     >
                       {permissionsData.length} Roles Loaded
                     </span>
-                    {roleSearch && (
-                      <span>
-                        (Showing <strong>{filteredPermissionsData.length}</strong> matching "{roleSearch}")
-                      </span>
-                    )}
+                    <div className="perm-view-toggle">
+                      <button
+                        type="button"
+                        className={`perm-view-toggle-btn ${
+                          endpointViewMode === "cards" ? "active" : ""
+                        }`}
+                        onClick={() => setEndpointViewMode("cards")}
+                        title="Compact Role-by-Role Card View (No Horizontal Scroll)"
+                      >
+                        <i className="fa fa-th-large"></i>
+                        Role Cards
+                      </button>
+                      <button
+                        type="button"
+                        className={`perm-view-toggle-btn ${
+                          endpointViewMode === "matrix" ? "active" : ""
+                        }`}
+                        onClick={() => setEndpointViewMode("matrix")}
+                        title="Full Comparison Matrix Table"
+                      >
+                        <i className="fa fa-table"></i>
+                        Matrix Table
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -581,7 +660,7 @@ export default function PermissionPage() {
                   permissionGroups.patientActionItems.length > 0) && (
                   <div className="d-flex flex-wrap gap-2 mb-3">
                     {[
-                      { id: "all", label: "All Endpoints" },
+                      { id: "all", label: `All Endpoints (${allTableEndpoints.length})` },
                       { id: "sidebar", label: `Sidebar Items (${permissionGroups.sidebarItems.length})` },
                       { id: "feature", label: `Feature Items (${permissionGroups.featureItems.length})` },
                       { id: "patientAction", label: `Patient Actions (${permissionGroups.patientActionItems.length})` },
@@ -600,70 +679,192 @@ export default function PermissionPage() {
                   </div>
                 )}
 
-                <div className="permission-table-wrapper">
-                  <div className="table-responsive permission-scroll">
-                    <table className="table table-border table-no-card permission-table">
-                      <thead>
-                        <tr>
-                          <th className="sticky-column endpoint-column">
-                            ENDPOINTS
-                          </th>
-                          {Array.isArray(filteredPermissionsData) &&
-                            filteredPermissionsData.map((role) => (
-                              <th
-                                key={role.Id || role._id || role.role}
-                                className="text-uppercase role-column"
+                {endpointViewMode === "cards" ? (
+                  <div className="perm-role-layout">
+                    {/* Left: Role Selector List */}
+                    <div className="perm-role-sidebar">
+                      <div className="perm-role-sidebar-header">
+                        <span>Roles</span>
+                        <span className="badge-counter">
+                          {filteredPermissionsData?.length || 0}
+                        </span>
+                      </div>
+                      <div className="perm-role-list">
+                        {filteredPermissionsData?.length > 0 ? (
+                          filteredPermissionsData.map((role) => {
+                            const roleKey = role.Id || role._id || role.role;
+                            const isActive =
+                              activeCardRole &&
+                              (activeCardRole.Id ||
+                                activeCardRole._id ||
+                                activeCardRole.role) === roleKey;
+                            const enabledCount = allTableEndpoints.filter(
+                              (ep) => role.permissions?.[ep] === 1,
+                            ).length;
+                            return (
+                              <button
+                                key={roleKey}
+                                type="button"
+                                className={`perm-role-item ${isActive ? "active" : ""}`}
+                                onClick={() => setSelectedRoleId(roleKey)}
                               >
-                                {role.role}
-                              </th>
-                            ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {permissionsData?.length > 0 &&
-                          getPermissionTableEndpoints(permissionsData)
-                            .filter((endpoint) => {
-                              if (endpointGroupFilter === "sidebar") {
-                                return permissionGroups.sidebarItems.includes(endpoint);
-                              }
-                              if (endpointGroupFilter === "feature") {
-                                return permissionGroups.featureItems.includes(endpoint);
-                              }
-                              if (endpointGroupFilter === "patientAction") {
-                                return permissionGroups.patientActionItems.includes(endpoint);
-                              }
-                              return true;
-                            })
-                            .map(
-                            (endpoint) => (
-                              <tr key={endpoint}>
-                                <td className="sticky-column endpoint-name">
-                                  {formatPermissionEndpointLabel(endpoint)}
-                                </td>
+                                <span className="text-truncate">{role.role}</span>
+                                <span className="perm-role-count">
+                                  {enabledCount}/{allTableEndpoints.length}
+                                </span>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="p-3 text-muted small text-center">
+                            No matching roles
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
-                                {filteredPermissionsData?.map((role) => (
-                                  <td key={role.Id || role._id || role.role}>
-                                    <input
-                                      className="form-check-input checkbox-align"
-                                      type="checkbox"
-                                      checked={role.permissions[endpoint] === 1}
-                                      onChange={(e) =>
-                                        handleCheckboxChange(
-                                          role.Id,
-                                          endpoint,
-                                          e.target.checked,
-                                        )
-                                      }
-                                    />
-                                  </td>
-                                ))}
-                              </tr>
-                            ),
+                    {/* Right: Compact Multi-Column Toggle Grid for Selected Role */}
+                    <div className="perm-endpoints-panel">
+                      {activeCardRole ? (
+                        <>
+                          <div className="perm-panel-header">
+                            <div className="perm-panel-title">
+                              <h5>{activeCardRole.role}</h5>
+                              <span className="badge-counter">
+                                {
+                                  filteredTableEndpoints.filter(
+                                    (ep) => activeCardRole.permissions?.[ep] === 1,
+                                  ).length
+                                }{" "}
+                                / {filteredTableEndpoints.length} enabled
+                              </span>
+                            </div>
+                            <div className="d-flex gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-primary"
+                                onClick={() =>
+                                  handleBulkToggleEndpointsForRole(
+                                    activeCardRole.Id,
+                                    filteredTableEndpoints,
+                                    true,
+                                  )
+                                }
+                              >
+                                Select All Visible
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                onClick={() =>
+                                  handleBulkToggleEndpointsForRole(
+                                    activeCardRole.Id,
+                                    filteredTableEndpoints,
+                                    false,
+                                  )
+                                }
+                              >
+                                Clear Visible
+                              </button>
+                            </div>
+                          </div>
+
+                          {filteredTableEndpoints.length > 0 ? (
+                            <div className="perm-grid">
+                              {filteredTableEndpoints.map((endpoint) => {
+                                const isChecked =
+                                  activeCardRole.permissions?.[endpoint] === 1;
+                                return (
+                                  <label
+                                    key={endpoint}
+                                    className={`perm-toggle-card ${
+                                      isChecked ? "enabled" : ""
+                                    }`}
+                                  >
+                                    <span className="perm-toggle-label">
+                                      {formatPermissionEndpointLabel(endpoint)}
+                                    </span>
+                                    <div className="form-check form-switch m-0">
+                                      <input
+                                        className="form-check-input"
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={(e) =>
+                                          handleCheckboxChange(
+                                            activeCardRole.Id,
+                                            endpoint,
+                                            e.target.checked,
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="p-4 text-center text-muted">
+                              No menus or endpoints match your search/filter.
+                            </div>
                           )}
-                      </tbody>
-                    </table>
+                        </>
+                      ) : (
+                        <div className="p-4 text-center text-muted">
+                          Select a role from the left to manage permissions.
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="permission-table-wrapper">
+                    <div className="table-responsive permission-scroll">
+                      <table className="table table-border table-no-card permission-table">
+                        <thead>
+                          <tr>
+                            <th className="sticky-column endpoint-column">
+                              ENDPOINTS
+                            </th>
+                            {Array.isArray(filteredPermissionsData) &&
+                              filteredPermissionsData.map((role) => (
+                                <th
+                                  key={role.Id || role._id || role.role}
+                                  className="text-uppercase role-column"
+                                >
+                                  {role.role}
+                                </th>
+                              ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredTableEndpoints.map((endpoint) => (
+                            <tr key={endpoint}>
+                              <td className="sticky-column endpoint-name">
+                                {formatPermissionEndpointLabel(endpoint)}
+                              </td>
+
+                              {filteredPermissionsData?.map((role) => (
+                                <td key={role.Id || role._id || role.role}>
+                                  <input
+                                    className="form-check-input checkbox-align"
+                                    type="checkbox"
+                                    checked={role.permissions[endpoint] === 1}
+                                    onChange={(e) =>
+                                      handleCheckboxChange(
+                                        role.Id,
+                                        endpoint,
+                                        e.target.checked,
+                                      )
+                                    }
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

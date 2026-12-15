@@ -960,10 +960,113 @@ const normalizeMessage = (raw = {}, crmUserId) => {
   };
 };
 
+const MAP_URL_REGEX = /^https?:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(?:www\.)?google\.[^/\s]+\/maps|maps\.google\.|maps\.apple\.com\/|(?:www\.)?openstreetmap\.org\/|(?:www\.)?waze\.com\/)/i;
+const URL_SPLIT_REGEX = /(https?:\/\/[^\s<>"']+)/gi;
+
+const renderTextWithLinks = (str, isMine = false, keyPrefix = "txt") => {
+  if (!str) return null;
+  const segments = String(str).split(URL_SPLIT_REGEX);
+  return segments.map((seg, i) => {
+    if (!seg) return null;
+    if (/^https?:\/\/[^\s<>"']+$/i.test(seg)) {
+      // Strip trailing punctuation like ., ), !, ? if not part of URL
+      const match = seg.match(/^(.*?)([.,!?;:)]*)$/);
+      const url = match ? match[1] : seg;
+      const trailing = match ? match[2] : "";
+      const isMap = MAP_URL_REGEX.test(url);
+
+      if (isMap) {
+        return (
+          <React.Fragment key={`${keyPrefix}-${i}`}>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={`Open Map: ${url}`}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "6px 10px",
+                margin: "2px 0",
+                borderRadius: "10px",
+                textDecoration: "none",
+                background: isMine ? "rgba(255, 255, 255, 0.18)" : "#eff6ff",
+                border: isMine ? "1px solid rgba(255, 255, 255, 0.35)" : "1px solid #bfdbfe",
+                color: isMine ? "#ffffff" : "#1d4ed8",
+                maxWidth: "100%",
+                verticalAlign: "middle",
+              }}
+            >
+              <span
+                style={{
+                  width: "28px",
+                  height: "28px",
+                  borderRadius: "8px",
+                  background: isMine ? "rgba(255, 255, 255, 0.22)" : "#dbeafe",
+                  color: isMine ? "#ffffff" : "#dc2626",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  fontSize: "14px",
+                }}
+              >
+                <i className="fa-solid fa-location-dot" />
+              </span>
+              <span style={{ minWidth: 0, display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
+                <span style={{ fontWeight: 700, fontSize: "12.5px", display: "flex", alignItems: "center", gap: "5px" }}>
+                  Google Maps Location
+                  <i className="fa-solid fa-arrow-up-right-from-square" style={{ fontSize: "10px", opacity: 0.85 }} />
+                </span>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    opacity: 0.85,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    maxWidth: "220px",
+                    textDecoration: "underline",
+                  }}
+                >
+                  {url}
+                </span>
+              </span>
+            </a>
+            {trailing}
+          </React.Fragment>
+        );
+      }
+
+      return (
+        <React.Fragment key={`${keyPrefix}-${i}`}>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              color: isMine ? "#ffffff" : "#0284c7",
+              textDecoration: "underline",
+              wordBreak: "break-all",
+            }}
+          >
+            {url}
+          </a>
+          {trailing}
+        </React.Fragment>
+      );
+    }
+    return <React.Fragment key={`${keyPrefix}-${i}`}>{seg}</React.Fragment>;
+  });
+};
+
 const renderMessageWithMentions = (text, mentions = [], isMine = false, selfUserId = "") => {
   if (!text) return null;
   if (!Array.isArray(mentions) || mentions.length === 0) {
-    return text;
+    return renderTextWithLinks(text, isMine, "plain");
   }
 
   const tokens = mentions
@@ -973,7 +1076,7 @@ const renderMessageWithMentions = (text, mentions = [], isMine = false, selfUser
     }))
     .filter((m) => m.token);
 
-  if (tokens.length === 0) return text;
+  if (tokens.length === 0) return renderTextWithLinks(text, isMine, "nomention");
 
   // Sort longest token first so "@TestUser VISHAL" matches before "@TestUser"
   const sorted = [...tokens].sort((a, b) => b.token.length - a.token.length);
@@ -986,7 +1089,11 @@ const renderMessageWithMentions = (text, mentions = [], isMine = false, selfUser
       (m) => m.token.toLowerCase() === part.toLowerCase(),
     );
     if (!matched) {
-      return <React.Fragment key={idx}>{part}</React.Fragment>;
+      return (
+        <React.Fragment key={idx}>
+          {renderTextWithLinks(part, isMine, `seg-${idx}`)}
+        </React.Fragment>
+      );
     }
     const isSelf =
       !isMine &&

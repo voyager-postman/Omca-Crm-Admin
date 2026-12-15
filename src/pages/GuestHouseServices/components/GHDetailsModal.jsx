@@ -18,6 +18,7 @@ import EditServiceItemModal from "./EditServiceItemModal";
 import AddPaymentModal from "./AddPaymentModal";
 import EditPaymentModal from "./EditPaymentModal";
 import EditStayInfoModal from "./EditStayInfoModal";
+import GHInvoiceModal from "./GHInvoiceModal";
 
 export default function GHDetailsModal({
   open,
@@ -38,6 +39,7 @@ export default function GHDetailsModal({
   const [editPaymentOpen, setEditPaymentOpen] = useState(false);
   const [selectedPaymentItem, setSelectedPaymentItem] = useState(null);
   const [editStayOpen, setEditStayOpen] = useState(false);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   useEffect(() => {
@@ -304,6 +306,15 @@ export default function GHDetailsModal({
           </div>
 
           <div className="d-flex align-items-center gap-2">
+            <Tooltip title="Generate & Download Tax Invoice" arrow placement="bottom">
+              <button
+                type="button"
+                className="btn btn-sm btn-warning d-flex align-items-center gap-1 shadow-sm fw-bold text-dark"
+                onClick={() => setInvoiceModalOpen(true)}
+              >
+                <i className="fa-solid fa-file-invoice-dollar" /> Tax Invoice
+              </button>
+            </Tooltip>
             {!isReferral && (
               <>
                 <Tooltip title="Record Services Payment" arrow placement="bottom">
@@ -962,6 +973,13 @@ export default function GHDetailsModal({
           loadDetails();
           if (onRecordUpdated) onRecordUpdated();
         }}
+      />
+
+      <GHInvoiceModal
+        open={invoiceModalOpen}
+        onClose={() => setInvoiceModalOpen(false)}
+        recordId={getRecordIdentifier()}
+        initialRecord={record}
       />
     </>
   );

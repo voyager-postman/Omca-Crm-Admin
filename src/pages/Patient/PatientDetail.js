@@ -96,6 +96,8 @@ import TreatmentPlanLetterTemplate from "./components/TreatmentPlanLetterTemplat
 import PatientOrdersTab from "./components/PatientOrdersTab";
 import PatientPhysiotherapySection from "./components/PatientPhysiotherapySection";
 import PatientGuestHouseTab from "./components/PatientGuestHouseTab";
+import PatientAllNotesTab from "./components/PatientAllNotesTab";
+import PatientAllReportsTab from "./components/PatientAllReportsTab";
 import {
   markRecordRead,
   patientTabReadModule,
@@ -903,6 +905,7 @@ function PatientDetail() {
   const [pdfType, setPdfType] = useState("Foundation");
   const [pdfTreatmentPlanId, setPdfTreatmentPlanId] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [directDownloadingPdfKey, setDirectDownloadingPdfKey] = useState("");
   const [savingPdf, setSavingPdf] = useState(false);
   const [approvingPdf, setApprovingPdf] = useState(false);
   const [pdfActiveTab, setPdfActiveTab] = useState("form");
@@ -919,23 +922,37 @@ function PatientDetail() {
     treatment_surgery: "",
     treating_doctor: "",
     evaluation_cost: "",
+    evaluation_cost_label: "",
     surgery_cost: "",
+    surgery_cost_label: "",
     hospital_stay_duration: "",
     india_stay_duration: "",
     accommodation_label: "",
     accommodation_cost: "",
     guesthouse_cost: "",
+    guesthouse_cost_label: "",
     air_ticket_cost: "",
+    air_ticket_cost_label: "",
     stretcher_cost: "",
+    stretcher_cost_label: "",
     medical_cost: "",
+    medical_cost_label: "",
     physiotherapy_cost: "",
+    physiotherapy_cost_label: "",
     other_additional_costs: "",
+    other_additional_costs_label: "",
     treatment_cost: "",
+    treatment_cost_label: "",
     medical_escort_cost: "",
+    medical_escort_cost_label: "",
     sim_card_cost: "",
+    sim_card_cost_label: "",
     medif_cost: "",
+    medif_cost_label: "",
     transport_cost: "",
+    transport_cost_label: "",
     total_estimated_cost: "",
+    total_estimated_cost_label: "",
     remark: "",
     paragraph_1: "",
     paragraph_2: "",
@@ -5104,13 +5121,98 @@ function PatientDetail() {
     return `${day}${suffix} ${months[today.getMonth()]} ${today.getFullYear()}`;
   };
 
-  const handleOpenPdfModal = async (hospitalItem, info, type) => {
+  const handleViewSavedPdfExternal = async (hospitalItem, info, type) => {
+    const resolvedType = normalizePdfType(type);
+    const treatmentPlanId = getPdfTreatmentPlanId(info, hospitalItem);
+    const patientId = getPdfPatientId(ispatient, location?.state);
+    const fallbackName =
+      ispatient?.patient_name ||
+      ispatient?.name ||
+      ispatient?.fullname ||
+      "Patient";
+
+    // Open tab synchronously on user click so popup blockers never block it
+    const previewTab = window.open("", "_blank");
+    if (previewTab && previewTab.document) {
+      previewTab.document.write(
+        "<html><body style='font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;color:#334155;'>Loading PDF...</body></html>",
+      );
+    }
+
+    try {
+      if (patientId && treatmentPlanId) {
+        try {
+          const response = await axios.get(`${baseurl}get_pdf_details`, {
+            params: {
+              patient_id: patientId,
+              treatment_plan_id: treatmentPlanId,
+              pdf_type: resolvedType,
+            },
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem("token")}`,
+            },
+          });
+          const fetchedData =
+            response.data?.data ||
+            response.data?.detail ||
+            response.data?.details ||
+            (response.data && typeof response.data === "object"
+              ? response.data
+              : null);
+          const savedFile =
+            fetchedData?.pdf_file || fetchedData?.pdf || fetchedData?.file;
+          if (savedFile) {
+            const url = getDocFileUrl(savedFile);
+            if (previewTab && !previewTab.closed) {
+              previewTab.location.href = url;
+            } else {
+              window.open(url, "_blank", "noopener,noreferrer");
+            }
+            return;
+          }
+        } catch (err) {
+          console.log("get_pdf_details external view notice:", err);
+        }
+      }
+
+      // If no saved PDF file on server yet, render PDF blob silently and open in the browser tab
+      await handleOpenPdfModal(hospitalItem, info, resolvedType, "preview", {
+        openModal: false,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await handleGeneratePdfDownload({
+        skipSave: true,
+        skipDownload: true,
+        openAfterDownload: true,
+        previewTab,
+        overrideType: resolvedType,
+        overridePlanId: treatmentPlanId,
+        overridePatientName: fallbackName,
+      });
+    } catch (err) {
+      console.error("Failed to open PDF externally:", err);
+      if (previewTab && !previewTab.closed) {
+        previewTab.close();
+      }
+      Swal.fire("Error", "Unable to open PDF preview", "error");
+    }
+  };
+
+  const handleOpenPdfModal = async (
+    hospitalItem,
+    info,
+    type,
+    initialTab = "form",
+    { openModal = true } = {},
+  ) => {
     const resolvedType = normalizePdfType(type);
     const treatmentPlanId = getPdfTreatmentPlanId(info, hospitalItem);
     setPdfType(resolvedType);
     setPdfTreatmentPlanId(treatmentPlanId);
-    setPdfActiveTab("form");
-    setPdfModalOpen(true);
+    setPdfActiveTab(initialTab);
+    if (openModal) {
+      setPdfModalOpen(true);
+    }
     setPdfLoading(true);
 
     const patientId = getPdfPatientId(ispatient, location?.state);
@@ -5611,10 +5713,23 @@ function PatientDetail() {
     }
   };
 
-  const handleGeneratePdfDownload = async () => {
+  const handleGeneratePdfDownload = async ({
+    skipSave = false,
+    skipDownload = false,
+    openAfterDownload = false,
+    previewTab = null,
+    overrideType = "",
+    overridePlanId = "",
+    overridePatientName = "",
+  } = {}) => {
+    const activeType = overrideType || pdfType;
+    const activePlanId = overridePlanId || pdfTreatmentPlanId;
+    const activePatientName = overridePatientName || pdfFormData.patient_name || "Patient";
     setPdfLoading(true);
     try {
-      await handleSavePdfDetails(false);
+      if (!skipSave) {
+        await handleSavePdfDetails(false);
+      }
       await loadPdfImagesAsBase64();
 
       // Delay to let React re-render DOM with loaded base64 images
@@ -5626,8 +5741,8 @@ function PatientDetail() {
         return;
       }
 
-      const fileName = `${pdfType.replace(/\s+/g, "_")}_${(
-        pdfTreatmentPlanId || pdfFormData.patient_name || "Patient"
+      const fileName = `${activeType.replace(/\s+/g, "_")}_${(
+        activePlanId || activePatientName || "Patient"
       ).replace(/\s+/g, "_")}.pdf`;
 
       const images = Array.from(element.querySelectorAll("img"));
@@ -5662,6 +5777,8 @@ function PatientDetail() {
         useCORS: true,
         logging: false,
         backgroundColor: "#ffffff",
+        scrollX: 0,
+        scrollY: 0,
         width: 794,
         height: captureHeight,
         windowWidth: 794,
@@ -5681,26 +5798,45 @@ function PatientDetail() {
         unit: "mm",
         format: "a4",
       });
+      const marginY = 5; // 5mm top and bottom breathing space
+      const availWidth = 210;
+      const availHeight = 297 - marginY * 2;
       const renderedRatio = canvas.height / canvas.width;
-      const a4Ratio = 297 / 210;
-      if (renderedRatio <= a4Ratio) {
-        pdf.addImage(imgData, "JPEG", 0, 0, 210, 210 * renderedRatio, undefined, "FAST");
+      const availRatio = availHeight / availWidth;
+      if (renderedRatio <= availRatio) {
+        const imgHeight = availWidth * renderedRatio;
+        const offsetY = marginY + (availHeight - imgHeight) / 2;
+        pdf.addImage(imgData, "JPEG", 0, offsetY, availWidth, imgHeight, undefined, "FAST");
       } else {
-        const fittedWidth = 297 / renderedRatio;
-        const offsetX = (210 - fittedWidth) / 2;
-        pdf.addImage(imgData, "JPEG", offsetX, 0, fittedWidth, 297, undefined, "FAST");
+        const fittedWidth = availHeight / renderedRatio;
+        const offsetX = (availWidth - fittedWidth) / 2;
+        pdf.addImage(imgData, "JPEG", offsetX, marginY, fittedWidth, availHeight, undefined, "FAST");
       }
-      pdf.save(fileName);
+      if (!skipDownload) {
+        pdf.save(fileName);
+      }
 
       // Convert generated PDF to blob and upload to backend
       const pdfBlob = pdf.output("blob");
-      const resolvedType = normalizePdfType(pdfType);
+      if (openAfterDownload && pdfBlob) {
+        try {
+          const blobUrl = URL.createObjectURL(pdfBlob);
+          if (previewTab && !previewTab.closed) {
+            previewTab.location.href = blobUrl;
+          } else {
+            window.open(blobUrl, "_blank", "noopener,noreferrer");
+          }
+        } catch (openErr) {
+          console.warn("Could not open PDF preview tab:", openErr);
+        }
+      }
+      const resolvedType = normalizePdfType(activeType);
       const patientId = getPdfPatientId(ispatient, location?.state);
 
-      if (patientId && pdfTreatmentPlanId && resolvedType) {
+      if (patientId && activePlanId && resolvedType) {
         const uploadFormData = new FormData();
         uploadFormData.append("patient_id", patientId);
-        uploadFormData.append("treatment_plan_id", pdfTreatmentPlanId);
+        uploadFormData.append("treatment_plan_id", activePlanId);
         uploadFormData.append("pdf_type", resolvedType);
         uploadFormData.append("pdf_file", pdfBlob, fileName);
         uploadFormData.append("pdf", pdfBlob, fileName);
@@ -5721,7 +5857,7 @@ function PatientDetail() {
         try {
           const saveQuery = new URLSearchParams({
             patient_id: patientId,
-            treatment_plan_id: pdfTreatmentPlanId,
+            treatment_plan_id: activePlanId,
             pdf_type: resolvedType,
           });
 
@@ -5780,6 +5916,33 @@ function PatientDetail() {
       Swal.fire("Error", "Failed to generate PDF document", "error");
     } finally {
       setPdfLoading(false);
+    }
+  };
+
+  const handleDirectDownloadPdf = async (hospitalItem, info, type, downloadKey) => {
+    if (directDownloadingPdfKey) return;
+    const resolvedType = normalizePdfType(type);
+    const treatmentPlanId = getPdfTreatmentPlanId(info, hospitalItem);
+    const fallbackName =
+      ispatient?.patient_name ||
+      ispatient?.name ||
+      ispatient?.fullname ||
+      "Patient";
+    setDirectDownloadingPdfKey(downloadKey);
+    try {
+      await handleOpenPdfModal(hospitalItem, info, resolvedType, "preview", {
+        openModal: false,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await handleGeneratePdfDownload({
+        skipSave: true,
+        openAfterDownload: true,
+        overrideType: resolvedType,
+        overridePlanId: treatmentPlanId,
+        overridePatientName: fallbackName,
+      });
+    } finally {
+      setDirectDownloadingPdfKey("");
     }
   };
 
@@ -10020,6 +10183,26 @@ function PatientDetail() {
                         <i className="fa-solid fa-hotel me-2 text-primary"></i>Guest House
                       </a>
                     </li>
+                    <li className="nav-item">
+                      <a
+                        className={`nav-link ${mainTab === "notes" ? "active" : ""}`}
+                        href="#notescontent"
+                        data-toggle="tab"
+                        onClick={() => handleMainTabChange("notes")}
+                      >
+                        <i className="fa-solid fa-sticky-note me-2 text-warning"></i>Notes
+                      </a>
+                    </li>
+                    <li className="nav-item">
+                      <a
+                        className={`nav-link ${mainTab === "reports" ? "active" : ""}`}
+                        href="#reportscontent"
+                        data-toggle="tab"
+                        onClick={() => handleMainTabChange("reports")}
+                      >
+                        <i className="fa-solid fa-file-medical me-2 text-info"></i>Reports
+                      </a>
+                    </li>
                   </ul>
                   {!isReferral && (
                     <div className="card-header-actions d-flex align-items-center gap-2 my-1">
@@ -11528,52 +11711,134 @@ function PatientDetail() {
                                                       {/* Group 2: All Action Buttons */}
                                                       {(item.status === "Approved" ||
                                                         getCrmHospitalStatusLabel(item) === CRM_TP_STATUS.APPROVED) && (
-                                                          <div className="d-inline-flex align-items-center flex-wrap" style={{ gap: "8px" }}>
-                                                            {/* Foundation & Private PDF Buttons */}
-                                                            <button
-                                                              type="button"
-                                                              className="btn btn-sm btn-outline-primary py-1 px-2.5 shadow-sm"
-                                                              style={{
-                                                                fontSize: "12px",
-                                                                fontWeight: "600",
-                                                                borderRadius: "6px",
-                                                                backgroundColor: "#f0f9ff",
-                                                                borderColor: "#0284c7",
-                                                                color: "#0369a1",
-                                                              }}
-                                                              onClick={() =>
-                                                                handleOpenPdfModal(
-                                                                  item,
-                                                                  info,
-                                                                  "Foundation"
-                                                                )
-                                                              }
-                                                              title="View Foundation Estimation PDF"
-                                                            >
-                                                              <i className="fa-solid fa-file-pdf text-danger me-1"></i> Foundation
-                                                            </button>
-                                                            <button
-                                                              type="button"
-                                                              className="btn btn-sm btn-outline-success py-1 px-2.5 shadow-sm"
-                                                              style={{
-                                                                fontSize: "12px",
-                                                                fontWeight: "600",
-                                                                borderRadius: "6px",
-                                                                backgroundColor: "#f0fdf4",
-                                                                borderColor: "#16a34a",
-                                                                color: "#15803d",
-                                                              }}
-                                                              onClick={() =>
-                                                                handleOpenPdfModal(
-                                                                  item,
-                                                                  info,
-                                                                  "Private"
-                                                                )
-                                                              }
-                                                              title="View Private Estimation PDF"
-                                                            >
-                                                              <i className="fa-solid fa-file-pdf text-danger me-1"></i> Private
-                                                            </button>
+                                                          <div className="d-inline-flex align-items-start flex-wrap" style={{ gap: "8px" }}>
+                                                            {/* Foundation & Private PDF Buttons + Quick View PDF Icons below */}
+                                                            <div className="d-inline-flex flex-column align-items-center" style={{ gap: "3px" }}>
+                                                              <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-primary py-1 px-2.5 shadow-sm"
+                                                                style={{
+                                                                  fontSize: "12px",
+                                                                  fontWeight: "600",
+                                                                  borderRadius: "6px",
+                                                                  backgroundColor: "#f0f9ff",
+                                                                  borderColor: "#0284c7",
+                                                                  color: "#0369a1",
+                                                                }}
+                                                                onClick={() =>
+                                                                  handleOpenPdfModal(
+                                                                    item,
+                                                                    info,
+                                                                    "Foundation"
+                                                                  )
+                                                                }
+                                                                title="Edit Foundation Estimation PDF"
+                                                              >
+                                                                <i className="fa-solid fa-file-pdf text-danger me-1"></i> Foundation
+                                                              </button>
+                                                              <div className="d-inline-flex align-items-center gap-2">
+                                                                <button
+                                                                  type="button"
+                                                                  className="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1"
+                                                                  style={{ fontSize: "11px", color: "#0369a1", fontWeight: 600 }}
+                                                                  onClick={() =>
+                                                                    handleViewSavedPdfExternal(
+                                                                      item,
+                                                                      info,
+                                                                      "Foundation"
+                                                                    )
+                                                                  }
+                                                                  title="View Foundation PDF (like View VIL)"
+                                                                >
+                                                                  <i className="fa-solid fa-file-pdf text-danger" style={{ fontSize: "11px" }}></i>
+                                                                  <span>View PDF</span>
+                                                                </button>
+                                                                <button
+                                                                  type="button"
+                                                                  className="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center"
+                                                                  style={{ fontSize: "11px", color: "#0369a1" }}
+                                                                  disabled={Boolean(directDownloadingPdfKey)}
+                                                                  onClick={() =>
+                                                                    handleDirectDownloadPdf(
+                                                                      item,
+                                                                      info,
+                                                                      "Foundation",
+                                                                      `foundation_${info?._id || info?.id || ""}_${item?.hospitalId || item?.name || ""}`
+                                                                    )
+                                                                  }
+                                                                  title="Download Foundation PDF"
+                                                                >
+                                                                  {directDownloadingPdfKey === `foundation_${info?._id || info?.id || ""}_${item?.hospitalId || item?.name || ""}` ? (
+                                                                    <i className="fa fa-spinner fa-spin" style={{ fontSize: "11px" }}></i>
+                                                                  ) : (
+                                                                    <i className="fa fa-download" style={{ fontSize: "11px" }}></i>
+                                                                  )}
+                                                                </button>
+                                                              </div>
+                                                            </div>
+                                                            <div className="d-inline-flex flex-column align-items-center" style={{ gap: "3px" }}>
+                                                              <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-success py-1 px-2.5 shadow-sm"
+                                                                style={{
+                                                                  fontSize: "12px",
+                                                                  fontWeight: "600",
+                                                                  borderRadius: "6px",
+                                                                  backgroundColor: "#f0fdf4",
+                                                                  borderColor: "#16a34a",
+                                                                  color: "#15803d",
+                                                                }}
+                                                                onClick={() =>
+                                                                  handleOpenPdfModal(
+                                                                    item,
+                                                                    info,
+                                                                    "Private"
+                                                                  )
+                                                                }
+                                                                title="Edit Private Estimation PDF"
+                                                              >
+                                                                <i className="fa-solid fa-file-pdf text-danger me-1"></i> Private
+                                                              </button>
+                                                              <div className="d-inline-flex align-items-center gap-2">
+                                                                <button
+                                                                  type="button"
+                                                                  className="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center gap-1"
+                                                                  style={{ fontSize: "11px", color: "#15803d", fontWeight: 600 }}
+                                                                  onClick={() =>
+                                                                    handleViewSavedPdfExternal(
+                                                                      item,
+                                                                      info,
+                                                                      "Private"
+                                                                    )
+                                                                  }
+                                                                  title="View Private PDF (like View VIL)"
+                                                                >
+                                                                  <i className="fa-solid fa-file-pdf text-danger" style={{ fontSize: "11px" }}></i>
+                                                                  <span>View PDF</span>
+                                                                </button>
+                                                                <button
+                                                                  type="button"
+                                                                  className="btn btn-link p-0 text-decoration-none d-inline-flex align-items-center"
+                                                                  style={{ fontSize: "11px", color: "#15803d" }}
+                                                                  disabled={Boolean(directDownloadingPdfKey)}
+                                                                  onClick={() =>
+                                                                    handleDirectDownloadPdf(
+                                                                      item,
+                                                                      info,
+                                                                      "Private",
+                                                                      `private_${info?._id || info?.id || ""}_${item?.hospitalId || item?.name || ""}`
+                                                                    )
+                                                                  }
+                                                                  title="Download Private PDF"
+                                                                >
+                                                                  {directDownloadingPdfKey === `private_${info?._id || info?.id || ""}_${item?.hospitalId || item?.name || ""}` ? (
+                                                                    <i className="fa fa-spinner fa-spin" style={{ fontSize: "11px" }}></i>
+                                                                  ) : (
+                                                                    <i className="fa fa-download" style={{ fontSize: "11px" }}></i>
+                                                                  )}
+                                                                </button>
+                                                              </div>
+                                                            </div>
 
                                                             {/* Action Buttons */}
                                                             {isTreatmentCreatedFromPlan(item, info) ? (
@@ -15694,6 +15959,38 @@ function PatientDetail() {
                         }
                       />
                     </div>
+                    <div
+                      className={`tab-pane ${mainTab === "notes" ? "show active" : ""}`}
+                      id="notescontent"
+                    >
+                      <PatientAllNotesTab
+                        patient={ispatient}
+                        patientId={
+                          ispatient?.patientId ||
+                          ispatient?.patient_id ||
+                          location?.state?.patientId ||
+                          effectivePatientDetailId ||
+                          ""
+                        }
+                        isActive={mainTab === "notes"}
+                      />
+                    </div>
+                    <div
+                      className={`tab-pane ${mainTab === "reports" ? "show active" : ""}`}
+                      id="reportscontent"
+                    >
+                      <PatientAllReportsTab
+                        patient={ispatient}
+                        patientId={
+                          ispatient?.patientId ||
+                          ispatient?.patient_id ||
+                          location?.state?.patientId ||
+                          effectivePatientDetailId ||
+                          ""
+                        }
+                        isActive={mainTab === "reports"}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -19687,278 +19984,151 @@ function PatientDetail() {
                     Estimated Costs Breakdown
                   </div>
 
-                  <div className="row g-3">
+                  <div className="row g-2 align-items-center mb-1 d-none d-md-flex">
                     <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Medical Evaluation Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="evaluation_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.evaluation_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 500 USD"
-                      />
+                      <span className="small fw-bold text-muted">Cost Item</span>
                     </div>
                     <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Surgery Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="surgery_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.surgery_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 4500 USD"
-                      />
+                      <span className="small fw-bold text-dark">Label</span>
                     </div>
                     <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Treatment Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="treatment_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.treatment_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 10 USD"
-                      />
+                      <span className="small fw-bold text-dark">Price</span>
                     </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Accommodation Cost (Including Transport & Meal Costs)
-                      </label>
-                      <input
-                        type="text"
-                        name="accommodation_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.accommodation_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 10 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Guesthouse Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="guesthouse_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.guesthouse_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 500 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Flight Ticket
-                      </label>
-                      <input
-                        type="text"
-                        name="air_ticket_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.air_ticket_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 800 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Stretcher
-                      </label>
-                      <input
-                        type="text"
-                        name="stretcher_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.stretcher_cost || ""}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 1500 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Medif Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="medif_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.medif_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. MUR 2,500."
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Medical Escort
-                      </label>
-                      <input
-                        type="text"
-                        name="medical_escort_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.medical_escort_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 300 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Additional Medical Costs
-                      </label>
-                      <input
-                        type="text"
-                        name="medical_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.medical_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 200 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Physiotherapy Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="physiotherapy_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.physiotherapy_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 300 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Transport Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="transport_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.transport_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 150 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        {pdfType === "Foundation" ? "Contingencies" : "Other / Additional Costs"}
-                      </label>
-                      <input
-                        type="text"
-                        name="other_additional_costs"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.other_additional_costs}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. 150 USD"
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        SIM Card Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="sim_card_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.sim_card_cost}
-                        onChange={handlePdfInputChange}
-                        placeholder="e.g. MUR 600 approx."
-                      />
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-secondary mb-1">
-                        Total Estimate Cost
-                      </label>
-                      <input
-                        type="text"
-                        name="total_estimated_cost"
-                        className="form-control form-control-sm"
-                        style={{
-                          borderRadius: "6px",
-                          borderColor: "#cbd5e1",
-                          padding: "6px 10px",
-                        }}
-                        value={pdfFormData.total_estimated_cost || ""}
-                        onChange={handlePdfInputChange}
-                        placeholder={calculateTotalCost(pdfFormData, pdfType) || "Auto-calculated if blank"}
-                      />
-                    </div>
-                    <div className="col-12 mt-3 pt-3 border-top d-flex justify-content-between align-items-center">
+                  </div>
+
+                  <div className="d-flex flex-column gap-2">
+                    {[
+                      {
+                        title: "Medical Evaluation Cost",
+                        labelName: "evaluation_cost_label",
+                        priceName: "evaluation_cost",
+                        pricePlaceholder: "e.g. 500 USD",
+                      },
+                      {
+                        title: "Surgery Cost",
+                        labelName: "surgery_cost_label",
+                        priceName: "surgery_cost",
+                        pricePlaceholder: "e.g. 4500 USD",
+                      },
+                      {
+                        title: "Treatment Cost",
+                        labelName: "treatment_cost_label",
+                        priceName: "treatment_cost",
+                        pricePlaceholder: "e.g. 10 USD",
+                      },
+                      {
+                        title: "Accommodation Cost (Including Transport & Meal Costs)",
+                        labelName: "accommodation_label",
+                        priceName: "accommodation_cost",
+                        pricePlaceholder: "e.g. 10 USD",
+                      },
+                      {
+                        title: "Guesthouse Cost",
+                        labelName: "guesthouse_cost_label",
+                        priceName: "guesthouse_cost",
+                        pricePlaceholder: "e.g. 500 USD",
+                      },
+                      {
+                        title: "Flight Ticket",
+                        labelName: "air_ticket_cost_label",
+                        priceName: "air_ticket_cost",
+                        pricePlaceholder: "e.g. 800 USD",
+                      },
+                      {
+                        title: "Stretcher",
+                        labelName: "stretcher_cost_label",
+                        priceName: "stretcher_cost",
+                        pricePlaceholder: "e.g. 1500 USD",
+                      },
+                      {
+                        title: "Medif Cost",
+                        labelName: "medif_cost_label",
+                        priceName: "medif_cost",
+                        pricePlaceholder: "e.g. MUR 2,500.",
+                      },
+                      {
+                        title: "Medical Escort",
+                        labelName: "medical_escort_cost_label",
+                        priceName: "medical_escort_cost",
+                        pricePlaceholder: "e.g. 300 USD",
+                      },
+                      {
+                        title: "Additional Medical Costs",
+                        labelName: "medical_cost_label",
+                        priceName: "medical_cost",
+                        pricePlaceholder: "e.g. 200 USD",
+                      },
+                      {
+                        title: "Physiotherapy Cost",
+                        labelName: "physiotherapy_cost_label",
+                        priceName: "physiotherapy_cost",
+                        pricePlaceholder: "e.g. 300 USD",
+                      },
+                      {
+                        title: "Transport Cost",
+                        labelName: "transport_cost_label",
+                        priceName: "transport_cost",
+                        pricePlaceholder: "e.g. 150 USD",
+                      },
+                      {
+                        title: pdfType === "Foundation" ? "Contingencies" : "Other / Additional Costs",
+                        labelName: "other_additional_costs_label",
+                        priceName: "other_additional_costs",
+                        pricePlaceholder: "e.g. 150 USD",
+                      },
+                      {
+                        title: "SIM Card Cost",
+                        labelName: "sim_card_cost_label",
+                        priceName: "sim_card_cost",
+                        pricePlaceholder: "e.g. MUR 600 approx.",
+                      },
+                      {
+                        title: "Total Estimate Cost",
+                        labelName: "total_estimated_cost_label",
+                        priceName: "total_estimated_cost",
+                        pricePlaceholder: calculateTotalCost(pdfFormData, pdfType) || "Auto-calculated if blank",
+                      },
+                    ].map((field) => (
+                      <div key={field.priceName} className="row g-2 align-items-center">
+                        <div className="col-md-4">
+                          <label className="form-label small fw-semibold text-secondary mb-0">
+                            {field.title}
+                          </label>
+                        </div>
+                        <div className="col-md-4 col-6">
+                          <input
+                            type="text"
+                            name={field.labelName}
+                            className="form-control form-control-sm"
+                            style={{
+                              borderRadius: "6px",
+                              borderColor: "#cbd5e1",
+                              padding: "6px 10px",
+                            }}
+                            value={pdfFormData[field.labelName] || ""}
+                            onChange={handlePdfInputChange}
+                            placeholder="Optional label (e.g. test)"
+                          />
+                        </div>
+                        <div className="col-md-4 col-6">
+                          <input
+                            type="text"
+                            name={field.priceName}
+                            className="form-control form-control-sm"
+                            style={{
+                              borderRadius: "6px",
+                              borderColor: "#cbd5e1",
+                              padding: "6px 10px",
+                            }}
+                            value={pdfFormData[field.priceName] || ""}
+                            onChange={handlePdfInputChange}
+                            placeholder={field.pricePlaceholder}
+                          />
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="mt-3 pt-3 border-top d-flex justify-content-between align-items-center">
                       <span className="fw-bold text-secondary" style={{ fontSize: "13px" }}>
                         Auto-Calculated Total (used if Total Estimate Cost is blank):
                       </span>

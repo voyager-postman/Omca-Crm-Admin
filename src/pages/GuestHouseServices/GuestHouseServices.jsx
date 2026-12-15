@@ -17,6 +17,7 @@ import GHDetailsModal from "./components/GHDetailsModal";
 import AddServicesModal from "./components/AddServicesModal";
 import AddPaymentModal from "./components/AddPaymentModal";
 import EditStayInfoModal from "./components/EditStayInfoModal";
+import GHInvoiceModal from "./components/GHInvoiceModal";
 import "./GuestHouseServices.css";
 import { markRecordRead } from "../../services/unreadApi";
 import { UnreadDot } from "../../components/NewTag";
@@ -71,6 +72,7 @@ export default function GuestHouseServices({ embedded = false }) {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedRecordId, setSelectedRecordId] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [addServicesOpen, setAddServicesOpen] = useState(false);
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
   const [editStayOpen, setEditStayOpen] = useState(false);
@@ -822,6 +824,28 @@ export default function GuestHouseServices({ embedded = false }) {
                             </button>
                           </Tooltip>
 
+                          <Tooltip title="Generate & Download Tax Invoice" arrow placement="top">
+                            <button
+                              type="button"
+                              className="action-btn-circle action-btn-circle-view"
+                              style={{ backgroundColor: "#e0f2fe", color: "#0369a1" }}
+                              onClick={() => {
+                                const recId =
+                                  rec.booking_id ||
+                                  rec.id ||
+                                  rec._id ||
+                                  rec.guestHouseServiceId;
+                                setSelectedRecordId(recId);
+                                setSelectedRecord(rec);
+                                setInvoiceModalOpen(true);
+                              }}
+                              title="Generate & Download Tax Invoice"
+                              aria-label="Generate & Download Tax Invoice"
+                            >
+                              <i className="fa-solid fa-file-invoice-dollar" />
+                            </button>
+                          </Tooltip>
+
                           <Tooltip title="Edit Stay Booking" arrow placement="top">
                             <button
                               type="button"
@@ -936,6 +960,13 @@ export default function GuestHouseServices({ embedded = false }) {
           loadStats();
           loadRecords();
         }}
+      />
+
+      <GHInvoiceModal
+        open={invoiceModalOpen}
+        onClose={() => setInvoiceModalOpen(false)}
+        recordId={selectedRecordId}
+        initialRecord={selectedRecord}
       />
     </div>
   );
