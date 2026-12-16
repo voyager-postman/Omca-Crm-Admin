@@ -758,8 +758,8 @@ export default function ActivityLog() {
   ]);
 
   const hasActiveFilters = activeFilters.length > 0;
-  const rangeStart = totalRecords === 0 ? 0 : (page - 1) * pageSize + 1;
-  const rangeEnd = Math.min(page * pageSize, totalRecords);
+  const rangeStart = totalRecords === 0 || rows.length === 0 ? 0 : (page - 1) * pageSize + 1;
+  const rangeEnd = rows.length === 0 ? 0 : rangeStart + rows.length - 1;
 
   return (
     <div className="page-wrapper activity-log-page">

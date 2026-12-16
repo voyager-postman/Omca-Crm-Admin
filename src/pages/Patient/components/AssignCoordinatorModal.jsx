@@ -393,7 +393,7 @@ export default function AssignCoordinatorModal({
   // SELECTION HANDLERS
   // -------------------------------------------------------------------------
 
-  // Tab 1: Multi-select coordinators (checkbox behavior)
+  // Tab 1: Single-select coordinator (radio behavior)
   const handleSelectCoordinator = (coord) => {
     if (!coord) return;
     const cId = String(
@@ -402,11 +402,11 @@ export default function AssignCoordinatorModal({
     if (!cId) return;
 
     setSelectedCoordinatorMap((prev) => {
-      const next = { ...prev };
-      if (next[cId]) {
-        delete next[cId];
-      } else {
-        next[cId] = {
+      if (prev[cId]) {
+        return {};
+      }
+      return {
+        [cId]: {
           id: cId,
           name: coord.name || "Coordinator",
           role: "Coordinator",
@@ -414,9 +414,8 @@ export default function AssignCoordinatorModal({
           phone: coord.phone_no || coord.phone || "",
           dialCode: coord.phoneCode || coord.dial_code || "",
           accessCountries: coord.accessCountries || [],
-        };
-      }
-      return next;
+        },
+      };
     });
   };
 
@@ -1369,7 +1368,7 @@ export default function AssignCoordinatorModal({
                 borderRadius: "10px",
               }}
             >
-              Multi-Select
+              Single Select
             </span>
             {assignedCoordinators.length > 0 && (
               <span
@@ -1470,7 +1469,7 @@ export default function AssignCoordinatorModal({
               <div className="d-flex align-items-center gap-2">
                 <i className="fa-solid fa-circle-info text-info"></i>
                 <span>
-                  Select <strong>one or more Coordinators</strong> for this patient.
+                  Select <strong>one Primary Coordinator</strong> for this patient.
                   {assignedCoordinators.length > 0 && (
                     <span className="ms-1 text-success fw-bold">
                       (Already assigned: {assignedCoordinators.map((c) => c.name).join(", ")})
@@ -1479,7 +1478,7 @@ export default function AssignCoordinatorModal({
                 </span>
               </div>
               <span style={{ fontSize: "11px", color: "#64748b" }}>
-                Checkbox (Multi-Select)
+                Radio (Single Select)
               </span>
             </div>
 
@@ -1568,7 +1567,7 @@ export default function AssignCoordinatorModal({
                 Available Coordinators: <strong>{filteredCoordinators.length}</strong>
               </span>
               <span style={{ fontSize: "11px", color: "#0284c7", fontWeight: "600" }}>
-                Click row to select (multiple allowed)
+                Click row to select one
               </span>
             </div>
 
@@ -1624,7 +1623,7 @@ export default function AssignCoordinatorModal({
                     return (
                       <div
                         key={cId}
-                        role="checkbox"
+                        role="radio"
                         aria-checked={isSelected}
                         tabIndex={0}
                         onClick={() => handleSelectCoordinator(coord)}
@@ -1653,8 +1652,8 @@ export default function AssignCoordinatorModal({
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                           <input
-                            type="checkbox"
-                            name="coordinator_selection_checkbox"
+                            type="radio"
+                            name="coordinator_selection_radio"
                             checked={isSelected}
                             readOnly
                             tabIndex={-1}
@@ -2230,7 +2229,7 @@ export default function AssignCoordinatorModal({
               <span
                 style={{ fontSize: "11px", color: "#0284c7", fontWeight: "600" }}
               >
-                Multi-Select supported (Check any staff members)
+                Single Select supported (Check any staff members)
               </span>
             </div>
 

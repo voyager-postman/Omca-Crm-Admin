@@ -6,9 +6,11 @@ import "bootstrap/dist/js/bootstrap.bundle.min";
 import App from "./App";
 import { setupApiAuth } from "./utils/apiAuth";
 import { installAuthStoragePatch } from "./utils/authStorage";
+import { installCtrlNewTabSupport } from "./utils/ctrlNewTab";
 
 installAuthStoragePatch();
 setupApiAuth();
+installCtrlNewTabSupport();
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

@@ -1455,9 +1455,21 @@ export default function Messages() {
     setDraft((prev) => prev + (emojiData.emoji || ""));
   };
 
-  const scrollToBottom = useCallback(() => {
+  const scrollToBottom = useCallback((instant = false) => {
+    const doScroll = () => {
+      if (threadBodyRef.current) {
+        threadBodyRef.current.scrollTop = threadBodyRef.current.scrollHeight;
+      }
+      messagesEndRef.current?.scrollIntoView({
+        behavior: instant ? "auto" : "smooth",
+      });
+    };
     requestAnimationFrame(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      doScroll();
+      if (instant) {
+        requestAnimationFrame(doScroll);
+        setTimeout(doScroll, 80);
+      }
     });
   }, []);
 
@@ -1836,7 +1848,7 @@ export default function Messages() {
             c.chatId === normalized.chatId ? { ...c, unreadCount: 0 } : c,
           ),
         );
-        scrollToBottom();
+        scrollToBottom(true);
 
         // If there are more pages and total is reasonable (<= 500 messages), auto-load remaining history in background
         if (result.hasMore && (result.pages || 1) > 1 && (result.total || 0) <= 500) {
@@ -2192,7 +2204,7 @@ export default function Messages() {
       if (activeChatIdRef.current === chatId) {
         setMessages((prev) => mergeIncomingMessage(prev, msg));
         markChatReadSocket(chatId);
-        scrollToBottom();
+        scrollToBottom(true);
       }
     });
 
@@ -2830,7 +2842,7 @@ export default function Messages() {
     }
 
     if (len > prevLen && lastId && lastId !== prevLastId) {
-      scrollToBottom();
+      scrollToBottom(prevLen === 0);
     }
   }, [messages, scrollToBottom]);
 

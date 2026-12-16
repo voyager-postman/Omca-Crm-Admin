@@ -237,37 +237,22 @@ const normalizeEstimateCostDetails = (value) => {
 };
 const calculateTotalCost = (formData, pdfType) => {
   if (!formData) return "";
-  let fieldsToSum = [];
-  if (pdfType === "Foundation") {
-    fieldsToSum = [
-      formData.treatment_cost,
-      formData.evaluation_cost,
-      formData.surgery_cost,
-      formData.accommodation_cost,
-      formData.guesthouse_cost,
-      formData.air_ticket_cost,
-      formData.stretcher_cost,
-      formData.other_additional_costs,
-      formData.medical_escort_cost
-    ];
-  } else {
-    fieldsToSum = [
-      formData.treatment_cost,
-      formData.evaluation_cost,
-      formData.sim_card_cost,
-      formData.accommodation_cost,
-      formData.guesthouse_cost,
-      formData.air_ticket_cost,
-      formData.stretcher_cost,
-      formData.medif_cost,
-      formData.medical_cost,
-      formData.physiotherapy_cost,
-      formData.medical_escort_cost,
-      formData.transport_cost,
-      formData.other_additional_costs,
-      formData.surgery_cost,
-    ];
-  }
+  const fieldsToSum = [
+    formData.treatment_cost,
+    formData.evaluation_cost,
+    formData.surgery_cost,
+    formData.accommodation_cost,
+    formData.guesthouse_cost,
+    formData.air_ticket_cost,
+    formData.stretcher_cost,
+    formData.medif_cost,
+    formData.medical_escort_cost,
+    formData.medical_cost,
+    formData.physiotherapy_cost,
+    formData.transport_cost,
+    formData.other_additional_costs,
+    formData.sim_card_cost,
+  ];
 
   let sum = 0;
   let currency = "";
@@ -5457,6 +5442,23 @@ function PatientDetail() {
     }
   };
 
+  const COST_ITEM_FIELDS = [
+    "evaluation_cost",
+    "surgery_cost",
+    "treatment_cost",
+    "accommodation_cost",
+    "guesthouse_cost",
+    "air_ticket_cost",
+    "stretcher_cost",
+    "medif_cost",
+    "medical_escort_cost",
+    "medical_cost",
+    "physiotherapy_cost",
+    "transport_cost",
+    "other_additional_costs",
+    "sim_card_cost",
+  ];
+
   const handlePdfInputChange = (e) => {
     const { name, value } = e.target;
     setPdfFormData((prev) => {
@@ -5464,6 +5466,9 @@ function PatientDetail() {
         ...prev,
         [name]: value,
       };
+      if (COST_ITEM_FIELDS.includes(name)) {
+        updated.total_estimated_cost = "";
+      }
       if (name === "iban") {
         updated.iban_number = value;
       }
@@ -20128,15 +20133,35 @@ function PatientDetail() {
                       </div>
                     ))}
 
-                    <div className="mt-3 pt-3 border-top d-flex justify-content-between align-items-center">
+                    <div className="mt-3 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
                       <span className="fw-bold text-secondary" style={{ fontSize: "13px" }}>
-                        Auto-Calculated Total (used if Total Estimate Cost is blank):
+                        Auto-Calculated Total (used if Total Estimate Cost is blank):{" "}
+                        <span className="text-primary">
+                          {calculateTotalCost(pdfFormData, pdfType) || "-"}
+                        </span>
                       </span>
-                      <span className="fw-bold text-primary mb-0" style={{ fontSize: "14px" }}>
-                        {pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== ""
-                          ? `${pdfFormData.total_estimated_cost} (Custom)`
-                          : calculateTotalCost(pdfFormData, pdfType) || "-"}
-                      </span>
+                      <div className="d-flex align-items-center gap-2">
+                        {pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== "" && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-primary py-0 px-2"
+                            style={{ fontSize: "11.5px" }}
+                            onClick={() =>
+                              setPdfFormData((prev) => ({
+                                ...prev,
+                                total_estimated_cost: "",
+                              }))
+                            }
+                          >
+                            Use Auto Total
+                          </button>
+                        )}
+                        <span className="fw-bold text-primary mb-0" style={{ fontSize: "14px" }}>
+                          {pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== ""
+                            ? `${pdfFormData.total_estimated_cost} (Custom)`
+                            : calculateTotalCost(pdfFormData, pdfType) || "-"}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>

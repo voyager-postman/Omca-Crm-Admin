@@ -82,6 +82,7 @@ import { getStoredInsuranceForPatient } from "../../services/insuranceApi";
 import PatientTimelineTab from "./components/PatientTimelineTab";
 import ReferralModal from "../Physiotherapy/components/ReferralModal";
 import {
+  fetchMyAssignedPatients,
   getAssignedCoordinator,
   getAssignedStaffList,
   isPatientAssignedToCoordinatorUser,
@@ -1298,7 +1299,21 @@ export default function Patient() {
     return rows.filter((r) => isPatientAssignedToMeCoordinator(r));
   }, [rows, isCoordinator, currentCoordUser]);
 
+  const [onlyMyAssigned, setOnlyMyAssigned] = useState(false);
+  const [myAssignedRows, setMyAssignedRows] = useState([]);
+  const [myAssignedPagination, setMyAssignedPagination] = useState({
+    totalRecords: 0,
+    totalPages: 1,
+  });
+
   const displayedRows = useMemo(() => {
+    if (onlyMyAssigned) {
+      let list = myAssignedRows;
+      if (onlyPhysioFilter) {
+        list = list.filter((r) => isPatientPhysioActive(r));
+      }
+      return list;
+    }
     let list = rows;
     if (isPhysioUser) {
       list = rows.filter((r) => isPatientAssignedToMe(r));
@@ -1355,14 +1370,22 @@ export default function Patient() {
     currentUserEmail,
     appliedFilters.date_from,
     appliedFilters.date_to,
+    onlyMyAssigned,
+    myAssignedRows,
   ]);
 
   const stats = useMemo(() => {
-    if (!isAdmin || isCoordinator || isReferral || isInsurance) {
-      const sourceList = isCoordinator ? coordinatorFilteredRows : rows;
-      const total = isCoordinator
-        ? coordinatorFilteredRows.length
-        : (Number(pagination?.totalRecords) || rows.length || 0);
+    if (onlyMyAssigned || !isAdmin || isCoordinator || isReferral || isInsurance) {
+      const sourceList = onlyMyAssigned
+        ? myAssignedRows
+        : isCoordinator
+          ? coordinatorFilteredRows
+          : rows;
+      const total = onlyMyAssigned
+        ? myAssignedPagination.totalRecords
+        : isCoordinator
+          ? coordinatorFilteredRows.length
+          : (Number(pagination?.totalRecords) || rows.length || 0);
       let travelled = 0;
       let confirmed = 0;
       let pending = 0;
@@ -1398,15 +1421,20 @@ export default function Patient() {
     dashboardTotalPatients,
     pagination?.totalRecords,
     dashboardStatusCounts,
+    onlyMyAssigned,
+    myAssignedRows,
+    myAssignedPagination.totalRecords,
   ]);
 
   const coordinatorPageCount = Math.max(
     1,
     Math.ceil(coordinatorFilteredRows.length / rowsPerPage),
   );
-  const totalPagesToDisplay = isCoordinator
-    ? coordinatorPageCount
-    : (pagination?.totalPages || 1);
+  const totalPagesToDisplay = onlyMyAssigned
+    ? myAssignedPagination.totalPages
+    : isCoordinator
+      ? coordinatorPageCount
+      : (pagination?.totalPages || 1);
 
   const handleOpenAssignPhysio = (patientRow) => {
     if (isReferral || (!isAdmin && !canAssignPhysio)) return;
@@ -1692,6 +1720,40 @@ export default function Patient() {
 
   useEffect(() => {
     if (!showActions) return;
+    if (onlyMyAssigned) {
+      let mounted = true;
+      fetchMyAssignedPatients({
+        page,
+        limit: rowsPerPage,
+        search: debouncedSearchTerm,
+        p_status: appliedFilters.p_status,
+      })
+        .then((res) => {
+          if (!mounted) return;
+          const list = Array.isArray(res?.details)
+            ? res.details
+            : Array.isArray(res?.patients)
+              ? res.patients
+              : Array.isArray(res?.data)
+                ? res.data
+                : [];
+          setMyAssignedRows(list);
+          setMyAssignedPagination({
+            totalRecords: res?.pagination?.totalRecords ?? res?.count ?? list.length,
+            totalPages: Math.max(1, res?.pagination?.totalPages ?? 1),
+          });
+        })
+        .catch((err) => {
+          console.error("Failed to fetch my assigned patients:", err);
+          if (mounted) {
+            setMyAssignedRows([]);
+            setMyAssignedPagination({ totalRecords: 0, totalPages: 1 });
+          }
+        });
+      return () => {
+        mounted = false;
+      };
+    }
     fetchPatientsList();
   }, [
     dispatch,
@@ -1702,6 +1764,7 @@ export default function Patient() {
     orderBy,
     order,
     showActions,
+    onlyMyAssigned,
   ]);
   const handleSearch = (e) => {
     setSearchTerm(e.target.value);
@@ -2804,7 +2867,11 @@ export default function Patient() {
                   {showActions ? "Patients Directory" : "Deleted Patients Archive"}
                 </h6>
                 <span className="patient-count-badge">
-                  {displayedRows.length} of {pagination?.totalRecords || rows.length} Patients
+                  {displayedRows.length} of{" "}
+                  {onlyMyAssigned
+                    ? myAssignedPagination.totalRecords
+                    : (pagination?.totalRecords || rows.length)}{" "}
+                  Patients
                 </span>
                 {onlyPhysioFilter && (
                   <span className="badge bg-warning text-dark d-inline-flex align-items-center gap-1" style={{ fontSize: "11px" }}>
@@ -2952,14 +3019,29 @@ export default function Patient() {
                 </span>
                 <button
                   type="button"
-                  className={`quick-filter-chip ${!hasActiveFilter && !onlyPhysioFilter ? "active" : ""}`}
+                  className={`quick-filter-chip ${!hasActiveFilter && !onlyPhysioFilter && !onlyMyAssigned ? "active" : ""}`}
                   onClick={() => {
                     setOnlyPhysioFilter(false);
+                    setOnlyMyAssigned(false);
                     clearPatientFilter();
                   }}
                 >
                   All Patients
                 </button>
+                {!isAdmin && (
+                  <button
+                    type="button"
+                    className={`quick-filter-chip ${onlyMyAssigned ? "active" : ""}`}
+                    onClick={() => {
+                      setOnlyPhysioFilter(false);
+                      setOnlyMyAssigned(true);
+                      setPage(1);
+                    }}
+                  >
+                    <i className="fa-solid fa-user-check" style={{ fontSize: 10 }} />
+                    My Assigned
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`quick-filter-chip ${appliedFilters.p_status === "Ongoing Treatment" ? "active" : ""}`}
@@ -3054,11 +3136,14 @@ export default function Patient() {
                 >
                   Insurance
                 </button>
-                {hasActiveFilter && (
+                {(hasActiveFilter || onlyMyAssigned) && (
                   <button
                     type="button"
                     className="quick-filter-chip text-danger"
-                    onClick={clearPatientFilter}
+                    onClick={() => {
+                      setOnlyMyAssigned(false);
+                      clearPatientFilter();
+                    }}
                     style={{ background: "#fee2e2", borderColor: "#fecaca" }}
                   >
                     <i className="fa-solid fa-times" /> Reset Filters
@@ -4095,16 +4180,20 @@ export default function Patient() {
                         <strong>
                           {Math.min(
                             page * rowsPerPage,
-                            isCoordinator
-                              ? coordinatorFilteredRows.length
-                              : (pagination?.totalRecords || displayedRows.length),
+                            onlyMyAssigned
+                              ? myAssignedPagination.totalRecords
+                              : isCoordinator
+                                ? coordinatorFilteredRows.length
+                                : (pagination?.totalRecords || displayedRows.length),
                           )}
                         </strong>{" "}
                         of{" "}
                         <strong>
-                          {isCoordinator
-                            ? coordinatorFilteredRows.length
-                            : (pagination?.totalRecords || displayedRows.length)}
+                          {onlyMyAssigned
+                            ? myAssignedPagination.totalRecords
+                            : isCoordinator
+                              ? coordinatorFilteredRows.length
+                              : (pagination?.totalRecords || displayedRows.length)}
                         </strong>{" "}
                         patients
                       </>

@@ -27,6 +27,7 @@ import IconButton from "@mui/material/IconButton";
 import { toast } from "react-toastify";
 import { canStaffDelete, canStaffEdit, canStaffExport } from "../../utils/staffActions";
 import { getUserId } from "../../utils/authStorage";
+import StaffAssignedPatientsModal from "./StaffAssignedPatientsModal";
 export default function Staff() {
   const role = localStorage.getItem("Role");
   const currentUserId = getUserId();
@@ -42,6 +43,7 @@ export default function Staff() {
   const [orderDirection, setOrderDirection] = useState("asc");
   const rowsPerPage = 10;
   const [pdfRowLimit, setPdfRowLimit] = useState(null);
+  const [assignedPatientsStaff, setAssignedPatientsStaff] = useState(null);
   const { staff, loading, error, totalPages, totalRecords } = useSelector((state) => state.staff);
   const [initialLoading, setInitialLoading] = useState(true);
   /* ---------------- FETCH DATA (DEBOUNCED SERVER SEARCH & PAGINATION) ---------------- */
@@ -526,6 +528,20 @@ export default function Staff() {
                         </TableCell>
                         <TableCell className="action-icon">
                           <i
+                            className="fa-solid fa-users"
+                            title="View Assigned Patients"
+                            style={{
+                              cursor: "pointer",
+                              color: "#0284c7",
+                              marginRight: 8,
+                            }}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setAssignedPatientsStaff(info);
+                            }}
+                          ></i>
+                          <i
                             className="fa-solid fa-comment"
                             title="Chat with staff"
                             style={{
@@ -586,6 +602,12 @@ export default function Staff() {
           </div>
         </div>
       </div>
+      {assignedPatientsStaff && (
+        <StaffAssignedPatientsModal
+          staffRow={assignedPatientsStaff}
+          onClose={() => setAssignedPatientsStaff(null)}
+        />
+      )}
     </div>
   );
 }
