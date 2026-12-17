@@ -17,6 +17,8 @@ import {
   hasInsurancePermission,
   DIRECTOR_MESSAGES_PERMISSIONS,
   hasAnyDashboardPermission,
+  STAFF_TEAMS_PERMISSION,
+  hasStaffTeamsPermission,
 } from "../utils/sosPermissions";
 import {
   fetchGeneralEnquiryUnread,
@@ -363,6 +365,13 @@ export default function Sidebar() {
       actualPath: "/Admin/Staff",
       icon: "fa-user-md",
       label: "Manage Staff",
+    },
+    {
+      path: STAFF_TEAMS_PERMISSION,
+      actualPath: "/Admin/staff-teams",
+      icon: "fa-users",
+      label: "Staff Teams",
+      condition: !isPartnerStaff() || hasStaffTeamsPermission(permissions, role),
     },
     {
       path: "/Manage_Permissions",

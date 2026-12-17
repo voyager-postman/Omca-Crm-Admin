@@ -829,15 +829,15 @@ const normalizeMessage = (raw = {}, crmUserId) => {
 
   const senderRole = normalizeDisplayRole(
     msg.senderRole ||
-      msg.sender?.role ||
-      msg.role ||
-      "",
+    msg.sender?.role ||
+    msg.role ||
+    "",
   );
 
   const receiverRole = normalizeDisplayRole(
     msg.receiverRole ||
-      msg.receiver?.role ||
-      "",
+    msg.receiver?.role ||
+    "",
   );
 
   const msgId = String(
@@ -1537,15 +1537,15 @@ export default function Messages() {
         cPrev.map((c) =>
           c.chatId === targetChatId
             ? {
-                ...c,
-                lastMessage: nextPreview,
-                lastMessageType: nextType,
-                lastMessageAt: newLast?.createdAt || c.lastMessageAt,
-                lastMessageHasMentions: Boolean(newLast?.mentions?.length),
-                lastMessageMentionedUserIds: Array.isArray(newLast?.mentions)
-                  ? newLast.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
-                  : [],
-              }
+              ...c,
+              lastMessage: nextPreview,
+              lastMessageType: nextType,
+              lastMessageAt: newLast?.createdAt || c.lastMessageAt,
+              lastMessageHasMentions: Boolean(newLast?.mentions?.length),
+              lastMessageMentionedUserIds: Array.isArray(newLast?.mentions)
+                ? newLast.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
+                : [],
+            }
             : c,
         ),
       );
@@ -2273,7 +2273,7 @@ export default function Messages() {
             activeChatIdRef.current !== chatId ||
             (messagesRef.current.length > 0 &&
               String(messagesRef.current[messagesRef.current.length - 1]._id) ===
-                String(msgId));
+              String(msgId));
           if (!isLatestInActive) return c;
           return {
             ...c,
@@ -2312,16 +2312,16 @@ export default function Messages() {
           prev.map((m) =>
             String(m._id) === String(msgId)
               ? {
-                  ...m,
-                  isDeleted: true,
-                  message: "This message was deleted",
-                  type: "deleted",
-                  messageType: "deleted",
-                  attachment: null,
-                  mentions: [],
-                  deletedAt: payload?.deletedAt || new Date().toISOString(),
-                  deletedBy: payload?.deletedBy || m.deletedBy || null,
-                }
+                ...m,
+                isDeleted: true,
+                message: "This message was deleted",
+                type: "deleted",
+                messageType: "deleted",
+                attachment: null,
+                mentions: [],
+                deletedAt: payload?.deletedAt || new Date().toISOString(),
+                deletedBy: payload?.deletedBy || m.deletedBy || null,
+              }
               : m,
           ),
         );
@@ -2333,8 +2333,8 @@ export default function Messages() {
           const isLatestInActive =
             activeChatIdRef.current === chatId
               ? messagesRef.current.length > 0 &&
-                String(messagesRef.current[messagesRef.current.length - 1]._id) ===
-                  String(msgId)
+              String(messagesRef.current[messagesRef.current.length - 1]._id) ===
+              String(msgId)
               : Boolean(payload?.isLatestMessage);
           if (!isLatestInActive) return c;
           return {
@@ -3195,7 +3195,7 @@ export default function Messages() {
           return next;
         });
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -3389,13 +3389,13 @@ export default function Messages() {
             cPrev.map((c) =>
               c.chatId === targetChatId
                 ? {
-                    ...c,
-                    lastMessage: updated.message || trimmed,
-                    lastMessageHasMentions: Boolean(updated.mentions?.length),
-                    lastMessageMentionedUserIds: Array.isArray(updated.mentions)
-                      ? updated.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
-                      : [],
-                  }
+                  ...c,
+                  lastMessage: updated.message || trimmed,
+                  lastMessageHasMentions: Boolean(updated.mentions?.length),
+                  lastMessageMentionedUserIds: Array.isArray(updated.mentions)
+                    ? updated.mentions.map((x) => String(x?.userId || x)).filter(Boolean)
+                    : [],
+                }
                 : c,
             ),
           );
@@ -3486,15 +3486,15 @@ export default function Messages() {
           const next = prev.map((m) =>
             String(m._id) === String(msg._id)
               ? {
-                  ...m,
-                  isDeleted: true,
-                  message: "This message was deleted",
-                  type: "deleted",
-                  messageType: "deleted",
-                  attachment: null,
-                  mentions: [],
-                  deletedAt: new Date().toISOString(),
-                }
+                ...m,
+                isDeleted: true,
+                message: "This message was deleted",
+                type: "deleted",
+                messageType: "deleted",
+                attachment: null,
+                mentions: [],
+                deletedAt: new Date().toISOString(),
+              }
               : m,
           );
           if (wasLatest) {
@@ -3503,12 +3503,12 @@ export default function Messages() {
               cPrev.map((c) =>
                 c.chatId === targetChatId
                   ? {
-                      ...c,
-                      lastMessage: "This message was deleted",
-                      lastMessageType: "deleted",
-                      lastMessageHasMentions: false,
-                      lastMessageMentionedUserIds: [],
-                    }
+                    ...c,
+                    lastMessage: "This message was deleted",
+                    lastMessageType: "deleted",
+                    lastMessageHasMentions: false,
+                    lastMessageMentionedUserIds: [],
+                  }
                   : c,
               ),
             );
@@ -4070,15 +4070,15 @@ export default function Messages() {
         setActiveChat((curr) =>
           curr && curr.chatId === targetChatId
             ? {
-                ...curr,
-                admin: info.admin || curr.admin,
-                admins:
-                  info.admins?.length > 0
-                    ? info.admins
-                    : curr.admins,
-                members: mappedMembers,
-                memberIds: nextIds,
-              }
+              ...curr,
+              admin: info.admin || curr.admin,
+              admins:
+                info.admins?.length > 0
+                  ? info.admins
+                  : curr.admins,
+              members: mappedMembers,
+              memberIds: nextIds,
+            }
             : curr,
         );
       }
@@ -4622,7 +4622,7 @@ export default function Messages() {
                             <input
                               type="checkbox"
                               checked={isChecked}
-                              onChange={() => {}}
+                              onChange={() => { }}
                               tabIndex={-1}
                             />
                           </span>
@@ -4828,11 +4828,11 @@ export default function Messages() {
                       onKeyDown={
                         activeChat.isGroup
                           ? (e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                handleOpenGroupInfo();
-                              }
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleOpenGroupInfo();
                             }
+                          }
                           : undefined
                       }
                       role={activeChat.isGroup ? "button" : undefined}
@@ -4872,8 +4872,8 @@ export default function Messages() {
                         const groupIds = (activeChat.memberIds || []).map(String);
                         const groupOnlineCount = activeChat.isGroup
                           ? groupIds.filter(
-                              (id) => id !== String(crmUserId) && Boolean(onlineUsersMap[id]),
-                            ).length
+                            (id) => id !== String(crmUserId) && Boolean(onlineUsersMap[id]),
+                          ).length
                           : 0;
                         return (
                           <small
@@ -5024,48 +5024,48 @@ export default function Messages() {
                         const prevIsCall = Boolean(prevMsg?.callInfo && prevMsg.callInfo.callId);
                         const isSameSenderAsPrev = Boolean(
                           !showDateDivider &&
-                            prevMsg &&
-                            !prevMsg.isSystemMessage &&
-                            !prevIsCall &&
-                            !msg.isSystemMessage &&
-                            !isCallEvent &&
-                            Boolean(prevMsg.mine) === Boolean(msg.mine) &&
-                            (msg.mine ||
-                              (prevMsg.senderUserId &&
-                                msg.senderUserId &&
-                                String(prevMsg.senderUserId) === String(msg.senderUserId))),
+                          prevMsg &&
+                          !prevMsg.isSystemMessage &&
+                          !prevIsCall &&
+                          !msg.isSystemMessage &&
+                          !isCallEvent &&
+                          Boolean(prevMsg.mine) === Boolean(msg.mine) &&
+                          (msg.mine ||
+                            (prevMsg.senderUserId &&
+                              msg.senderUserId &&
+                              String(prevMsg.senderUserId) === String(msg.senderUserId))),
                         );
 
                         const incomingSenderIdKey = String(msg.senderUserId || "");
                         const incomingIsOnline = !msg.mine
                           ? Boolean(
-                              onlineUsersMap[incomingSenderIdKey] ||
-                                userMap[msg.senderUserId]?.isOnline ||
-                                (!activeChat.isGroup && activeChat.otherUser?.isOnline),
-                            )
+                            onlineUsersMap[incomingSenderIdKey] ||
+                            userMap[msg.senderUserId]?.isOnline ||
+                            (!activeChat.isGroup && activeChat.otherUser?.isOnline),
+                          )
                           : false;
                         const incomingSenderName = !msg.mine
                           ? msg.senderName ||
-                            userMap[msg.senderUserId]?.name ||
-                            (!activeChat.isGroup
-                              ? activeChat.otherUser?.name || activeChat.chatName
-                              : "") ||
-                            `Member ${msg.senderUserId?.slice(-4) || ""}`
+                          userMap[msg.senderUserId]?.name ||
+                          (!activeChat.isGroup
+                            ? activeChat.otherUser?.name || activeChat.chatName
+                            : "") ||
+                          `Member ${msg.senderUserId?.slice(-4) || ""}`
                           : "";
                         const incomingSenderRole = !msg.mine
                           ? msg.senderRole ||
-                            userMap[msg.senderUserId]?.role ||
-                            (!activeChat.isGroup
-                              ? activeChat.otherUser?.role || activeChat.role
-                              : "")
+                          userMap[msg.senderUserId]?.role ||
+                          (!activeChat.isGroup
+                            ? activeChat.otherUser?.role || activeChat.role
+                            : "")
                           : "";
                         const incomingSenderImage = !msg.mine
                           ? msg.senderImage ||
-                            msg.sender?.profileImage ||
-                            msg.sender?.image ||
-                            userMap[msg.senderUserId]?.profileImage ||
-                            userMap[msg.senderUserId]?.image ||
-                            (!activeChat.isGroup ? activeChat.otherUser?.image : null)
+                          msg.sender?.profileImage ||
+                          msg.sender?.image ||
+                          userMap[msg.senderUserId]?.profileImage ||
+                          userMap[msg.senderUserId]?.image ||
+                          (!activeChat.isGroup ? activeChat.otherUser?.image : null)
                           : null;
 
                         return (
@@ -5093,9 +5093,8 @@ export default function Messages() {
                               />
                             ) : (
                               <div
-                                className={`crm-chat-bubble-row ${msg.mine ? "mine" : "theirs"} ${
-                                  isSameSenderAsPrev ? "is-grouped" : "is-group-start"
-                                } ${openMenuMessageId === msg._id ? "has-open-menu" : ""}`}
+                                className={`crm-chat-bubble-row ${msg.mine ? "mine" : "theirs"} ${isSameSenderAsPrev ? "is-grouped" : "is-group-start"
+                                  } ${openMenuMessageId === msg._id ? "has-open-menu" : ""}`}
                               >
                                 {!msg.mine && (
                                   <div className="crm-chat-avatar-col">
@@ -5107,9 +5106,8 @@ export default function Messages() {
                                           size="sm"
                                         />
                                         <span
-                                          className={`crm-chat-avatar-presence-badge ${
-                                            incomingIsOnline ? "online" : "offline"
-                                          }`}
+                                          className={`crm-chat-avatar-presence-badge ${incomingIsOnline ? "online" : "offline"
+                                            }`}
                                           title={incomingIsOnline ? "Online" : "Offline"}
                                         >
                                           {incomingIsOnline && <i className="fa fa-check" />}
@@ -5133,425 +5131,423 @@ export default function Messages() {
                                     </div>
                                   )}
                                   <div className="crm-chat-bubble-and-actions">
-                                {(() => {
-                                  const hasAtt =
-                                    (Array.isArray(msg.attachments) && msg.attachments.length > 0) ||
-                                    Boolean(msg.attachment);
-                                  const isEmojiOnly =
-                                    !msg.isDeleted &&
-                                    editingMessageId !== msg._id &&
-                                    !hasAtt &&
-                                    Boolean(getEmojiOnlyStyle(msg.message));
-                                  const isMediaOnly =
-                                    !msg.isDeleted &&
-                                    editingMessageId !== msg._id &&
-                                    hasAtt &&
-                                    !String(msg.message || "").trim();
-                                  const hasMediaCaption =
-                                    !msg.isDeleted &&
-                                    editingMessageId !== msg._id &&
-                                    hasAtt &&
-                                    Boolean(String(msg.message || "").trim());
-                                  const bubbleClass = [
-                                    "crm-chat-bubble",
-                                    isEmojiOnly ? "is-emoji-only" : "",
-                                    isMediaOnly ? "is-media-only" : "",
-                                    hasMediaCaption ? "has-media-caption" : "",
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" ");
-                                  return (
-                                <div className={bubbleClass}>
-
-                                  {/* Attachments (Single or Multi-file Gallery) */}
-                                  {(() => {
-                                    const msgFiles =
-                                      Array.isArray(msg.attachments) && msg.attachments.length > 0
-                                        ? msg.attachments
-                                        : msg.attachment
-                                          ? [
-                                              {
-                                                url: msg.attachment,
-                                                name: msg.attachmentName || "Attached Document",
-                                                type: msg.attachmentType || "",
-                                                size: msg.attachmentSize || null,
-                                              },
-                                            ]
-                                          : [];
-                                    if (msgFiles.length === 0 || isCallEvent) return null;
-                                    const imageFiles = msgFiles.filter((att) =>
-                                      isImageAttachment(att.url, att.type, att.name),
-                                    );
-                                    const docFiles = msgFiles.filter(
-                                      (att) => !isImageAttachment(att.url, att.type, att.name),
-                                    );
-                                    const allImgUrls = imageFiles.map((att) =>
-                                      resolveAttachmentUrl(att.url),
-                                    );
-                                    const visibleImages = imageFiles.slice(0, 4);
-                                    const extraCount = imageFiles.length - 4;
-
-                                    return (
-                                      <div
-                                        className="crm-chat-attachment-box"
-                                        style={{
-                                          display: "flex",
-                                          flexDirection: "column",
-                                          gap: "6px",
-                                        }}
-                                      >
-                                        {imageFiles.length === 1 && (
-                                          <div
-                                            className="crm-chat-attachment-image-wrap"
-                                            onClick={() => openLightbox(allImgUrls[0], allImgUrls, 0)}
-                                            title="Click to enlarge"
-                                          >
-                                            <img
-                                              src={allImgUrls[0]}
-                                              alt={imageFiles[0].name || "Attachment"}
-                                              className="crm-chat-attachment-image"
-                                            />
-                                            <div className="crm-chat-attachment-overlay">
-                                              <i className="fa fa-search-plus" />
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {imageFiles.length >= 2 && (
-                                          <div
-                                            className="crm-chat-media-album"
-                                            style={{
-                                              display: "grid",
-                                              gridTemplateColumns: "repeat(2, 1fr)",
-                                              gap: "4px",
-                                              width: "248px",
-                                              maxWidth: "100%",
-                                            }}
-                                          >
-                                            {visibleImages.map((att, imgIdx) => {
-                                              const attUrl = allImgUrls[imgIdx];
-                                              const isLastWithExtra = imgIdx === 3 && extraCount > 0;
-                                              const spanFull = imageFiles.length === 3 && imgIdx === 2;
-                                              return (
-                                                <div
-                                                  key={`${attUrl}-${imgIdx}`}
-                                                  onClick={() => openLightbox(attUrl, allImgUrls, imgIdx)}
-                                                  title={
-                                                    isLastWithExtra
-                                                      ? `View all ${imageFiles.length} images`
-                                                      : "Click to enlarge"
-                                                  }
-                                                  style={{
-                                                    position: "relative",
-                                                    height: "110px",
-                                                    borderRadius: "8px",
-                                                    overflow: "hidden",
-                                                    cursor: "pointer",
-                                                    backgroundColor: "#0f172a",
-                                                    gridColumn: spanFull ? "span 2" : undefined,
-                                                  }}
-                                                >
-                                                  <img
-                                                    src={attUrl}
-                                                    alt={att.name || "Attachment"}
-                                                    style={{
-                                                      width: "100%",
-                                                      height: "100%",
-                                                      objectFit: "cover",
-                                                      display: "block",
-                                                    }}
-                                                  />
-                                                  {isLastWithExtra && (
-                                                    <div
-                                                      style={{
-                                                        position: "absolute",
-                                                        inset: 0,
-                                                        background: "rgba(15, 23, 42, 0.58)",
-                                                        color: "#ffffff",
-                                                        display: "flex",
-                                                        alignItems: "center",
-                                                        justifyContent: "center",
-                                                        fontSize: "20px",
-                                                        fontWeight: 700,
-                                                      }}
-                                                    >
-                                                      +{extraCount}
-                                                    </div>
-                                                  )}
-                                                </div>
-                                              );
-                                            })}
-                                          </div>
-                                        )}
-
-                                        {docFiles.map((att, docIdx) => {
-                                          const attUrl = resolveAttachmentUrl(att.url);
-                                          return (
-                                            <a
-                                              key={`${attUrl}-${docIdx}`}
-                                              href={attUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              download
-                                              className="crm-chat-file-card"
-                                            >
-                                              <i
-                                                className={`crm-chat-file-icon ${getFileIcon(
-                                                  att.url,
-                                                  att.type,
-                                                  att.name,
-                                                )}`}
-                                              />
-                                              <div className="crm-chat-file-info">
-                                                <span className="crm-chat-file-name">
-                                                  {att.name || "Attached Document"}
-                                                </span>
-                                                <span className="crm-chat-file-action">
-                                                  <i className="fa fa-download" /> Download
-                                                  {att.size
-                                                    ? ` (${formatFileSize(att.size)})`
-                                                    : ""}
-                                                </span>
-                                              </div>
-                                            </a>
-                                          );
-                                        })}
-                                      </div>
-                                    );
-                                  })()}
-
-                                  {/* Text / Deleted / Inline Edit */}
-                                  {msg.isDeleted ? (
-                                    <p className="crm-chat-deleted-text">
-                                      <i className="fa fa-ban me-1" />
-                                      This message was deleted
-                                    </p>
-                                  ) : editingMessageId === msg._id ? (
-                                    <div className="crm-chat-inline-edit-box">
-                                      <textarea
-                                        rows={Math.min(
-                                          6,
-                                          Math.max(
-                                            2,
-                                            Math.ceil((editingMessageText || "").length / 42),
-                                          ),
-                                        )}
-                                        className="form-control form-control-sm crm-chat-inline-edit-textarea"
-                                        value={editingMessageText}
-                                        onChange={(e) => setEditingMessageText(e.target.value)}
-                                        onKeyDown={(e) => {
-                                          if (e.key === "Enter" && !e.shiftKey) {
-                                            e.preventDefault();
-                                            handleSaveEditMessage(msg);
-                                          } else if (e.key === "Escape") {
-                                            e.preventDefault();
-                                            cancelEditMessage();
-                                          }
-                                        }}
-                                        disabled={savingEditMessage}
-                                        autoFocus
-                                      />
-                                      <div className="crm-chat-inline-edit-actions">
-                                        <button
-                                          type="button"
-                                          className="btn btn-light btn-sm py-0 px-2"
-                                          onClick={cancelEditMessage}
-                                          disabled={savingEditMessage}
-                                        >
-                                          Cancel
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="btn btn-dark btn-sm py-0 px-2"
-                                          onClick={() => handleSaveEditMessage(msg)}
-                                          disabled={savingEditMessage || !editingMessageText.trim()}
-                                        >
-                                          {savingEditMessage ? (
-                                            <i className="fa fa-spinner fa-spin" />
-                                          ) : (
-                                            "Save"
-                                          )}
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    msg.message && (() => {
+                                    {(() => {
                                       const hasAtt =
                                         (Array.isArray(msg.attachments) && msg.attachments.length > 0) ||
                                         Boolean(msg.attachment);
-                                      const emojiStyle = !hasAtt ? getEmojiOnlyStyle(msg.message) : null;
+                                      const isEmojiOnly =
+                                        !msg.isDeleted &&
+                                        editingMessageId !== msg._id &&
+                                        !hasAtt &&
+                                        Boolean(getEmojiOnlyStyle(msg.message));
+                                      const isMediaOnly =
+                                        !msg.isDeleted &&
+                                        editingMessageId !== msg._id &&
+                                        hasAtt &&
+                                        !String(msg.message || "").trim();
+                                      const hasMediaCaption =
+                                        !msg.isDeleted &&
+                                        editingMessageId !== msg._id &&
+                                        hasAtt &&
+                                        Boolean(String(msg.message || "").trim());
+                                      const bubbleClass = [
+                                        "crm-chat-bubble",
+                                        isEmojiOnly ? "is-emoji-only" : "",
+                                        isMediaOnly ? "is-media-only" : "",
+                                        hasMediaCaption ? "has-media-caption" : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" ");
                                       return (
-                                        <p style={emojiStyle || undefined}>
-                                          {renderMessageWithMentions(
-                                            msg.message,
-                                            msg.mentions,
-                                            msg.mine,
-                                            crmUserId,
+                                        <div className={bubbleClass}>
+
+                                          {/* Attachments (Single or Multi-file Gallery) */}
+                                          {(() => {
+                                            const msgFiles =
+                                              Array.isArray(msg.attachments) && msg.attachments.length > 0
+                                                ? msg.attachments
+                                                : msg.attachment
+                                                  ? [
+                                                    {
+                                                      url: msg.attachment,
+                                                      name: msg.attachmentName || "Attached Document",
+                                                      type: msg.attachmentType || "",
+                                                      size: msg.attachmentSize || null,
+                                                    },
+                                                  ]
+                                                  : [];
+                                            if (msgFiles.length === 0 || isCallEvent) return null;
+                                            const imageFiles = msgFiles.filter((att) =>
+                                              isImageAttachment(att.url, att.type, att.name),
+                                            );
+                                            const docFiles = msgFiles.filter(
+                                              (att) => !isImageAttachment(att.url, att.type, att.name),
+                                            );
+                                            const allImgUrls = imageFiles.map((att) =>
+                                              resolveAttachmentUrl(att.url),
+                                            );
+                                            const visibleImages = imageFiles.slice(0, 4);
+                                            const extraCount = imageFiles.length - 4;
+
+                                            return (
+                                              <div
+                                                className="crm-chat-attachment-box"
+                                                style={{
+                                                  display: "flex",
+                                                  flexDirection: "column",
+                                                  gap: "6px",
+                                                }}
+                                              >
+                                                {imageFiles.length === 1 && (
+                                                  <div
+                                                    className="crm-chat-attachment-image-wrap"
+                                                    onClick={() => openLightbox(allImgUrls[0], allImgUrls, 0)}
+                                                    title="Click to enlarge"
+                                                  >
+                                                    <img
+                                                      src={allImgUrls[0]}
+                                                      alt={imageFiles[0].name || "Attachment"}
+                                                      className="crm-chat-attachment-image"
+                                                    />
+                                                    <div className="crm-chat-attachment-overlay">
+                                                      <i className="fa fa-search-plus" />
+                                                    </div>
+                                                  </div>
+                                                )}
+
+                                                {imageFiles.length >= 2 && (
+                                                  <div
+                                                    className="crm-chat-media-album"
+                                                    style={{
+                                                      display: "grid",
+                                                      gridTemplateColumns: "repeat(2, 1fr)",
+                                                      gap: "4px",
+                                                      width: "248px",
+                                                      maxWidth: "100%",
+                                                    }}
+                                                  >
+                                                    {visibleImages.map((att, imgIdx) => {
+                                                      const attUrl = allImgUrls[imgIdx];
+                                                      const isLastWithExtra = imgIdx === 3 && extraCount > 0;
+                                                      const spanFull = imageFiles.length === 3 && imgIdx === 2;
+                                                      return (
+                                                        <div
+                                                          key={`${attUrl}-${imgIdx}`}
+                                                          onClick={() => openLightbox(attUrl, allImgUrls, imgIdx)}
+                                                          title={
+                                                            isLastWithExtra
+                                                              ? `View all ${imageFiles.length} images`
+                                                              : "Click to enlarge"
+                                                          }
+                                                          style={{
+                                                            position: "relative",
+                                                            height: "110px",
+                                                            borderRadius: "8px",
+                                                            overflow: "hidden",
+                                                            cursor: "pointer",
+                                                            backgroundColor: "#0f172a",
+                                                            gridColumn: spanFull ? "span 2" : undefined,
+                                                          }}
+                                                        >
+                                                          <img
+                                                            src={attUrl}
+                                                            alt={att.name || "Attachment"}
+                                                            style={{
+                                                              width: "100%",
+                                                              height: "100%",
+                                                              objectFit: "cover",
+                                                              display: "block",
+                                                            }}
+                                                          />
+                                                          {isLastWithExtra && (
+                                                            <div
+                                                              style={{
+                                                                position: "absolute",
+                                                                inset: 0,
+                                                                background: "rgba(15, 23, 42, 0.58)",
+                                                                color: "#ffffff",
+                                                                display: "flex",
+                                                                alignItems: "center",
+                                                                justifyContent: "center",
+                                                                fontSize: "20px",
+                                                                fontWeight: 700,
+                                                              }}
+                                                            >
+                                                              +{extraCount}
+                                                            </div>
+                                                          )}
+                                                        </div>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                )}
+
+                                                {docFiles.map((att, docIdx) => {
+                                                  const attUrl = resolveAttachmentUrl(att.url);
+                                                  return (
+                                                    <a
+                                                      key={`${attUrl}-${docIdx}`}
+                                                      href={attUrl}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      download
+                                                      className="crm-chat-file-card"
+                                                    >
+                                                      <i
+                                                        className={`crm-chat-file-icon ${getFileIcon(
+                                                          att.url,
+                                                          att.type,
+                                                          att.name,
+                                                        )}`}
+                                                      />
+                                                      <div className="crm-chat-file-info">
+                                                        <span className="crm-chat-file-name">
+                                                          {att.name || "Attached Document"}
+                                                        </span>
+                                                        <span className="crm-chat-file-action">
+                                                          <i className="fa fa-download" /> Download
+                                                          {att.size
+                                                            ? ` (${formatFileSize(att.size)})`
+                                                            : ""}
+                                                        </span>
+                                                      </div>
+                                                    </a>
+                                                  );
+                                                })}
+                                              </div>
+                                            );
+                                          })()}
+
+                                          {/* Text / Deleted / Inline Edit */}
+                                          {msg.isDeleted ? (
+                                            <p className="crm-chat-deleted-text">
+                                              <i className="fa fa-ban me-1" />
+                                              This message was deleted
+                                            </p>
+                                          ) : editingMessageId === msg._id ? (
+                                            <div className="crm-chat-inline-edit-box">
+                                              <textarea
+                                                rows={Math.min(
+                                                  6,
+                                                  Math.max(
+                                                    2,
+                                                    Math.ceil((editingMessageText || "").length / 42),
+                                                  ),
+                                                )}
+                                                className="form-control form-control-sm crm-chat-inline-edit-textarea"
+                                                value={editingMessageText}
+                                                onChange={(e) => setEditingMessageText(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === "Enter" && !e.shiftKey) {
+                                                    e.preventDefault();
+                                                    handleSaveEditMessage(msg);
+                                                  } else if (e.key === "Escape") {
+                                                    e.preventDefault();
+                                                    cancelEditMessage();
+                                                  }
+                                                }}
+                                                disabled={savingEditMessage}
+                                                autoFocus
+                                              />
+                                              <div className="crm-chat-inline-edit-actions">
+                                                <button
+                                                  type="button"
+                                                  className="btn btn-light btn-sm py-0 px-2"
+                                                  onClick={cancelEditMessage}
+                                                  disabled={savingEditMessage}
+                                                >
+                                                  Cancel
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  className="btn btn-dark btn-sm py-0 px-2"
+                                                  onClick={() => handleSaveEditMessage(msg)}
+                                                  disabled={savingEditMessage || !editingMessageText.trim()}
+                                                >
+                                                  {savingEditMessage ? (
+                                                    <i className="fa fa-spinner fa-spin" />
+                                                  ) : (
+                                                    "Save"
+                                                  )}
+                                                </button>
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            msg.message && (() => {
+                                              const hasAtt =
+                                                (Array.isArray(msg.attachments) && msg.attachments.length > 0) ||
+                                                Boolean(msg.attachment);
+                                              const emojiStyle = !hasAtt ? getEmojiOnlyStyle(msg.message) : null;
+                                              return (
+                                                <p style={emojiStyle || undefined}>
+                                                  {renderMessageWithMentions(
+                                                    msg.message,
+                                                    msg.mentions,
+                                                    msg.mine,
+                                                    crmUserId,
+                                                  )}
+                                                </p>
+                                              );
+                                            })()
                                           )}
-                                        </p>
+
+                                          <div className="crm-chat-meta">
+                                            {msg.isEdited && !msg.isDeleted && (
+                                              <span
+                                                className="crm-chat-edited-tag"
+                                                title={
+                                                  msg.editedAt
+                                                    ? `Edited at ${formatTime(msg.editedAt)}`
+                                                    : "Edited"
+                                                }
+                                              >
+                                                edited
+                                              </span>
+                                            )}
+                                            <time>{formatTime(msg.createdAt)}</time>
+                                            {!msg.isDeleted && <MessageTicks msg={msg} />}
+                                            {!msg.isDeleted && msg.whatsappDelivery?.sent && (
+                                              <span
+                                                className="crm-chat-wa-sent-indicator"
+                                                title={`Sent on WhatsApp${msg.whatsappDelivery?.recipientPhone
+                                                  ? ` to ${msg.whatsappDelivery.recipientPhone}`
+                                                  : ""
+                                                  }`}
+                                              >
+                                                <i className="fab fa-whatsapp" />
+                                                <i className="fa fa-check" />
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
                                       );
-                                    })()
-                                  )}
+                                    })()}
 
-                                  <div className="crm-chat-meta">
-                                    {msg.isEdited && !msg.isDeleted && (
-                                      <span
-                                        className="crm-chat-edited-tag"
-                                        title={
-                                          msg.editedAt
-                                            ? `Edited at ${formatTime(msg.editedAt)}`
-                                            : "Edited"
-                                        }
-                                      >
-                                        edited
-                                      </span>
-                                    )}
-                                    <time>{formatTime(msg.createdAt)}</time>
-                                    {!msg.isDeleted && <MessageTicks msg={msg} />}
-                                    {!msg.isDeleted && msg.whatsappDelivery?.sent && (
-                                      <span
-                                        className="crm-chat-wa-sent-indicator"
-                                        title={`Sent on WhatsApp${msg.whatsappDelivery?.recipientPhone
-                                          ? ` to ${msg.whatsappDelivery.recipientPhone}`
-                                          : ""
-                                          }`}
-                                      >
-                                        <i className="fab fa-whatsapp" />
-                                        <i className="fa fa-check" />
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                  );
-                                })()}
-
-                                {msg._id &&
-                                  !String(msg._id).startsWith("local-") &&
-                                  !msg.isDeleted &&
-                                  !msg.isSystemMessage &&
-                                  (msg.mine || msg.message) && (
-                                  <div
-                                    className={`crm-chat-bubble-hover-actions ${
-                                      sendingWhatsAppId === msg._id ||
-                                      deletingMessageId === msg._id ||
-                                      openMenuMessageId === msg._id
-                                        ? "is-busy"
-                                        : ""
-                                    }`}
-                                  >
-                                    {msg.mine && !msg.callInfo && msg.message && (
-                                      <button
-                                        type="button"
-                                        className="crm-chat-action-hover-btn"
-                                        onClick={() => {
-                                          setOpenMenuMessageId(null);
-                                          startEditMessage(msg);
-                                        }}
-                                        title="Edit"
-                                      >
-                                        <i className="fa fa-pen" />
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      className="crm-chat-action-hover-btn"
-                                      onClick={(e) => {
-                                        if (openMenuMessageId === msg._id) {
-                                          setOpenMenuMessageId(null);
-                                          return;
-                                        }
-                                        const btnRect = e.currentTarget.getBoundingClientRect();
-                                        const containerTop =
-                                          threadBodyRef.current?.getBoundingClientRect().top ?? 0;
-                                        const spaceAbove = btnRect.top - containerTop;
-                                        setOpenMenuDirection(spaceAbove < 190 ? "down" : "up");
-                                        setOpenMenuMessageId(msg._id);
-                                      }}
-                                      title="More options"
-                                    >
-                                      {sendingWhatsAppId === msg._id ||
-                                      deletingMessageId === msg._id ? (
-                                        <i className="fa fa-spinner fa-spin" />
-                                      ) : (
-                                        <i className="fa fa-ellipsis-h" />
-                                      )}
-                                    </button>
-
-                                    {openMenuMessageId === msg._id && (
-                                      <div
-                                        className={`crm-chat-msg-menu ${
-                                          msg.mine ? "is-mine" : "is-theirs"
-                                        } ${openMenuDirection === "down" ? "open-down" : ""}`}
-                                      >
-                                        {msg.mine && !msg.callInfo && msg.message && (
-                                          <button
-                                            type="button"
-                                            className="crm-chat-msg-menu-item"
-                                            onClick={() => {
-                                              setOpenMenuMessageId(null);
-                                              startEditMessage(msg);
-                                            }}
-                                          >
-                                            <i className="fa fa-pen" />
-                                            <span>Edit</span>
-                                          </button>
-                                        )}
-                                        {msg.mine && (
-                                          <button
-                                            type="button"
-                                            className="crm-chat-msg-menu-item"
-                                            disabled={sendingWhatsAppId === msg._id}
-                                            onClick={() => {
-                                              setOpenMenuMessageId(null);
-                                              handleForwardMessageToWhatsApp(msg);
-                                            }}
-                                          >
-                                            <i
-                                              className="fab fa-whatsapp"
-                                              style={{ color: "#25d366" }}
-                                            />
-                                            <span>
-                                              {msg.whatsappDelivery?.sent
-                                                ? "Resend on WhatsApp"
-                                                : "Send on WhatsApp"}
-                                            </span>
-                                          </button>
-                                        )}
-                                        {msg.message && (
-                                          <button
-                                            type="button"
-                                            className="crm-chat-msg-menu-item"
-                                            onClick={() => {
-                                              navigator.clipboard?.writeText(msg.message);
-                                              setOpenMenuMessageId(null);
-                                              toast.success("Copied to clipboard");
-                                            }}
-                                          >
-                                            <i className="fa fa-copy" />
-                                            <span>Copy</span>
-                                          </button>
-                                        )}
-                                        {msg.mine && (
-                                          <>
-                                            <div className="crm-chat-msg-menu-divider" />
+                                    {msg._id &&
+                                      !String(msg._id).startsWith("local-") &&
+                                      !msg.isDeleted &&
+                                      !msg.isSystemMessage &&
+                                      (msg.mine || msg.message) && (
+                                        <div
+                                          className={`crm-chat-bubble-hover-actions ${sendingWhatsAppId === msg._id ||
+                                            deletingMessageId === msg._id ||
+                                            openMenuMessageId === msg._id
+                                            ? "is-busy"
+                                            : ""
+                                            }`}
+                                        >
+                                          {msg.mine && !msg.callInfo && msg.message && (
                                             <button
                                               type="button"
-                                              className="crm-chat-msg-menu-item is-danger"
-                                              disabled={deletingMessageId === msg._id}
+                                              className="crm-chat-action-hover-btn"
                                               onClick={() => {
                                                 setOpenMenuMessageId(null);
-                                                handleDeleteMessage(msg);
+                                                startEditMessage(msg);
                                               }}
+                                              title="Edit"
                                             >
-                                              <i className="fa fa-trash-alt" />
-                                              <span>Delete</span>
+                                              <i className="fa fa-pen" />
                                             </button>
-                                          </>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
+                                          )}
+                                          <button
+                                            type="button"
+                                            className="crm-chat-action-hover-btn"
+                                            onClick={(e) => {
+                                              if (openMenuMessageId === msg._id) {
+                                                setOpenMenuMessageId(null);
+                                                return;
+                                              }
+                                              const btnRect = e.currentTarget.getBoundingClientRect();
+                                              const containerTop =
+                                                threadBodyRef.current?.getBoundingClientRect().top ?? 0;
+                                              const spaceAbove = btnRect.top - containerTop;
+                                              setOpenMenuDirection(spaceAbove < 190 ? "down" : "up");
+                                              setOpenMenuMessageId(msg._id);
+                                            }}
+                                            title="More options"
+                                          >
+                                            {sendingWhatsAppId === msg._id ||
+                                              deletingMessageId === msg._id ? (
+                                              <i className="fa fa-spinner fa-spin" />
+                                            ) : (
+                                              <i className="fa fa-ellipsis-h" />
+                                            )}
+                                          </button>
+
+                                          {openMenuMessageId === msg._id && (
+                                            <div
+                                              className={`crm-chat-msg-menu ${msg.mine ? "is-mine" : "is-theirs"
+                                                } ${openMenuDirection === "down" ? "open-down" : ""}`}
+                                            >
+                                              {msg.mine && !msg.callInfo && msg.message && (
+                                                <button
+                                                  type="button"
+                                                  className="crm-chat-msg-menu-item"
+                                                  onClick={() => {
+                                                    setOpenMenuMessageId(null);
+                                                    startEditMessage(msg);
+                                                  }}
+                                                >
+                                                  <i className="fa fa-pen" />
+                                                  <span>Edit</span>
+                                                </button>
+                                              )}
+                                              {msg.mine && (
+                                                <button
+                                                  type="button"
+                                                  className="crm-chat-msg-menu-item"
+                                                  disabled={sendingWhatsAppId === msg._id}
+                                                  onClick={() => {
+                                                    setOpenMenuMessageId(null);
+                                                    handleForwardMessageToWhatsApp(msg);
+                                                  }}
+                                                >
+                                                  <i
+                                                    className="fab fa-whatsapp"
+                                                    style={{ color: "#25d366" }}
+                                                  />
+                                                  <span>
+                                                    {msg.whatsappDelivery?.sent
+                                                      ? "Resend on WhatsApp"
+                                                      : "Send on WhatsApp"}
+                                                  </span>
+                                                </button>
+                                              )}
+                                              {msg.message && (
+                                                <button
+                                                  type="button"
+                                                  className="crm-chat-msg-menu-item"
+                                                  onClick={() => {
+                                                    navigator.clipboard?.writeText(msg.message);
+                                                    setOpenMenuMessageId(null);
+                                                    toast.success("Copied to clipboard");
+                                                  }}
+                                                >
+                                                  <i className="fa fa-copy" />
+                                                  <span>Copy</span>
+                                                </button>
+                                              )}
+                                              {msg.mine && (
+                                                <>
+                                                  <div className="crm-chat-msg-menu-divider" />
+                                                  <button
+                                                    type="button"
+                                                    className="crm-chat-msg-menu-item is-danger"
+                                                    disabled={deletingMessageId === msg._id}
+                                                    onClick={() => {
+                                                      setOpenMenuMessageId(null);
+                                                      handleDeleteMessage(msg);
+                                                    }}
+                                                  >
+                                                    <i className="fa fa-trash-alt" />
+                                                    <span>Delete</span>
+                                                  </button>
+                                                </>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
                                   </div>
                                 </div>
                               </div>

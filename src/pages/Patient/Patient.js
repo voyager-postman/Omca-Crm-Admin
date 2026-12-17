@@ -87,6 +87,7 @@ import {
   getAssignedStaffList,
   isPatientAssignedToCoordinatorUser,
 } from "../../services/coordinatorApi";
+import { getAssignedTeamsList } from "../../services/staffTeamsApi";
 import {
   fetchPhysioAssignmentsMap,
   getStoredPhysioAssignments,
@@ -3696,6 +3697,45 @@ export default function Patient() {
                                           </button>
                                         </Tooltip>
                                       )}
+
+                                      {/* T: Staff Team Badge (only if assigned) */}
+                                      {(() => {
+                                        const assignedTeams = getAssignedTeamsList(info);
+                                        if (assignedTeams.length === 0) return null;
+                                        return (
+                                          <Tooltip
+                                            title={
+                                              <div style={{ fontSize: "11.5px", lineHeight: 1.4 }}>
+                                                <div style={{ fontWeight: 700, color: "#c4b5fd", marginBottom: "2px" }}>
+                                                  <i className="fa-solid fa-people-group" style={{ marginRight: 5 }} />
+                                                  Assigned Team(s)
+                                                </div>
+                                                {assignedTeams.map((tm, tmIdx) => (
+                                                  <div key={tm.teamId || tm.teamName || tmIdx} style={{ fontWeight: 600 }}>
+                                                    {tm.teamName}
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            }
+                                            arrow
+                                            placement="top"
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={(e) => handleOpenAssignmentPopover(e, info)}
+                                              className="assignment-letter-badge is-assigned"
+                                              style={{
+                                                backgroundColor: "#ede9fe",
+                                                color: "#5b21b6",
+                                                borderColor: "#c4b5fd",
+                                              }}
+                                              aria-label="Assigned Staff Team"
+                                            >
+                                              T
+                                            </button>
+                                          </Tooltip>
+                                        );
+                                      })()}
 
                                       {/* R: Referral Partner Badge (only if assigned) */}
                                       {hasReferral && (

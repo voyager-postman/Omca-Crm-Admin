@@ -29,6 +29,7 @@ const Treatments = lazy(() => import("./pages/Treatments/Treatments"));
 const Hospitals = lazy(() => import("./pages/Hospitals/Hospitals"));
 const Countries = lazy(() => import("./pages/Countries/Countries"));
 const Staff = lazy(() => import("./pages/Staff/Staff"));
+const StaffTeams = lazy(() => import("./pages/StaffTeams/StaffTeams"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Profile = lazy(() => import("./pages/Profile"));
@@ -266,6 +267,7 @@ function App() {
               />
 
               <Route index path="/Admin/staff" element={<Staff />} />
+              <Route index path="/Admin/staff-teams" element={<StaffTeams />} />
               <Route
                 index
                 path="/Admin/notifications"

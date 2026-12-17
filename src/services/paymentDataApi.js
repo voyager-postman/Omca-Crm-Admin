@@ -1535,5 +1535,55 @@ export const fetchOmcaIndiaFilters = async () => {
   return response.data;
 };
 
+/**
+ * GET /api/portal/daily-payments (Unified Type A + Type B)
+ */
+export const fetchUnifiedDailyPayments = async (params = {}) => {
+  const response = await axios.get(`${baseurl}portal/daily-payments`, {
+    params: omitEmpty(params),
+    headers: authHeaders(),
+  });
+  return response.data;
+};
+
+/**
+ * GET /api/omca-india/daily-payments (Type B only)
+ */
+export const fetchOmcaIndiaDailyPayments = async (params = {}) => {
+  const response = await axios.get(`${baseurl}omca-india/daily-payments`, {
+    params: omitEmpty(params),
+    headers: authHeaders(),
+  });
+  return response.data;
+};
+
+/**
+ * Download backend-generated Excel (?export=xlsx) for Daily Payments
+ */
+export const downloadDailyPaymentsXlsx = async (mode = "all", params = {}) => {
+  const endpoint =
+    mode === "omca_india"
+      ? `${baseurl}omca-india/daily-payments`
+      : `${baseurl}portal/daily-payments`;
+  const response = await axios.get(endpoint, {
+    params: omitEmpty({ ...params, export: "xlsx" }),
+    headers: authHeaders(),
+    responseType: "blob",
+  });
+  const blob = new Blob([response.data], {
+    type:
+      response.headers?.["content-type"] ||
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${mode === "omca_india" ? "omca-india-daily-payments" : "portal-daily-payments"}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
 
 

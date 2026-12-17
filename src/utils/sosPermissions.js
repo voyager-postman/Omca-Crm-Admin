@@ -108,6 +108,7 @@ export const GOP_PAYMENTS_PERMISSION = "/GOP_Payments";
 export const GOP_APPROVAL_PERMISSION = "/GOP_Approval";
 export const HOSPITAL_COMMISSION_PERMISSION = "/Hospital_Commission";
 export const EMPLOYEE_ACTIVITY_PERMISSION = "/Employee_Activity";
+export const STAFF_TEAMS_PERMISSION = "/Staff_Teams";
 
 export const ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSIONS = [
   ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSION,
@@ -178,6 +179,7 @@ const PERMISSION_LABELS = {
   [GOP_APPROVAL_PERMISSION]: "GOP APPROVAL",
   [HOSPITAL_COMMISSION_PERMISSION]: "HOSPITAL COMMISSION",
   [EMPLOYEE_ACTIVITY_PERMISSION]: "EMPLOYEE ACTIVITY",
+  [STAFF_TEAMS_PERMISSION]: "STAFF TEAMS",
 };
 
 const ASSIGNABLE_DASHBOARD_PERMISSIONS = [
@@ -198,6 +200,7 @@ const ASSIGNABLE_DASHBOARD_PERMISSIONS = [
   GOP_APPROVAL_PERMISSION,
   HOSPITAL_COMMISSION_PERMISSION,
   EMPLOYEE_ACTIVITY_PERMISSION,
+  STAFF_TEAMS_PERMISSION,
   ASSIGN_PATIENT_PHYSIOTHERAPY_PERMISSION,
   ASSIGN_PATIENT_COORDINATOR_PERMISSION,
   ASSIGN_PATIENT_STAFF_PERMISSION,
@@ -434,3 +437,13 @@ export const hasAssignStaffPermission = (
   permissions = localStorage.getItem("permissionArray") || "",
   role = localStorage.getItem("Role") || "",
 ) => hasAnyDashboardPermission(permissions, [ASSIGN_PATIENT_STAFF_PERMISSION], role);
+
+export const hasStaffTeamsPermission = (
+  permissions = localStorage.getItem("permissionArray") || "",
+  role = localStorage.getItem("Role") || "",
+) =>
+  hasAnyDashboardPermission(
+    permissions,
+    [STAFF_TEAMS_PERMISSION, ASSIGN_PATIENT_STAFF_PERMISSION],
+    role,
+  );

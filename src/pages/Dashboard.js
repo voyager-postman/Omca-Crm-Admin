@@ -7,7 +7,9 @@ import CountUp from "react-countup";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
+import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import CaseListModal from "../components/Dashboard/CaseListModal";
+import LeadWhatsAppModal from "../components/Common/LeadWhatsAppModal";
 import TravelStatusModal from "../components/Common/TravelStatusModal";
 import ActionRequiredSection, {
   mergeActionRequiredItems,
@@ -27,6 +29,10 @@ import {
   getActivityLogEntityName,
   getActivityLogId,
 } from "./ActivityLog/activityLogHelpers";
+import {
+  fetchChatUsers,
+  startChat,
+} from "../services/chatApi";
 import {
   activityIcon,
   addPatientNotes,
@@ -872,6 +878,11 @@ export default function Dashboard() {
   const [noteSubmitting, setNoteSubmitting] = useState(false);
   const [updatingStageId, setUpdatingStageId] = useState(null);
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
+  const [chatOpeningId, setChatOpeningId] = useState(null);
+  const [whatsAppModal, setWhatsAppModal] = useState({
+    open: false,
+    patient: null,
+  });
   const [priorityData, setPriorityData] = useState({});
   const [prioritiesLoading, setPrioritiesLoading] = useState(true);
   const [crmPermissions, setCrmPermissions] = useState(null);
@@ -1523,6 +1534,105 @@ export default function Dashboard() {
     openCaseList(item.label, item.viewCasesEndpoint);
   };
 
+  const resolvePatientChatUserId = async (patient) => {
+    const raw = patient?.raw || {};
+    const directId =
+      raw.userId ||
+      raw.user_id ||
+      raw.patientUserId ||
+      raw.patient?.userId ||
+      raw.patient?.user_id ||
+      raw.user?._id ||
+      raw.user?.id ||
+      "";
+    if (directId && String(directId).trim()) {
+      return String(directId).trim();
+    }
+
+    const searchKey = patient?.patientId || patient?.name || "";
+    if (!searchKey || searchKey === "—") return "";
+
+    const users = await fetchChatUsers({
+      search: searchKey,
+      type: "patient",
+      limit: 25,
+    });
+    if (!Array.isArray(users) || users.length === 0) return "";
+
+    const targetPid = String(patient?.patientId || "").trim().toLowerCase();
+    const targetName = String(patient?.name || "").trim().toLowerCase();
+    const match =
+      users.find(
+        (u) =>
+          targetPid &&
+          String(u.patientId || "").trim().toLowerCase() === targetPid,
+      ) ||
+      users.find(
+        (u) =>
+          targetName &&
+          String(u.name || "").trim().toLowerCase() === targetName,
+      ) ||
+      (users.length === 1 ? users[0] : null);
+
+    return match?.userId ? String(match.userId) : "";
+  };
+
+  const handleOpenAgingChat = async (e, patient) => {
+    e?.stopPropagation?.();
+    if (!patient?.patientId) {
+      toast.warning("Chat is only available for registered patients");
+      return;
+    }
+    const rowKey = patient.patientId || patient.id;
+    if (chatOpeningId === rowKey) return;
+    setChatOpeningId(rowKey);
+    try {
+      const contactUserId = await resolvePatientChatUserId(patient);
+      if (!contactUserId) {
+        toast.warning("Chat account not found for this patient");
+        return;
+      }
+      const chatRes = await startChat(contactUserId);
+      const chatPayload = chatRes?.chatId ? chatRes : chatRes?.data || chatRes;
+      const chatId = chatPayload?.chatId || chatPayload?._id || null;
+
+      if (e?.ctrlKey || e?.metaKey) {
+        window.open("/Admin/messages", "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      navigate("/Admin/messages", {
+        state: {
+          ...(chatId ? { chatId } : {}),
+          patientUserId: contactUserId,
+          name: patient.name || "Patient",
+          role: "Patient",
+        },
+      });
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Unable to open chat with patient",
+      );
+    } finally {
+      setChatOpeningId(null);
+    }
+  };
+
+  const openAgingWhatsApp = (patient) => {
+    const id = patient?.patientId || patient?.enquiryId || patient?.raw?._id || patient?.id;
+    if (!id) {
+      toast.warning("Patient/Enquiry ID is missing");
+      return;
+    }
+    setWhatsAppModal({ open: true, patient });
+  };
+
+  const closeAgingWhatsApp = () => {
+    setWhatsAppModal({ open: false, patient: null });
+  };
+
   const openAgingNotes = (patient) => {
     const notes = Array.isArray(patient?.raw?.discussionNotes)
       ? patient.raw.discussionNotes
@@ -2146,6 +2256,25 @@ export default function Dashboard() {
     }));
   }, [backendStatusOptions, patientAgingData]);
 
+  const rowStageOptions = useMemo(() => {
+    const rawOpts = backendStageOptions.length
+      ? backendStageOptions
+      : backendFilterStageOptions.length
+      ? backendFilterStageOptions
+      : PATIENT_AGING_STAGE_OPTIONS;
+    return [
+      ...new Set(
+        rawOpts
+          .map((opt) =>
+            typeof opt === "object" && opt !== null
+              ? opt.value ?? opt.label ?? ""
+              : opt,
+          )
+          .filter(Boolean),
+      ),
+    ];
+  }, [backendStageOptions, backendFilterStageOptions]);
+
   const agingStages = useMemo(() => {
     const opts = backendFilterStageOptions.length
       ? backendFilterStageOptions
@@ -2734,27 +2863,38 @@ export default function Dashboard() {
                           <div className="msd-aging-empty">Loading…</div>
                         ) : (
                           <table className="msd-aging-table">
-                            <thead>
-                              <tr>
-                                <th>Patient Name</th>
-                                <th>ID</th>
-                                <th>Phone Number</th>
-                                <th>Status</th>
-                                <th>Current Stage</th>
-                                <th>Waiting Time</th>
-                                <th>Priority</th>
-                                <th>Action</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {paginatedAgingData.map((p, idx) => (
-                                <tr
-                                  key={`${p.patientId || p.enquiryId || p.id}-${idx}`}
-                                  className={`msd-aging-row-${p.priority}`}
-                                >
-                                  <td>{p.name}</td>
-                                  <td>{p.patientId || p.enquiryId || "—"}</td>
-                                  <td title={p.phone}>{p.phone || "—"}</td>
+                              <thead>
+                                <tr>
+                                  <th>Patient</th>
+                                  <th>Status</th>
+                                  <th>Current Stage</th>
+                                  <th>Waiting Time</th>
+                                  <th>Priority</th>
+                                  <th>Action</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {paginatedAgingData.map((p, idx) => (
+                                  <tr
+                                    key={`${p.patientId || p.enquiryId || p.id}-${idx}`}
+                                    className={`msd-aging-row-${p.priority}`}
+                                  >
+                                    <td>
+                                      <div className="msd-aging-patient-cell">
+                                        <span className="msd-aging-patient-name" title={p.name}>
+                                          {p.name}
+                                        </span>
+                                        <span className="msd-aging-patient-meta" title={p.phone}>
+                                          <span>{p.patientId || p.enquiryId || "—"}</span>
+                                          {p.phone && p.phone !== "—" ? (
+                                            <>
+                                              <span className="msd-aging-meta-dot">•</span>
+                                              <span>{p.phone}</span>
+                                            </>
+                                          ) : null}
+                                        </span>
+                                      </div>
+                                    </td>
                                   <td>
                                     {p.patientId ? (
                                       <select
@@ -2813,7 +2953,10 @@ export default function Dashboard() {
                                       <select
                                         className="msd-aging-stage-select"
                                         value={
-                                          normalizeAgingStage(p.stage) || ""
+                                          normalizeAgingStage(p.stage) ||
+                                          (p.stage && p.stage !== "—"
+                                            ? p.stage
+                                            : "")
                                         }
                                         disabled={
                                           updatingStageId ===
@@ -2827,7 +2970,7 @@ export default function Dashboard() {
                                         <option value="" disabled>
                                           Select stage
                                         </option>
-                                        {!PATIENT_AGING_STAGE_OPTIONS.some(
+                                        {!rowStageOptions.some(
                                           (option) =>
                                             option.toLowerCase() ===
                                             String(
@@ -2842,7 +2985,7 @@ export default function Dashboard() {
                                               {p.stage}
                                             </option>
                                           )}
-                                        {PATIENT_AGING_STAGE_OPTIONS.map(
+                                        {rowStageOptions.map(
                                           (stage) => (
                                             <option key={stage} value={stage}>
                                               {stage}
@@ -2854,7 +2997,7 @@ export default function Dashboard() {
                                       p.stage
                                     )}
                                   </td>
-                                  <td>{p.waitingLabel}</td>
+                                  <td className="msd-aging-waiting-cell">{p.waitingLabel}</td>
                                   <td>
                                     <span
                                       className={`msd-badge msd-badge-${p.priority}`}
@@ -2862,33 +3005,69 @@ export default function Dashboard() {
                                       {p.priorityLabel}
                                     </span>
                                   </td>
-                                  <td>
-                                    <div className="msd-aging-actions">
-                                      <button
-                                        type="button"
-                                        className="msd-aging-view-btn msd-aging-notes-btn"
-                                        title="View / Add Notes"
-                                        onClick={() => openAgingNotes(p)}
-                                        disabled={!p.patientId}
-                                      >
-                                        <i className="fa fa-sticky-note-o" aria-hidden="true"></i>
-                                        Notes
-                                        {Array.isArray(p.raw?.discussionNotes) &&
-                                          p.raw.discussionNotes.length > 0
-                                          ? ` (${p.raw.discussionNotes.length})`
-                                          : ""}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="msd-aging-view-btn"
-                                        onClick={() => navigateToRecord(navigate, p.raw)}
-                                      >
-                                        {p.recordType === "enquiry"
-                                          ? "View Enquiry"
-                                          : "View Patient"}
-                                      </button>
-                                    </div>
-                                  </td>
+                                    <td>
+                                      <div className="msd-aging-actions">
+                                        <button
+                                          type="button"
+                                          className="msd-aging-view-btn msd-aging-icon-btn"
+                                          title="Open Chat"
+                                          aria-label={`Chat with ${p.name}`}
+                                          onClick={(e) => handleOpenAgingChat(e, p)}
+                                          disabled={
+                                            !p.patientId ||
+                                            chatOpeningId === (p.patientId || p.id)
+                                          }
+                                        >
+                                          <i
+                                            className={`fa ${
+                                              chatOpeningId === (p.patientId || p.id)
+                                                ? "fa-spinner fa-spin"
+                                                : "fa-comments"
+                                            }`}
+                                            aria-hidden="true"
+                                          ></i>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="msd-aging-view-btn msd-aging-icon-btn"
+                                          title="Send WhatsApp Message"
+                                          aria-label={`WhatsApp ${p.name}`}
+                                          onClick={() => openAgingWhatsApp(p)}
+                                          disabled={!(p.patientId || p.enquiryId || p.raw?._id || p.id)}
+                                          style={{
+                                            borderColor: "#25D366",
+                                            color: "#128C7E",
+                                          }}
+                                        >
+                                          <WhatsAppIcon style={{ fontSize: 16 }} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="msd-aging-view-btn msd-aging-notes-btn"
+                                          title="View / Add Notes"
+                                          onClick={() => openAgingNotes(p)}
+                                          disabled={!p.patientId}
+                                        >
+                                          <i className="fa fa-sticky-note-o" aria-hidden="true"></i>
+                                          {Array.isArray(p.raw?.discussionNotes) &&
+                                            p.raw.discussionNotes.length > 0
+                                            ? `(${p.raw.discussionNotes.length})`
+                                            : "Notes"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="msd-aging-view-btn"
+                                          title={
+                                            p.recordType === "enquiry"
+                                              ? "View Enquiry"
+                                              : "View Patient"
+                                          }
+                                          onClick={() => navigateToRecord(navigate, p.raw)}
+                                        >
+                                          View
+                                        </button>
+                                      </div>
+                                    </td>
                                 </tr>
                               ))}
                             </tbody>
@@ -3049,6 +3228,39 @@ export default function Dashboard() {
         endpoint={caseModal.endpoint}
         onClose={() => setCaseModal({ open: false, title: "", endpoint: "" })}
         navigate={navigate}
+      />
+
+      <LeadWhatsAppModal
+        open={whatsAppModal.open}
+        onClose={closeAgingWhatsApp}
+        lead={
+          whatsAppModal.patient
+            ? {
+                id:
+                  whatsAppModal.patient.patientId ||
+                  whatsAppModal.patient.enquiryId ||
+                  whatsAppModal.patient.raw?._id ||
+                  whatsAppModal.patient.id,
+                patientId: whatsAppModal.patient.patientId,
+                enquiryId: whatsAppModal.patient.enquiryId,
+                name: whatsAppModal.patient.name,
+                phone:
+                  whatsAppModal.patient.phone &&
+                  whatsAppModal.patient.phone !== "—"
+                    ? whatsAppModal.patient.phone
+                    : "",
+                countryCode:
+                  whatsAppModal.patient.raw?.phoneCode ||
+                  whatsAppModal.patient.raw?.countryCode ||
+                  whatsAppModal.patient.raw?.country_code ||
+                  "",
+              }
+            : null
+        }
+        source={
+          whatsAppModal.patient?.raw?.source ||
+          (whatsAppModal.patient?.patientId ? "patient" : "enquiry")
+        }
       />
 
       {notesModal.open && (

@@ -22,6 +22,14 @@ import {
   extractPatientId,
 } from "../../../services/coordinatorApi";
 import { isReferralUser, isInsuranceUser } from "../../../utils/authStorage";
+import {
+  assignEnquiryTeam,
+  assignPatientTeam,
+  fetchStaffTeams,
+  getAssignedTeamsList,
+  unassignEnquiryTeam,
+  unassignPatientTeam,
+} from "../../../services/staffTeamsApi";
 
 const isPartner = () => isReferralUser() || isInsuranceUser();
 
@@ -94,6 +102,14 @@ export default function AssignCoordinatorModal({
   const [otherStaffSearch, setOtherStaffSearch] = useState("");
   const dropdownRef = useRef(null);
 
+  // TAB 3: STAFF TEAMS STATE
+  const [assignedTeams, setAssignedTeams] = useState([]);
+  const [teamsList, setTeamsList] = useState([]);
+  const [loadingTeams, setLoadingTeams] = useState(false);
+  const [selectedTeamIdsMap, setSelectedTeamIdsMap] = useState({});
+  const [teamSearch, setTeamSearch] = useState("");
+  const [unassigningTeamId, setUnassigningTeamId] = useState(null);
+
   // SHARED STATE
   const [assignmentNotes, setAssignmentNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -126,12 +142,35 @@ export default function AssignCoordinatorModal({
     targetEntity?.raw?.Enquiry_status ||
     "";
 
-  // Sync assignedTeam with incoming patient/enquiry prop whenever modal opens
+  // Sync assignedTeam & assignedTeams with incoming patient/enquiry prop whenever modal opens
   useEffect(() => {
     if (open && targetEntity) {
       setAssignedTeam(getAssignedStaffList(targetEntity));
+      setAssignedTeams(getAssignedTeamsList(targetEntity));
+      setSelectedTeamIdsMap({});
+      setTeamSearch("");
     }
   }, [open, targetEntity]);
+
+  useEffect(() => {
+    if (!open || activeTab !== "teams") return;
+    let mounted = true;
+    setLoadingTeams(true);
+    fetchStaffTeams({ isActive: "true", isAll: "true" })
+      .then((res) => {
+        if (!mounted) return;
+        setTeamsList(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (mounted) setTeamsList([]);
+      })
+      .finally(() => {
+        if (mounted) setLoadingTeams(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [open, activeTab]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -1442,6 +1481,50 @@ export default function AssignCoordinatorModal({
               </span>
             )}
           </button>
+
+          {/* TAB 3: STAFF TEAMS */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("teams")}
+            style={{
+              flex: 1,
+              padding: "9px 16px",
+              fontSize: "13px",
+              fontWeight: activeTab === "teams" ? "700" : "600",
+              color: activeTab === "teams" ? "#0284c7" : "#475569",
+              backgroundColor:
+                activeTab === "teams" ? "#ffffff" : "transparent",
+              borderRadius: "8px",
+              border: "none",
+              cursor: "pointer",
+              boxShadow:
+                activeTab === "teams"
+                  ? "0 2px 5px rgba(0,0,0,0.08)"
+                  : "none",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              transition: "all 0.15s ease",
+            }}
+          >
+            <i className="fa-solid fa-people-group" style={{ fontSize: "14px" }}></i>
+            <span>Teams</span>
+            {assignedTeams.length > 0 && (
+              <span
+                style={{
+                  fontSize: "10px",
+                  fontWeight: "700",
+                  backgroundColor: "#dcfce7",
+                  color: "#15803d",
+                  padding: "2px 7px",
+                  borderRadius: "10px",
+                }}
+              >
+                {assignedTeams.length} Assigned
+              </span>
+            )}
+          </button>
         </div>
 
         {/* ========================================================================= */}
@@ -2402,6 +2485,250 @@ export default function AssignCoordinatorModal({
           </div>
         )}
 
+        {/* ========================================================================= */}
+        {/* TAB 3 CONTENT: ASSIGN STAFF TEAMS */}
+        {/* ========================================================================= */}
+        {activeTab === "teams" && (
+          <div>
+            {assignedTeams.length > 0 && (
+              <div
+                style={{
+                  backgroundColor: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                  padding: "10px 12px",
+                  marginBottom: "12px",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: "700",
+                    color: "#0f172a",
+                    marginBottom: "8px",
+                  }}
+                >
+                  Assigned Teams ({assignedTeams.length})
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  {assignedTeams.map((t) => {
+                    const tid = String(t.teamId || t._id || "");
+                    return (
+                      <div
+                        key={tid}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          backgroundColor: "#ffffff",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "6px",
+                          padding: "7px 10px",
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: "12.5px", fontWeight: "700", color: "#0f172a" }}>
+                            {t.teamName || "Team"}
+                          </div>
+                          {t.notes && (
+                            <div style={{ fontSize: "11px", color: "#64748b" }}>
+                              {t.notes}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={Boolean(unassigningTeamId) || submitting}
+                          onClick={async () => {
+                            if (!targetId || !tid) return;
+                            setUnassigningTeamId(tid);
+                            try {
+                              const res = isEnquiry
+                                ? await unassignEnquiryTeam(targetId, tid)
+                                : await unassignPatientTeam(targetId, tid);
+                              const nextTeams = Array.isArray(res?.data)
+                                ? res.data
+                                : assignedTeams.filter(
+                                    (item) => String(item.teamId || item._id) !== tid,
+                                  );
+                              setAssignedTeams(nextTeams);
+                              if (onSuccess) {
+                                onSuccess({
+                                  assignedTeams: nextTeams,
+                                  assignedStaff: assignedTeam,
+                                  isTeamAction: true,
+                                });
+                              }
+                            } catch (err) {
+                              Swal.fire(
+                                "Error",
+                                err?.response?.data?.message ||
+                                  err?.message ||
+                                  "Failed to unassign team",
+                                "error",
+                              );
+                            } finally {
+                              setUnassigningTeamId(null);
+                            }
+                          }}
+                          style={{
+                            border: "1px solid #fecaca",
+                            backgroundColor: "#fef2f2",
+                            color: "#dc2626",
+                            borderRadius: "6px",
+                            padding: "3px 10px",
+                            fontSize: "11px",
+                            fontWeight: "600",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {unassigningTeamId === tid ? "Removing..." : "Unassign"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <TextField
+              size="small"
+              fullWidth
+              placeholder="Search staff teams by name or member..."
+              value={teamSearch}
+              onChange={(e) => setTeamSearch(e.target.value)}
+              style={{ marginBottom: "10px", backgroundColor: "#ffffff" }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <i className="fa-solid fa-magnifying-glass" style={{ color: "#94a3b8", fontSize: "12px" }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <div
+              style={{
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                maxHeight: "260px",
+                overflowY: "auto",
+                backgroundColor: "#ffffff",
+              }}
+            >
+              {loadingTeams ? (
+                <div style={{ textAlign: "center", padding: "24px" }}>
+                  <CircularProgress size={22} />
+                </div>
+              ) : (
+                (() => {
+                  const q = teamSearch.trim().toLowerCase();
+                  const assignedSet = new Set(
+                    assignedTeams.map((t) => String(t.teamId || t._id)),
+                  );
+                  const filtered = teamsList.filter((t) => {
+                    if (!q) return true;
+                    return (
+                      String(t.teamName || "").toLowerCase().includes(q) ||
+                      String(t.description || "").toLowerCase().includes(q) ||
+                      (t.members || []).some((m) =>
+                        String(m.name || "").toLowerCase().includes(q),
+                      )
+                    );
+                  });
+                  if (filtered.length === 0) {
+                    return (
+                      <div style={{ textAlign: "center", padding: "24px", fontSize: "12.5px", color: "#64748b" }}>
+                        No active staff teams found.
+                      </div>
+                    );
+                  }
+                  return filtered.map((t) => {
+                    const tid = String(t._id);
+                    const alreadyAssigned = assignedSet.has(tid);
+                    const checked = Boolean(selectedTeamIdsMap[tid]);
+                    return (
+                      <div
+                        key={tid}
+                        onClick={() => {
+                          if (alreadyAssigned) return;
+                          setSelectedTeamIdsMap((prev) => {
+                            const next = { ...prev };
+                            if (next[tid]) delete next[tid];
+                            else next[tid] = true;
+                            return next;
+                          });
+                        }}
+                        style={{
+                          padding: "10px 12px",
+                          borderBottom: "1px solid #f1f5f9",
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: "10px",
+                          cursor: alreadyAssigned ? "not-allowed" : "pointer",
+                          backgroundColor: checked ? "#f0f9ff" : "#ffffff",
+                          opacity: alreadyAssigned ? 0.6 : 1,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={alreadyAssigned || checked}
+                          disabled={alreadyAssigned}
+                          onChange={() => {}}
+                          style={{ marginTop: "3px" }}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <span style={{ fontSize: "13px", fontWeight: "700", color: "#0f172a" }}>
+                              {t.teamName}
+                            </span>
+                            {alreadyAssigned && (
+                              <span
+                                style={{
+                                  fontSize: "10px",
+                                  fontWeight: "700",
+                                  backgroundColor: "#dcfce7",
+                                  color: "#15803d",
+                                  padding: "1px 6px",
+                                  borderRadius: "8px",
+                                }}
+                              >
+                                Already Assigned
+                              </span>
+                            )}
+                          </div>
+                          {t.description && (
+                            <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>
+                              {t.description}
+                            </div>
+                          )}
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "5px" }}>
+                            {(t.members || []).map((m) => (
+                              <span
+                                key={m.userId}
+                                style={{
+                                  fontSize: "10.5px",
+                                  backgroundColor: "#f1f5f9",
+                                  color: "#334155",
+                                  padding: "1px 6px",
+                                  borderRadius: "6px",
+                                }}
+                              >
+                                {m.isLead ? "★ " : ""}
+                                {m.name} ({m.role})
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()
+              )}
+            </div>
+          </div>
+        )}
+
         {/* SHARED ASSIGNMENT NOTES INPUT */}
         <div style={{ marginTop: "6px" }}>
           <TextField
@@ -2653,6 +2980,76 @@ export default function AssignCoordinatorModal({
                 )}
               </Button>
             )}
+          </div>
+        )}
+        {/* TAB 3 FOOTER: ASSIGN TEAMS BUTTON */}
+        {activeTab === "teams" && (
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <Button
+              disabled={
+                submitting ||
+                Boolean(unassigningTeamId) ||
+                Object.keys(selectedTeamIdsMap).length === 0
+              }
+              onClick={async () => {
+                const teamIds = Object.keys(selectedTeamIdsMap);
+                if (!targetId || teamIds.length === 0) return;
+                setSubmitting(true);
+                try {
+                  const res = isEnquiry
+                    ? await assignEnquiryTeam(targetId, {
+                        teamIds,
+                        notes: assignmentNotes.trim(),
+                      })
+                    : await assignPatientTeam(targetId, {
+                        teamIds,
+                        notes: assignmentNotes.trim(),
+                      });
+                  const nextTeams = Array.isArray(res?.data) ? res.data : assignedTeams;
+                  setAssignedTeams(nextTeams);
+                  setSelectedTeamIdsMap({});
+                  if (onSuccess) {
+                    onSuccess({
+                      assignedTeams: nextTeams,
+                      assignedStaff: assignedTeam,
+                      isTeamAction: true,
+                    });
+                  }
+                  Swal.fire({
+                    icon: "success",
+                    title: "Team(s) Assigned",
+                    text: res?.message || "Assigned successfully",
+                    timer: 1800,
+                    showConfirmButton: false,
+                  });
+                  onClose();
+                } catch (err) {
+                  Swal.fire(
+                    "Error",
+                    err?.response?.data?.message ||
+                      err?.message ||
+                      "Failed to assign team(s)",
+                    "error",
+                  );
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              variant="contained"
+              style={{
+                backgroundColor: "#0ba6df",
+                color: "#ffffff",
+                borderRadius: "6px",
+                padding: "5px 18px",
+                fontSize: "12.5px",
+                fontWeight: "600",
+                textTransform: "none",
+              }}
+            >
+              {submitting
+                ? "Assigning..."
+                : `Assign Team(s) (${Object.keys(selectedTeamIdsMap).length}) & Close`}
+            </Button>
           </div>
         )}
       </DialogActions>

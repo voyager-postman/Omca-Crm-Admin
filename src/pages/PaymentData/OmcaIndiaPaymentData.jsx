@@ -605,7 +605,12 @@ export default function OmcaIndiaPaymentData({
                           {formatAmount(row.total_billing)}
                         </TableCell>
                         <TableCell align="right" sx={{ fontSize: "12.5px", fontWeight: 600, color: "#15803d" }}>
-                          {formatAmount(row.payments_received)}
+                          <div>{formatAmount(row.payments_received)}</div>
+                          {Number(row.pending_approval_amount) > 0 && (
+                            <div className="text-warning" style={{ fontSize: "10.5px", fontWeight: 600 }}>
+                              Pending: {formatAmount(row.pending_approval_amount)}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell align="right" sx={{ fontSize: "12.5px", fontWeight: 600, color: "#dc2626" }}>
                           {formatAmount(row.dues_pending)}

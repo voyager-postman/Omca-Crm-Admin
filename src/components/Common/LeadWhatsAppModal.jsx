@@ -49,6 +49,8 @@ export default function LeadWhatsAppModal({
   lead,
   source = "facebook", // "facebook" | "campaign" | "chatbot"
   onSent,
+  onCustomSubmit,
+  skipHistory = false,
 }) {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
@@ -68,7 +70,7 @@ export default function LeadWhatsAppModal({
       setPhone(resolveLeadPhone(lead));
       setMessage("");
       setHistory([]);
-      if (leadId) {
+      if (leadId && !skipHistory && !onCustomSubmit) {
         setHistoryLoading(true);
         fetchLeadWhatsAppMessages({ source, leadId, limit: 10 })
           .then((res) => {
@@ -80,20 +82,46 @@ export default function LeadWhatsAppModal({
           .finally(() => setHistoryLoading(false));
       }
     }
-  }, [open, lead, source, leadId]);
+  }, [open, lead, source, leadId, skipHistory, onCustomSubmit]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!leadId) {
-      toast.error("Lead ID is missing");
-      return;
-    }
     if (!message.trim()) {
       toast.warning("Please enter a WhatsApp message");
       return;
     }
     if (!phone.trim()) {
       toast.warning("WhatsApp phone number is required");
+      return;
+    }
+
+    if (onCustomSubmit) {
+      setSending(true);
+      try {
+        const res = await onCustomSubmit({
+          phone: phone.trim(),
+          message: message.trim(),
+          lead,
+        });
+        if (res !== false) {
+          if (onSent) onSent(res);
+          if (onClose) onClose();
+        }
+      } catch (err) {
+        toast.error(
+          err?.response?.data?.message ||
+            err?.response?.data?.error ||
+            err?.message ||
+            "Failed to send WhatsApp message"
+        );
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    if (!leadId) {
+      toast.error("Lead ID is missing");
       return;
     }
 

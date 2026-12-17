@@ -38,6 +38,7 @@ import {
 } from "../../services/paymentDataApi";
 import PaymentDataCharts from "./PaymentDataCharts";
 import OmcaIndiaPaymentData from "./OmcaIndiaPaymentData";
+import DailyPaymentsTab from "./DailyPaymentsTab";
 
 const autocompleteSx = {
   "& .MuiInputBase-root": {
@@ -1234,6 +1235,7 @@ export default function PaymentData() {
   const navigate = useNavigate();
   const [activeDataset, setActiveDataset] = useState("hospital_pharmacy");
   const [omcaExportSignal, setOmcaExportSignal] = useState(0);
+  const [dailyExportSignal, setDailyExportSignal] = useState(0);
 
   // Dropdown options
   const [dropdownOptions, setDropdownOptions] = useState({
@@ -2257,6 +2259,10 @@ export default function PaymentData() {
       setOmcaExportSignal((s) => s + 1);
       return;
     }
+    if (activeDataset === "daily_payments") {
+      setDailyExportSignal((s) => s + 1);
+      return;
+    }
     try {
       setExporting(true);
       const queryParams = {
@@ -2645,6 +2651,19 @@ export default function PaymentData() {
                 <i className="fa fa-building-o me-2" />
                 OMCA India (Guest House, Services, Food, Physio)
               </button>
+              <button
+                type="button"
+                className={`btn btn-sm px-3 py-2 fw-semibold ${
+                  activeDataset === "daily_payments"
+                    ? "btn-primary shadow-sm"
+                    : "btn-light text-secondary border-0 bg-transparent"
+                }`}
+                style={{ borderRadius: "8px", fontSize: "13px" }}
+                onClick={() => setActiveDataset("daily_payments")}
+              >
+                <i className="fa fa-calendar-check-o me-2" />
+                Daily Payments
+              </button>
             </div>
           </div>
 
@@ -2653,6 +2672,13 @@ export default function PaymentData() {
               <OmcaIndiaPaymentData
                 displayMode={displayMode}
                 exportSignal={omcaExportSignal}
+              />
+            </div>
+          ) : activeDataset === "daily_payments" ? (
+            <div className="col-md-12 mb-4">
+              <DailyPaymentsTab
+                displayMode={displayMode}
+                exportSignal={dailyExportSignal}
               />
             </div>
           ) : (

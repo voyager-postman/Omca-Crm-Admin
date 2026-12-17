@@ -116,6 +116,7 @@ import {
   getAssignedCoordinator,
   getAssignedStaffList,
 } from "../services/coordinatorApi";
+import { getAssignedTeamsList } from "../services/staffTeamsApi";
 
 const SOS_LIST_POLL_MS = 10000;
 
@@ -2888,6 +2889,7 @@ export default function Inquiry() {
       enq_email: item.email,
       assignedCoordinator: item.assignedCoordinator || item.raw?.assignedCoordinator || null,
       assignedStaff: item.assignedStaff || item.raw?.assignedStaff || [],
+      assignedTeams: item.assignedTeams || item.raw?.assignedTeams || [],
     }));
   };
   const setHospitalFunction = async () => {
@@ -4929,11 +4931,12 @@ export default function Inquiry() {
                                         {(() => {
                                           const coord = getAssignedCoordinator(info);
                                           const staffList = getAssignedStaffList(info);
+                                          const teamsList = getAssignedTeamsList(info);
                                           const otherStaff = staffList.filter(
                                             (s) => String(s.role || "").toLowerCase() !== "coordinator"
                                           );
 
-                                          if (!coord?.name && otherStaff.length === 0) return null;
+                                          if (!coord?.name && otherStaff.length === 0 && teamsList.length === 0) return null;
 
                                           return (
                                             <div
@@ -4984,6 +4987,27 @@ export default function Inquiry() {
                                                   +{otherStaff.length} Staff
                                                 </span>
                                               )}
+                                              {teamsList.map((tm) => (
+                                                <span
+                                                  key={tm.teamId || tm.teamName}
+                                                  className="badge"
+                                                  style={{
+                                                    backgroundColor: "#ede9fe",
+                                                    color: "#5b21b6",
+                                                    border: "1px solid #ddd6fe",
+                                                    fontSize: "10px",
+                                                    fontWeight: 600,
+                                                    padding: "2px 5px",
+                                                    borderRadius: "4px",
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    gap: "3px",
+                                                  }}
+                                                >
+                                                  <i className="fa-solid fa-people-group"></i>
+                                                  {truncateCellText(tm.teamName, 14)}
+                                                </span>
+                                              ))}
                                             </div>
                                           );
                                         })()}
