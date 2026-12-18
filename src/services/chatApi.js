@@ -538,6 +538,29 @@ export const markChatReadRest = async (chatId, userId = crmUserId()) => {
   return unwrap(response) || response.data;
 };
 
+/** GET /chat/group/:chatId/attendants (fallback: GET /chat/group/attendants?chatId=...) */
+export const fetchGroupAttendants = async (chatId) => {
+  if (!chatId) return [];
+  const encoded = encodeURIComponent(chatId);
+  try {
+    const response = await axios.get(`${baseurl}chat/group/${encoded}/attendants`, {
+      headers: authHeaders(),
+    });
+    const list = response?.data?.data ?? unwrap(response);
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    if (err?.response?.status === 404) {
+      const response = await axios.get(`${baseurl}chat/group/attendants`, {
+        params: { chatId },
+        headers: authHeaders(),
+      });
+      const list = response?.data?.data ?? unwrap(response);
+      return Array.isArray(list) ? list : [];
+    }
+    throw err;
+  }
+};
+
 /** POST /chat/group/add-member */
 export const addGroupMembers = async ({
   chatId,

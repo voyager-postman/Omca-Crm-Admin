@@ -702,12 +702,12 @@
 .crm-chat-composer {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-end;
   max-width: 100%;
   margin: 0;
-  padding: 4px 6px 4px 8px;
+  padding: 5px 6px 5px 8px;
   border: 1px solid var(--chat-border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--chat-surface);
   box-shadow: inset 0 1px 2px rgba(30, 42, 59, 0.03);
 }
@@ -778,19 +778,27 @@
   }
 }
 
-.crm-chat-composer input {
+.crm-chat-composer input,
+.crm-chat-composer textarea {
   flex: 1;
   border: 0;
-  border-radius: 999px;
+  border-radius: 12px;
   padding: 8px 12px;
   outline: none;
   font-size: 14px;
+  line-height: 1.45;
   background: transparent;
   color: var(--chat-text);
   min-width: 0;
+  resize: none;
+  max-height: 120px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
-.crm-chat-composer input:focus {
+.crm-chat-composer input:focus,
+.crm-chat-composer textarea:focus {
   box-shadow: none;
 }
 
@@ -2018,7 +2026,8 @@
   }
 
   /* Composer input */
-  .crm-chat-composer input {
+  .crm-chat-composer input,
+  .crm-chat-composer textarea {
     font-size: 13.5px;
     padding: 6px 8px;
   }
@@ -2101,6 +2110,7 @@
 .crm-chat-bubble p,
 .crm-chat-preview,
 .crm-chat-composer input,
+.crm-chat-composer textarea,
 .crm-chat-list-top strong,
 .crm-chat-thread-user h5,
 .crm-chat-candidate-name {

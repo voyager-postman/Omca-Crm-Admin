@@ -154,7 +154,7 @@ const tawfickSignaturePath = "/assets/img/tawfick-signature.png";
 const ALLOWED_PDF_TYPES = ["Foundation", "Private"];
 const DEFAULT_PDF_SIGNATORY = "Zaheerah Peerbacus";
 const DEFAULT_PDF_DESIGNATION = "Medical Coordinator";
-const FOUNDATION_PDF_SIGNATORY = "Mr. Tawfick Mohammad Dilloo";
+const FOUNDATION_PDF_SIGNATORY = "Mr. Tawfick Dilloo";
 const FOUNDATION_PDF_DESIGNATION = "The Protector";
 const FOUNDATION_PDF_ORGANIZATION = "Overseas Medical Care Assistance Foundation";
 
@@ -19893,7 +19893,9 @@ function PatientDetail() {
                         </div>
                         <div className="col-md-4">
                           <label className="form-label small fw-semibold text-secondary mb-1">
-                            Treating Physician
+                            {pdfType === "Foundation"
+                              ? "Treating Specialist"
+                              : "Treating Physician"}
                           </label>
                           <input
                             type="text"
@@ -20004,13 +20006,19 @@ function PatientDetail() {
                   <div className="d-flex flex-column gap-2">
                     {[
                       {
-                        title: "Medical Evaluation Cost",
+                        title:
+                          pdfType === "Foundation"
+                            ? "Estimated Cost of Evaluation"
+                            : "Medical Evaluation Cost",
                         labelName: "evaluation_cost_label",
                         priceName: "evaluation_cost",
                         pricePlaceholder: "e.g. 500 USD",
                       },
                       {
-                        title: "Surgery Cost",
+                        title:
+                          pdfType === "Foundation"
+                            ? "Estimated Cost of Surgery"
+                            : "Surgery Cost",
                         labelName: "surgery_cost_label",
                         priceName: "surgery_cost",
                         pricePlaceholder: "e.g. 4500 USD",
@@ -20034,7 +20042,8 @@ function PatientDetail() {
                         pricePlaceholder: "e.g. 500 USD",
                       },
                       {
-                        title: "Flight Ticket",
+                        title:
+                          pdfType === "Foundation" ? "Airfare*2" : "Flight Ticket",
                         labelName: "air_ticket_cost_label",
                         priceName: "air_ticket_cost",
                         pricePlaceholder: "e.g. 800 USD",
@@ -20133,36 +20142,45 @@ function PatientDetail() {
                       </div>
                     ))}
 
-                    <div className="mt-3 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
-                      <span className="fw-bold text-secondary" style={{ fontSize: "13px" }}>
-                        Auto-Calculated Total (used if Total Estimate Cost is blank):{" "}
-                        <span className="text-primary">
-                          {calculateTotalCost(pdfFormData, pdfType) || "-"}
-                        </span>
-                      </span>
-                      <div className="d-flex align-items-center gap-2">
-                        {pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== "" && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-primary py-0 px-2"
-                            style={{ fontSize: "11.5px" }}
-                            onClick={() =>
-                              setPdfFormData((prev) => ({
-                                ...prev,
-                                total_estimated_cost: "",
-                              }))
-                            }
-                          >
-                            Use Auto Total
-                          </button>
-                        )}
-                        <span className="fw-bold text-primary mb-0" style={{ fontSize: "14px" }}>
-                          {pdfFormData.total_estimated_cost && String(pdfFormData.total_estimated_cost).trim() !== ""
-                            ? `${pdfFormData.total_estimated_cost} (Custom)`
-                            : calculateTotalCost(pdfFormData, pdfType) || "-"}
-                        </span>
-                      </div>
-                    </div>
+                    {(() => {
+                      const hasCustomTotal = Boolean(
+                        pdfFormData.total_estimated_cost &&
+                          String(pdfFormData.total_estimated_cost).trim() !== "",
+                      );
+                      const displayedTotal = hasCustomTotal
+                        ? String(pdfFormData.total_estimated_cost).trim()
+                        : calculateTotalCost(pdfFormData, pdfType) || "-";
+                      return (
+                        <div className="mt-3 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                          <span className="fw-bold text-secondary" style={{ fontSize: "13px" }}>
+                            {hasCustomTotal
+                              ? "Total Estimate Cost:"
+                              : "Auto-Calculated Total (used if Total Estimate Cost is blank):"}{" "}
+                            <span className="text-primary">{displayedTotal}</span>
+                          </span>
+                          <div className="d-flex align-items-center gap-2">
+                            {hasCustomTotal && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-primary py-0 px-2"
+                                style={{ fontSize: "11.5px" }}
+                                onClick={() =>
+                                  setPdfFormData((prev) => ({
+                                    ...prev,
+                                    total_estimated_cost: "",
+                                  }))
+                                }
+                              >
+                                Use Auto Total
+                              </button>
+                            )}
+                            <span className="fw-bold text-primary mb-0" style={{ fontSize: "14px" }}>
+                              {hasCustomTotal ? `${displayedTotal} (Custom)` : displayedTotal}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

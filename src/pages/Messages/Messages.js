@@ -13,6 +13,7 @@ import {
   fetchChatMessages,
   fetchAllChatMessages,
   fetchChatUsers,
+  fetchGroupAttendants,
   fetchGroupMembersDetails,
   fetchPotentialMembers,
   fetchTaggableGroupMembers,
@@ -953,6 +954,7 @@ const normalizeMessage = (raw = {}, crmUserId) => {
     receiverRole,
     isRead,
     isGroup,
+    source: msg.source || null,
     mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
     whatsappDelivery: msg.whatsappDelivery || null,
     createdAt,
@@ -2977,12 +2979,59 @@ export default function Messages() {
     }
   };
 
-  // Load chat users for Group Details -> Add Members whenever section is open, search, or type filter changes
+  // Load chat users (or group patient attendants) for Group Details -> Add Members
   useEffect(() => {
     if (!isGroupInfoOpen || !isAddMemberSectionOpen) return;
     let active = true;
     setAddMemberLoading(true);
     setAddMemberPage(1);
+
+    if (addMemberType === "attendant") {
+      fetchGroupAttendants(activeChat?.chatId)
+        .then((list) => {
+          if (!active) return;
+          const q = String(addMemberSearch || "").trim().toLowerCase();
+          const mapped = (list || [])
+            .map((att) => ({
+              userId: String(att.userId),
+              attendantId: att.attendantId,
+              name: att.name || "Attendant",
+              role: att.role || "Attendant",
+              relation: att.relation || "",
+              phone: att.phone || "",
+              patientId: att.patientId || "",
+              db: att.db || "attendant",
+              userType: "attendant",
+              alreadyInGroup: Boolean(att.alreadyInGroup),
+            }))
+            .filter((att) => {
+              if (!q) return true;
+              return (
+                att.name.toLowerCase().includes(q) ||
+                att.relation.toLowerCase().includes(q) ||
+                att.phone.toLowerCase().includes(q) ||
+                att.patientId.toLowerCase().includes(q)
+              );
+            });
+          setAddMemberUsers(mapped);
+          setAddMemberHasMore(false);
+        })
+        .catch((err) => {
+          console.error("fetchGroupAttendants error:", err);
+          if (active) {
+            setAddMemberUsers([]);
+            setAddMemberHasMore(false);
+          }
+        })
+        .finally(() => {
+          if (active) setAddMemberLoading(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }
+
     const handler = setTimeout(() => {
       fetchChatUsers({
         search: addMemberSearch,
@@ -3012,7 +3061,7 @@ export default function Messages() {
       active = false;
       clearTimeout(handler);
     };
-  }, [isGroupInfoOpen, isAddMemberSectionOpen, addMemberSearch, addMemberType]);
+  }, [isGroupInfoOpen, isAddMemberSectionOpen, addMemberSearch, addMemberType, activeChat?.chatId]);
 
   const handleLoadMoreAddMembers = useCallback(async () => {
     if (addMemberLoading || addMemberLoadingMore || !addMemberHasMore) return;
@@ -3320,23 +3369,41 @@ export default function Messages() {
   };
 
   const handleComposerKeyDown = (e) => {
-    if (!mentionPopupOpen || mentionMembers.length === 0) return;
+    if (mentionPopupOpen && mentionMembers.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionActiveIdx((prev) => (prev + 1) % mentionMembers.length);
+        return;
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionActiveIdx(
+          (prev) => (prev - 1 + mentionMembers.length) % mentionMembers.length,
+        );
+        return;
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const chosen = mentionMembers[mentionActiveIdx] || mentionMembers[0];
+        if (chosen) handleSelectMentionMember(chosen);
+        return;
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setMentionPopupOpen(false);
+        return;
+      }
+    }
 
-    if (e.key === "ArrowDown") {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
-      setMentionActiveIdx((prev) => (prev + 1) % mentionMembers.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setMentionActiveIdx((prev) => (prev - 1 + mentionMembers.length) % mentionMembers.length);
-    } else if (e.key === "Enter" || e.key === "Tab") {
-      e.preventDefault();
-      const chosen = mentionMembers[mentionActiveIdx] || mentionMembers[0];
-      if (chosen) handleSelectMentionMember(chosen);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setMentionPopupOpen(false);
+      handleSend(e);
     }
   };
+
+  useEffect(() => {
+    const el = draftInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [draft]);
 
   const startEditMessage = (msg) => {
     if (!msg?._id || msg.isDeleted || !msg.mine) return;
@@ -3707,7 +3774,7 @@ export default function Messages() {
     }
   };
 
-  const handleForwardMessageToWhatsApp = async (msg) => {
+  const handleForwardMessageToWhatsApp = async (msg, targetUserIds = null) => {
     if (!msg?._id || String(msg._id).startsWith("local-")) return;
     if (sendingWhatsAppId) return;
     setSendingWhatsAppId(msg._id);
@@ -3716,6 +3783,9 @@ export default function Messages() {
         messageId: msg._id,
         userId: crmUserId,
         mode: "message",
+        ...(Array.isArray(targetUserIds) && targetUserIds.length > 0
+          ? { targetUserIds }
+          : {}),
       });
       if (res?.whatsappDelivery) {
         skipAutoScrollBottomRef.current = true;
@@ -5405,6 +5475,22 @@ export default function Messages() {
                                               </span>
                                             )}
                                             <time>{formatTime(msg.createdAt)}</time>
+                                            {!msg.isDeleted && msg.source === "whatsapp" && (
+                                              <span
+                                                className="badge ms-1"
+                                                style={{
+                                                  backgroundColor: "#dcfce7",
+                                                  color: "#15803d",
+                                                  fontSize: "9.5px",
+                                                  fontWeight: 600,
+                                                  padding: "2px 5px",
+                                                }}
+                                                title="Received via WhatsApp"
+                                              >
+                                                <i className="fab fa-whatsapp me-1" />
+                                                via WhatsApp
+                                              </span>
+                                            )}
                                             {!msg.isDeleted && <MessageTicks msg={msg} />}
                                             {!msg.isDeleted && msg.whatsappDelivery?.sent && (
                                               <span
@@ -5493,25 +5579,59 @@ export default function Messages() {
                                                 </button>
                                               )}
                                               {msg.mine && (
-                                                <button
-                                                  type="button"
-                                                  className="crm-chat-msg-menu-item"
-                                                  disabled={sendingWhatsAppId === msg._id}
-                                                  onClick={() => {
-                                                    setOpenMenuMessageId(null);
-                                                    handleForwardMessageToWhatsApp(msg);
-                                                  }}
-                                                >
-                                                  <i
-                                                    className="fab fa-whatsapp"
-                                                    style={{ color: "#25d366" }}
-                                                  />
-                                                  <span>
-                                                    {msg.whatsappDelivery?.sent
-                                                      ? "Resend on WhatsApp"
-                                                      : "Send on WhatsApp"}
-                                                  </span>
-                                                </button>
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    className="crm-chat-msg-menu-item"
+                                                    disabled={sendingWhatsAppId === msg._id}
+                                                    onClick={() => {
+                                                      setOpenMenuMessageId(null);
+                                                      handleForwardMessageToWhatsApp(msg);
+                                                    }}
+                                                  >
+                                                    <i
+                                                      className="fab fa-whatsapp"
+                                                      style={{ color: "#25d366" }}
+                                                    />
+                                                    <span>
+                                                      {msg.whatsappDelivery?.sent
+                                                        ? "Resend on WhatsApp"
+                                                        : "Send on WhatsApp"}
+                                                    </span>
+                                                  </button>
+                                                  {activeChat?.isGroup &&
+                                                    Array.isArray(activeChat.members) &&
+                                                    activeChat.members
+                                                      .filter(
+                                                        (p) =>
+                                                          String(p.role || "").toLowerCase() === "attendant" ||
+                                                          String(p.userId || p.id || "").startsWith("ATT-"),
+                                                      )
+                                                      .map((att) => {
+                                                        const attUid = String(att.userId || att.id || "");
+                                                        if (!attUid) return null;
+                                                        return (
+                                                          <button
+                                                            key={`wa-att-${attUid}`}
+                                                            type="button"
+                                                            className="crm-chat-msg-menu-item"
+                                                            disabled={sendingWhatsAppId === msg._id}
+                                                            onClick={() => {
+                                                              setOpenMenuMessageId(null);
+                                                              handleForwardMessageToWhatsApp(msg, [attUid]);
+                                                            }}
+                                                          >
+                                                            <i
+                                                              className="fab fa-whatsapp"
+                                                              style={{ color: "#128c7e" }}
+                                                            />
+                                                            <span>
+                                                              WhatsApp: {att.name || "Attendant"}
+                                                            </span>
+                                                          </button>
+                                                        );
+                                                      })}
+                                                </>
                                               )}
                                               {msg.message && (
                                                 <button
@@ -5716,9 +5836,9 @@ export default function Messages() {
                           <i className="fa fa-smile" />
                         </button>
 
-                        <input
+                        <textarea
                           ref={draftInputRef}
-                          type="text"
+                          rows={1}
                           placeholder={
                             attachmentFiles.length > 0
                               ? "Add a caption (optional)…"
@@ -6168,6 +6288,14 @@ export default function Messages() {
                       >
                         Patients
                       </button>
+                      <button
+                        type="button"
+                        className={`crm-user-filter-tab ${addMemberType === "attendant" ? "active" : ""
+                          }`}
+                        onClick={() => setAddMemberType("attendant")}
+                      >
+                        Attendants
+                      </button>
                     </div>
                     <div className="mb-2">
                       <input
@@ -6190,6 +6318,9 @@ export default function Messages() {
                         </div>
                       ) : (() => {
                         const availableAddMembers = (addMemberUsers || []).filter((cand) => {
+                          if (addMemberType === "attendant") {
+                            return true;
+                          }
                           const isAlreadyMember = activeChat.memberIds?.includes(String(cand.userId));
                           if (isAlreadyMember) return false;
                           if (addMemberType !== "all" && cand.userType && cand.userType !== addMemberType) {
@@ -6200,13 +6331,20 @@ export default function Messages() {
                         if (availableAddMembers.length === 0) {
                           return (
                             <div className="text-muted text-center py-2" style={{ fontSize: "12px" }}>
-                              {addMemberSearch ? "No matching users found" : "No users available to add"}
+                              {addMemberSearch
+                                ? "No matching users found"
+                                : addMemberType === "attendant"
+                                  ? "No attendants found for this group's patient"
+                                  : "No users available to add"}
                             </div>
                           );
                         }
                         return (
                           <>
                             {availableAddMembers.map((cand) => {
+                              const alreadyAdded =
+                                Boolean(cand.alreadyInGroup) ||
+                                activeChat.memberIds?.includes(String(cand.userId));
                               const isSelected = addMemberSelectedIds.includes(
                                 String(cand.userId),
                               );
@@ -6214,8 +6352,12 @@ export default function Messages() {
                                 <div
                                   key={cand.userId}
                                   className="d-flex align-items-center gap-2 p-1 border-bottom"
-                                  style={{ cursor: "pointer" }}
+                                  style={{
+                                    cursor: alreadyAdded ? "not-allowed" : "pointer",
+                                    opacity: alreadyAdded ? 0.65 : 1,
+                                  }}
                                   onClick={() => {
+                                    if (alreadyAdded) return;
                                     setAddMemberError("");
                                     setAddMemberSelectedIds((prev) =>
                                       prev.includes(String(cand.userId))
@@ -6226,7 +6368,8 @@ export default function Messages() {
                                 >
                                   <input
                                     type="checkbox"
-                                    checked={isSelected}
+                                    checked={alreadyAdded || isSelected}
+                                    disabled={alreadyAdded}
                                     readOnly
                                   />
                                   <ChatAvatar name={cand.name} src={cand.image} />
@@ -6235,6 +6378,22 @@ export default function Messages() {
                                       <span style={{ fontSize: "12px", fontWeight: "bold" }}>
                                         {cand.name}
                                       </span>
+                                      {cand.relation && (
+                                        <span
+                                          className="badge bg-info-subtle text-dark border"
+                                          style={{ fontSize: "9.5px" }}
+                                        >
+                                          {cand.relation}
+                                        </span>
+                                      )}
+                                      {alreadyAdded && (
+                                        <span
+                                          className="badge bg-success-subtle text-success border"
+                                          style={{ fontSize: "9.5px" }}
+                                        >
+                                          Added
+                                        </span>
+                                      )}
                                       {cand.role &&
                                         String(cand.role).toLowerCase() !==
                                         String(cand.userType || "").toLowerCase() && (

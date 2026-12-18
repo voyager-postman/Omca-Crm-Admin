@@ -36,11 +36,17 @@ export default function TreatmentPlanLetterTemplate({
 
   const costRows = [
     pdfFormData.evaluation_cost && {
-      label: withCostLabel("Medical evaluation cost", pdfFormData.evaluation_cost_label),
+      label: withCostLabel(
+        isFoundation ? "Estimated Cost of Evaluation" : "Medical evaluation cost",
+        pdfFormData.evaluation_cost_label,
+      ),
       value: pdfFormData.evaluation_cost,
     },
     pdfFormData.surgery_cost && {
-      label: withCostLabel("Surgery cost", pdfFormData.surgery_cost_label),
+      label: withCostLabel(
+        isFoundation ? "Estimated Cost of Surgery" : "Surgery cost",
+        pdfFormData.surgery_cost_label,
+      ),
       value: pdfFormData.surgery_cost,
     },
     pdfFormData.treatment_cost && {
@@ -70,7 +76,10 @@ export default function TreatmentPlanLetterTemplate({
       value: pdfFormData.guesthouse_cost,
     },
     pdfFormData.air_ticket_cost && {
-      label: withCostLabel("Flight Ticket", pdfFormData.air_ticket_cost_label),
+      label: withCostLabel(
+        isFoundation ? "Airfare*2" : "Flight Ticket",
+        pdfFormData.air_ticket_cost_label,
+      ),
       value: pdfFormData.air_ticket_cost,
     },
     pdfFormData.stretcher_cost && {
@@ -322,9 +331,15 @@ export default function TreatmentPlanLetterTemplate({
         {/* CARD 1: PATIENT AND TREATMENT DETAILS */}
         {(() => {
           const detailRows = [
-            { label: "Patient diagnosis:", value: pdfFormData.diagnosis },
+            {
+              label: isFoundation ? "Diagnosis:" : "Patient diagnosis:",
+              value: pdfFormData.diagnosis,
+            },
             { label: "Treatment / Surgery:", value: pdfFormData.treatment_surgery },
-            { label: "Treating physician:", value: pdfFormData.treating_doctor },
+            {
+              label: isFoundation ? "Treating specialist:" : "Treating physician:",
+              value: pdfFormData.treating_doctor,
+            },
             { label: "Length of hospitalization:", value: pdfFormData.hospital_stay_duration },
             { label: "Length of stay in India:", value: pdfFormData.india_stay_duration },
           ].filter((r) => {
@@ -605,7 +620,9 @@ export default function TreatmentPlanLetterTemplate({
           }}
         >
           <div>
-            <div style={{ marginBottom: "4px" }}>Yours sincerely,</div>
+            <div style={{ marginBottom: "4px" }}>
+              {isFoundation ? "Sincerely," : "Yours sincerely,"}
+            </div>
             {shouldShowSignature ? (
               signatureSrc ? (
                 <div style={{ height: "42px", display: "flex", alignItems: "flex-end", marginBottom: "2px" }}>
@@ -633,14 +650,34 @@ export default function TreatmentPlanLetterTemplate({
                 ? pdfFormData.signatory_name || defaultSignatory
                 : "(For) Mr. Tasleem Dilloo (RN, BSN)"}
             </div>
-            <div style={{ color: "#334155", fontSize: "10.5px" }}>
-              Certified Medical Travel Professional (CMTP)
-            </div>
-            <div style={{ color: "#334155", fontSize: "10.5px" }}>
+            {!isFoundation && (
+              <div style={{ color: "#334155", fontSize: "10.5px" }}>
+                Certified Medical Travel Professional (CMTP)
+              </div>
+            )}
+            <div
+              style={{
+                color: "#334155",
+                fontSize: "10.5px",
+                ...(isFoundation
+                  ? {
+                      borderTop: "1px solid #94a3b8",
+                      paddingTop: "3px",
+                      marginTop: "6px",
+                      minWidth: "240px",
+                    }
+                  : {}),
+              }}
+            >
               {isFoundation
                 ? pdfFormData.designation || defaultDesignation
                 : "Chief Executive Officer (CEO OMCA)"}
             </div>
+            {isFoundation && (
+              <div style={{ color: "#334155", fontSize: "10.5px" }}>
+                Overseas Medical Care Assistance Foundation
+              </div>
+            )}
           </div>
 
           {shouldShowSignature && stampSrc && !(isFoundation && hasLetterhead) && (

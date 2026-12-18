@@ -15,6 +15,8 @@ import {
   OMCAF_CONTRIBUTION_METHODS,
   OMCAF_CONTRIBUTION_FREQUENCIES,
   OMCAF_KYC_OPTIONS,
+  OMCAF_SOURCE_OPTIONS,
+  syncOmcafWpOrders,
   fetchOmcafDashboard,
   fetchOmcafApplications,
   fetchOmcafApplicationDetail,
@@ -150,12 +152,15 @@ export default function OmcafMembers() {
   // Dashboard state
   const [dashboard, setDashboard] = useState(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [syncingWp, setSyncingWp] = useState(false);
 
   // List & Filters state
   const [applications, setApplications] = useState([]);
   const [listLoading, setListLoading] = useState(false);
   const [countsByStatus, setCountsByStatus] = useState({});
+  const [countsBySource, setCountsBySource] = useState({});
   const [allowedStatuses, setAllowedStatuses] = useState(OMCAF_WORKFLOW_STATUSES);
+  const [allowedSources, setAllowedSources] = useState(OMCAF_SOURCE_OPTIONS);
   const [packagesList, setPackagesList] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -165,6 +170,8 @@ export default function OmcafMembers() {
   });
 
   const [filters, setFilters] = useState({
+    source: "all",
+    wp_status: "all",
     search: "",
     workflow_status: "all",
     package_id: "all",
@@ -311,8 +318,28 @@ export default function OmcafMembers() {
           : [];
       setApplications(rows);
       if (res?.counts_by_status) setCountsByStatus(res.counts_by_status);
+      if (res?.counts_by_source) setCountsBySource(res.counts_by_source);
       if (Array.isArray(res?.allowed_statuses) && res.allowed_statuses.length) {
         setAllowedStatuses(res.allowed_statuses);
+      }
+      if (Array.isArray(res?.allowed_sources) && res.allowed_sources.length) {
+        const mappedSources = [
+          { value: "all", label: "All Sources" },
+          ...res.allowed_sources.map((s) =>
+            typeof s === "object" && s !== null
+              ? { value: s.value || s.key, label: s.label || formatLabel(s.value || s.key) }
+              : {
+                  value: s,
+                  label:
+                    s === "wp_foundation"
+                      ? "WP Foundation Checkout"
+                      : s === "omcaf_form"
+                        ? "OMCAF Membership Form"
+                        : formatLabel(s),
+                },
+          ),
+        ];
+        setAllowedSources(mappedSources);
       }
       if (Array.isArray(res?.packages_list) && res.packages_list.length) {
         setPackagesList(res.packages_list);
@@ -722,6 +749,8 @@ export default function OmcafMembers() {
 
   const resetFilters = () => {
     setFilters({
+      source: "all",
+      wp_status: "all",
       search: "",
       workflow_status: "all",
       package_id: "all",
@@ -734,6 +763,29 @@ export default function OmcafMembers() {
       per_page: 20,
       page: 1,
     });
+  };
+
+  const handleSyncWpOrders = async () => {
+    if (syncingWp) return;
+    setSyncingWp(true);
+    try {
+      const res = await syncOmcafWpOrders(500);
+      const sum = res?.summary || {};
+      const detailText =
+        sum.total_fetched !== undefined
+          ? `Fetched ${sum.total_fetched}: ${sum.inserted ?? 0} inserted, ${sum.status_updated ?? 0} updated, ${sum.unchanged ?? 0} unchanged`
+          : res?.message || "WordPress Foundation Membership orders synced.";
+      toast.success(detailText);
+      refreshAll();
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to sync WordPress Foundation orders",
+      );
+    } finally {
+      setSyncingWp(false);
+    }
   };
 
   return (
@@ -749,6 +801,15 @@ export default function OmcafMembers() {
           </p>
         </div>
         <div className="omcaf-header-actions">
+          <button
+            type="button"
+            className="btn btn-outline-dark btn-sm"
+            onClick={handleSyncWpOrders}
+            disabled={syncingWp}
+          >
+            <i className={`fa fa-refresh me-1 ${syncingWp ? "fa-spin" : ""}`} />
+            {syncingWp ? "Syncing WP..." : "Sync WP Foundation Orders"}
+          </button>
           <button
             type="button"
             className="btn btn-success btn-sm"
@@ -811,6 +872,9 @@ export default function OmcafMembers() {
         <div className="omcaf-stat-card">
           <span className="omcaf-stat-label">Total Registered</span>
           <span className="omcaf-stat-value">{stats.total_registered ?? 0}</span>
+          <span className="omcaf-stat-sub">
+            Form: {stats.total_omcaf_form ?? 0} · WP: {stats.total_wp_foundation ?? 0}
+          </span>
           <span className="omcaf-stat-sub">
             Monthly: {stats.monthly_contributors ?? 0} · Annual: {stats.annual_contributors ?? 0}
           </span>
@@ -893,6 +957,27 @@ export default function OmcafMembers() {
       {/* Filters */}
       <div className="omcaf-filters-card">
         <div className="omcaf-filters-grid">
+          <div className="omcaf-filter-group">
+            <label>Source</label>
+            <select
+              className="form-select form-select-sm"
+              value={filters.source}
+              onChange={(e) => updateFilter("source", e.target.value)}
+            >
+              {allowedSources.map((src) => {
+                const cnt =
+                  src.value !== "all" && countsBySource?.[src.value] !== undefined
+                    ? ` (${countsBySource[src.value]})`
+                    : "";
+                return (
+                  <option key={src.value} value={src.value}>
+                    {src.label}
+                    {cnt}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
           <div className="omcaf-filter-group">
             <label>Search</label>
             <input
@@ -1059,6 +1144,30 @@ export default function OmcafMembers() {
                         <div className="fw-semibold text-primary">
                           {item.application_no || `#${item.id}`}
                         </div>
+                        <div className="mt-1">
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor:
+                                item.source === "wp_foundation" ? "#ede9fe" : "#e0f2fe",
+                              color:
+                                item.source === "wp_foundation" ? "#5b21b6" : "#0369a1",
+                              fontSize: "10px",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {item.source_label ||
+                              (item.source === "wp_foundation"
+                                ? "WP Foundation Checkout"
+                                : "OMCAF Membership Form")}
+                          </span>
+                        </div>
+                        {item.wp_order_id && (
+                          <div className="small text-muted">
+                            WP #{item.wp_order_id}
+                            {item.wp_status ? ` · ${formatLabel(item.wp_status)}` : ""}
+                          </div>
+                        )}
                         {item.membership_id && (
                           <div className="small text-success fw-semibold">
                             ID: {item.membership_id}
@@ -1099,13 +1208,26 @@ export default function OmcafMembers() {
                       <td>
                         <div className="fw-semibold">{pkgName}</div>
                         <div className="small text-muted">
-                          {formatLabel(item.contribution_frequency)} · {formatLabel(item.contribution_method)}
+                          {formatLabel(item.contribution_frequency)}
+                          {item.contribution_method ? ` · ${formatLabel(item.contribution_method)}` : ""}
                         </div>
                         {item.contribution_amount !== undefined && (
                           <div className="small fw-semibold text-dark">
-                            INR {formatAmount(item.contribution_amount)}
+                            {item.currency || "INR"} {formatAmount(item.contribution_amount)}
                           </div>
                         )}
+                        {(Array.isArray(item.family_members) && item.family_members.length > 0) ||
+                        item.member_count > 0 ? (
+                          <button
+                            type="button"
+                            className="btn btn-link btn-sm p-0 text-decoration-none mt-1"
+                            style={{ fontSize: "11px" }}
+                            onClick={() => openMemberDetail(item, "family")}
+                          >
+                            <i className="fa fa-users me-1" />
+                            Family: {item.family_members?.length ?? item.member_count ?? 0}
+                          </button>
+                        ) : null}
                       </td>
                       <td>
                         <span
@@ -1408,6 +1530,10 @@ export default function OmcafMembers() {
               <div className="omcaf-subtabs">
                 {[
                   { id: "overview", label: "Overview & Documents" },
+                  {
+                    id: "family",
+                    label: `Family Members (${detailData.family_members?.length || 0})`,
+                  },
                   { id: "kyc", label: "Verify KYC" },
                   { id: "approve", label: "Foundation Approval" },
                   { id: "status", label: "Update Status" },
@@ -1491,6 +1617,26 @@ export default function OmcafMembers() {
                         {detailData.six_month_eligible ? "Yes" : "No"}
                       </div>
                     </div>
+                    <div className="omcaf-detail-box">
+                      <div className="label">Source</div>
+                      <div className="val">
+                        {detailData.source_label ||
+                          (detailData.source === "wp_foundation"
+                            ? "WP Foundation Checkout"
+                            : "OMCAF Membership Form")}
+                        {detailData.country ? ` · ${detailData.country}` : ""}
+                      </div>
+                    </div>
+                    {detailData.wp_order_id && (
+                      <div className="omcaf-detail-box">
+                        <div className="label">WordPress Order</div>
+                        <div className="val">
+                          #{detailData.wp_order_id}
+                          {detailData.wp_status ? ` · ${formatLabel(detailData.wp_status)}` : ""}
+                          {detailData.wp_order_date ? ` (${formatDate(detailData.wp_order_date)})` : ""}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1566,6 +1712,54 @@ export default function OmcafMembers() {
                           <div className="val">{detailData.admin_notes}</div>
                         </div>
                       )}
+                    </div>
+                  )}
+                  {detailData.wp_raw_meta && (
+                    <details className="border rounded p-2 bg-light">
+                      <summary className="small fw-semibold" style={{ cursor: "pointer" }}>
+                        WordPress Raw Meta
+                      </summary>
+                      <pre className="small mb-0 mt-2" style={{ maxHeight: "180px", overflow: "auto" }}>
+                        {typeof detailData.wp_raw_meta === "string"
+                          ? detailData.wp_raw_meta
+                          : JSON.stringify(detailData.wp_raw_meta, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
+
+              {detailTab === "family" && (
+                <div>
+                  {!Array.isArray(detailData.family_members) ||
+                  detailData.family_members.length === 0 ? (
+                    <div className="text-center py-4 text-muted small">
+                      No family members recorded for this membership.
+                    </div>
+                  ) : (
+                    <div className="table-responsive">
+                      <table className="table table-sm table-bordered align-middle mb-0">
+                        <thead className="table-light">
+                          <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Relation</th>
+                            <th>Date of Birth</th>
+                            <th>Phone</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailData.family_members.map((fm, fmIdx) => (
+                            <tr key={`${fm.name || "member"}-${fmIdx}`}>
+                              <td>{fmIdx + 1}</td>
+                              <td className="fw-semibold">{fm.name || "—"}</td>
+                              <td>{fm.relation || "—"}</td>
+                              <td>{fm.dob || "—"}</td>
+                              <td>{fm.phone || "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   )}
                 </div>
@@ -1839,6 +2033,54 @@ export default function OmcafMembers() {
                       </table>
                     </div>
                   </div>
+                  {detailData.wp_raw_meta && (
+                    <details className="border rounded p-2 bg-light">
+                      <summary className="small fw-semibold" style={{ cursor: "pointer" }}>
+                        WordPress Raw Meta
+                      </summary>
+                      <pre className="small mb-0 mt-2" style={{ maxHeight: "180px", overflow: "auto" }}>
+                        {typeof detailData.wp_raw_meta === "string"
+                          ? detailData.wp_raw_meta
+                          : JSON.stringify(detailData.wp_raw_meta, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
+
+              {detailTab === "family" && (
+                <div>
+                  {!Array.isArray(detailData.family_members) ||
+                  detailData.family_members.length === 0 ? (
+                    <div className="text-center py-4 text-muted small">
+                      No family members recorded for this membership.
+                    </div>
+                  ) : (
+                    <div className="table-responsive">
+                      <table className="table table-sm table-bordered align-middle mb-0">
+                        <thead className="table-light">
+                          <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Relation</th>
+                            <th>Date of Birth</th>
+                            <th>Phone</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailData.family_members.map((fm, fmIdx) => (
+                            <tr key={`${fm.name || "member"}-${fmIdx}`}>
+                              <td>{fmIdx + 1}</td>
+                              <td className="fw-semibold">{fm.name || "—"}</td>
+                              <td>{fm.relation || "—"}</td>
+                              <td>{fm.dob || "—"}</td>
+                              <td>{fm.phone || "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1861,6 +2103,54 @@ export default function OmcafMembers() {
                     ))
                   ) : (
                     <div className="text-center text-muted py-3">No activity logs found.</div>
+                  )}
+                  {detailData.wp_raw_meta && (
+                    <details className="border rounded p-2 bg-light">
+                      <summary className="small fw-semibold" style={{ cursor: "pointer" }}>
+                        WordPress Raw Meta
+                      </summary>
+                      <pre className="small mb-0 mt-2" style={{ maxHeight: "180px", overflow: "auto" }}>
+                        {typeof detailData.wp_raw_meta === "string"
+                          ? detailData.wp_raw_meta
+                          : JSON.stringify(detailData.wp_raw_meta, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
+
+              {detailTab === "family" && (
+                <div>
+                  {!Array.isArray(detailData.family_members) ||
+                  detailData.family_members.length === 0 ? (
+                    <div className="text-center py-4 text-muted small">
+                      No family members recorded for this membership.
+                    </div>
+                  ) : (
+                    <div className="table-responsive">
+                      <table className="table table-sm table-bordered align-middle mb-0">
+                        <thead className="table-light">
+                          <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Relation</th>
+                            <th>Date of Birth</th>
+                            <th>Phone</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailData.family_members.map((fm, fmIdx) => (
+                            <tr key={`${fm.name || "member"}-${fmIdx}`}>
+                              <td>{fmIdx + 1}</td>
+                              <td className="fw-semibold">{fm.name || "—"}</td>
+                              <td>{fm.relation || "—"}</td>
+                              <td>{fm.dob || "—"}</td>
+                              <td>{fm.phone || "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               )}

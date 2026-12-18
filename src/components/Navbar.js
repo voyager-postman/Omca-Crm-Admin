@@ -58,6 +58,20 @@ import {
 } from "../utils/stinker";
 import DirectorTopAlert from "./DirectorMessages/DirectorTopAlert";
 import { OPEN_SOS_ALERT_EVENT } from "../utils/sosPermissions";
+import { toast } from "react-toastify";
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+} from "@mui/material";
+import {
+  checkInAttendance,
+  checkOutAttendance,
+  fetchTodayAttendance,
+  getOptionalCoordinates,
+} from "../services/attendanceApi";
 
 const SOS_POLL_MS = 25000;
 
@@ -69,6 +83,15 @@ export default function Navbar({ onDashboardRefresh } = {}) {
     dispatch(GetUserData());
   }, [dispatch]);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // ---- Staff Attendance (Check-In / Check-Out) -----------------------------
+  const [attendanceToday, setAttendanceToday] = useState(null);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
+  const [attendanceSubmitting, setAttendanceSubmitting] = useState(false);
+  const [attendanceWfh, setAttendanceWfh] = useState(false);
+  const [attendanceBreakMins, setAttendanceBreakMins] = useState("0");
+  const [attendanceRemarks, setAttendanceRemarks] = useState("");
 
   // ---- Emergency SOS Alert (Socket.IO + dashboard APIs) -------------------
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
@@ -120,6 +143,25 @@ export default function Navbar({ onDashboardRefresh } = {}) {
 
   const userRole = (localStorage.getItem("Role") || "").toUpperCase();
   const isReferralUser = userRole === "REFERRAL" || userRole === "INSURANCE";
+
+  useEffect(() => {
+    if (isReferralUser) return undefined;
+    let mounted = true;
+    setAttendanceLoading(true);
+    fetchTodayAttendance()
+      .then((res) => {
+        if (mounted && res?.data) {
+          setAttendanceToday(res.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setAttendanceLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [isReferralUser]);
 
   // Unlock audio early + resume siren on next gesture if a silent/blocked alert is waiting
   useEffect(() => {
@@ -767,6 +809,87 @@ export default function Navbar({ onDashboardRefresh } = {}) {
       </a>
       <div className="d-flex justify-content-end">
         <div className="d-flex align-items-center gap-3">
+          {!isReferralUser && attendanceToday && (
+            <button
+              type="button"
+              onClick={() => {
+                if (attendanceToday.isCheckedIn && attendanceToday.isCheckedOut) {
+                  return;
+                }
+                setAttendanceWfh(Boolean(attendanceToday.isWorkFromHome));
+                setAttendanceBreakMins("0");
+                setAttendanceRemarks("");
+                setAttendanceModalOpen(true);
+              }}
+              disabled={
+                attendanceLoading ||
+                (attendanceToday.isCheckedIn && attendanceToday.isCheckedOut)
+              }
+              title={
+                attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                  ? `Checked out (${attendanceToday.totalWorkingMinutes || 0} mins worked)`
+                  : attendanceToday.isCheckedIn
+                    ? `Checked in at ${
+                        attendanceToday.checkIn
+                          ? new Date(attendanceToday.checkIn).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : ""
+                      }${attendanceToday.shift?.name ? ` • ${attendanceToday.shift.name}` : ""}`
+                    : `Click to Check In${
+                        attendanceToday.shift?.name ? ` (${attendanceToday.shift.name})` : ""
+                      }`
+              }
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "5px 12px",
+                borderRadius: "20px",
+                fontSize: "12px",
+                fontWeight: 700,
+                border: "none",
+                cursor:
+                  attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                    ? "default"
+                    : "pointer",
+                backgroundColor:
+                  attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                    ? "#dcfce7"
+                    : attendanceToday.isCheckedIn
+                      ? "#f59e0b"
+                      : "#16a34a",
+                color:
+                  attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                    ? "#15803d"
+                    : "#ffffff",
+                boxShadow:
+                  attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                    ? "none"
+                    : "0 2px 6px rgba(0,0,0,0.15)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <i
+                className={`fa ${
+                  attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                    ? "fa-check-circle"
+                    : attendanceToday.isCheckedIn
+                      ? "fa-sign-out"
+                      : "fa-sign-in"
+                }`}
+                aria-hidden="true"
+              ></i>
+              <span>
+                {attendanceToday.isCheckedIn && attendanceToday.isCheckedOut
+                  ? "Checked Out"
+                  : attendanceToday.isCheckedIn
+                    ? "Check Out"
+                    : "Check In"}
+              </span>
+            </button>
+          )}
           {!isReferralUser && (
             <button
               type="button"
@@ -1068,6 +1191,176 @@ export default function Navbar({ onDashboardRefresh } = {}) {
       )}
 
       {!isReferralUser && <DirectorTopAlert />}
+
+      {!isReferralUser && attendanceToday && (
+        <Dialog
+          open={attendanceModalOpen}
+          onClose={() => !attendanceSubmitting && setAttendanceModalOpen(false)}
+          maxWidth="xs"
+          fullWidth
+        >
+          <DialogTitle className="fw-bold border-bottom py-2 d-flex justify-content-between align-items-center">
+            <span>
+              <i
+                className={`fa ${
+                  attendanceToday.isCheckedIn ? "fa-sign-out" : "fa-sign-in"
+                } me-2`}
+                style={{
+                  color: attendanceToday.isCheckedIn ? "#d97706" : "#16a34a",
+                }}
+                aria-hidden="true"
+              ></i>
+              {attendanceToday.isCheckedIn ? "Staff Check-Out" : "Staff Check-In"}
+            </span>
+            <span className="badge bg-light text-dark border" style={{ fontSize: "11px" }}>
+              {attendanceToday.attendanceDate}
+            </span>
+          </DialogTitle>
+          <DialogContent className="pt-3">
+            {attendanceToday.shift && (
+              <div className="alert alert-info py-2 px-3 small mb-3">
+                <strong>Shift:</strong> {attendanceToday.shift.name}
+                {attendanceToday.shift.startTime && attendanceToday.shift.endTime
+                  ? ` (${attendanceToday.shift.startTime} – ${attendanceToday.shift.endTime})`
+                  : ""}
+              </div>
+            )}
+            {attendanceToday.isCheckedIn && attendanceToday.checkIn && (
+              <div className="small text-muted mb-3">
+                Checked in at:{" "}
+                <strong className="text-dark">
+                  {new Date(attendanceToday.checkIn).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </strong>
+              </div>
+            )}
+
+            {!attendanceToday.isCheckedIn ? (
+              <div className="form-check form-switch mb-3">
+                <input
+                  id="crm-attendance-wfh"
+                  type="checkbox"
+                  className="form-check-input"
+                  checked={attendanceWfh}
+                  onChange={(e) => setAttendanceWfh(e.target.checked)}
+                  disabled={attendanceSubmitting}
+                />
+                <label
+                  htmlFor="crm-attendance-wfh"
+                  className="form-check-label small fw-semibold"
+                >
+                  Work From Home (WFH)
+                </label>
+              </div>
+            ) : (
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">
+                  Break Duration (Minutes)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  className="form-control form-control-sm"
+                  value={attendanceBreakMins}
+                  onChange={(e) => setAttendanceBreakMins(e.target.value)}
+                  disabled={attendanceSubmitting}
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="form-label small fw-semibold">
+                Remarks (Optional)
+              </label>
+              <textarea
+                className="form-control form-control-sm"
+                rows={2}
+                placeholder={
+                  attendanceToday.isCheckedIn
+                    ? "e.g. End of day"
+                    : "e.g. Starting shift from CRM"
+                }
+                value={attendanceRemarks}
+                onChange={(e) => setAttendanceRemarks(e.target.value)}
+                disabled={attendanceSubmitting}
+              />
+            </div>
+          </DialogContent>
+          <DialogActions className="border-top px-3 py-2">
+            <Button
+              size="small"
+              onClick={() => setAttendanceModalOpen(false)}
+              disabled={attendanceSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              disabled={attendanceSubmitting}
+              onClick={async () => {
+                setAttendanceSubmitting(true);
+                try {
+                  const coords = await getOptionalCoordinates();
+                  if (!attendanceToday.isCheckedIn) {
+                    const res = await checkInAttendance({
+                      isWorkFromHome: attendanceWfh,
+                      ...coords,
+                      ...(attendanceRemarks.trim()
+                        ? { remarks: attendanceRemarks.trim() }
+                        : {}),
+                    });
+                    toast.success(res?.message || "Checked in successfully");
+                  } else {
+                    const res = await checkOutAttendance({
+                      ...coords,
+                      breakDurationMinutes: Math.max(
+                        0,
+                        Number(attendanceBreakMins) || 0,
+                      ),
+                      ...(attendanceRemarks.trim()
+                        ? { remarks: attendanceRemarks.trim() }
+                        : {}),
+                    });
+                    toast.success(res?.message || "Checked out successfully");
+                  }
+                  const fresh = await fetchTodayAttendance();
+                  if (fresh?.data) {
+                    setAttendanceToday(fresh.data);
+                  }
+                  setAttendanceModalOpen(false);
+                } catch (err) {
+                  toast.error(
+                    err?.response?.data?.message ||
+                      err?.message ||
+                      "Attendance action failed",
+                  );
+                } finally {
+                  setAttendanceSubmitting(false);
+                }
+              }}
+              sx={{
+                backgroundColor: attendanceToday.isCheckedIn
+                  ? "#d97706"
+                  : "#16a34a",
+                "&:hover": {
+                  backgroundColor: attendanceToday.isCheckedIn
+                    ? "#b45309"
+                    : "#15803d",
+                },
+              }}
+            >
+              {attendanceSubmitting
+                ? "Submitting..."
+                : attendanceToday.isCheckedIn
+                  ? "Confirm Check Out"
+                  : "Confirm Check In"}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </div>
   );
 }

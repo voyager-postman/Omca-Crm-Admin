@@ -50,6 +50,12 @@ export const OMCAF_KYC_OPTIONS = [
   { value: "no", label: "Rejected (No)" },
 ];
 
+export const OMCAF_SOURCE_OPTIONS = [
+  { value: "all", label: "All Sources" },
+  { value: "omcaf_form", label: "OMCAF Membership Form" },
+  { value: "wp_foundation", label: "WP Foundation Checkout" },
+];
+
 const cleanParams = (params = {}) => {
   const cleaned = {};
   Object.entries(params).forEach(([key, val]) => {
@@ -60,6 +66,16 @@ const cleanParams = (params = {}) => {
     }
   });
   return cleaned;
+};
+
+/** 0. Sync WordPress Foundation Checkout Orders — POST /api/crm/omcaf/sync-wp */
+export const syncOmcafWpOrders = async (limit = 500) => {
+  const res = await axios.post(
+    `${OMCAF_BASE}/sync-wp`,
+    { limit },
+    { headers: getAuthHeaders() },
+  );
+  return res.data;
 };
 
 /** 1. Dashboard Stats — GET /api/crm/omcaf/dashboard */
