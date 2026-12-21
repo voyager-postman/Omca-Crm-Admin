@@ -1494,7 +1494,7 @@ export default function PatientTravel() {
                               <div
                                 style={{
                                   fontSize: 11.5,
-                                  color: "#0284c7",
+                                  color: "#dc2626",
                                   fontWeight: 600,
                                   marginTop: 2,
                                 }}

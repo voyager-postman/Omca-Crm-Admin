@@ -417,6 +417,34 @@ export default function Inquiry() {
   };
 
   const handleAssignStaffSuccess = (newCoord, targetId, newlyAssigned) => {
+    if (newCoord && newCoord.isTeamAction) {
+      const selId =
+        selectedEnquiryForStaff?.enquiryId ||
+        selectedEnquiryForStaff?.id ||
+        selectedEnquiryForStaff?._id;
+      const nextTeams = Array.isArray(newCoord.assignedTeams)
+        ? newCoord.assignedTeams
+        : [];
+      setRows((prev) =>
+        prev.map((r) => {
+          const currentId = r.enquiryId || r.id || r._id;
+          if (selId && String(currentId) === String(selId)) {
+            return {
+              ...r,
+              assignedTeams: nextTeams,
+              raw: {
+                ...(r.raw || {}),
+                assignedTeams: nextTeams,
+              },
+            };
+          }
+          return r;
+        }),
+      );
+      dispatch(GetAllEnquiry());
+      return;
+    }
+
     setRows((prev) =>
       prev.map((r) => {
         const currentId = r.enquiryId || r.id || r._id;

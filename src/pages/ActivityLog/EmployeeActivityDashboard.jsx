@@ -1,7 +1,18 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import Chart from "react-apexcharts";
 import { employeeActivityService } from "../../services/employeeActivityService";
+import { hasStaffPerformanceAccess } from "../../utils/sosPermissions";
 
 export default function EmployeeActivityDashboard() {
+  const navigate = useNavigate();
+  const canAccess = hasStaffPerformanceAccess();
+
+  useEffect(() => {
+    if (!canAccess) {
+      navigate("/Admin/no-permission", { replace: true });
+    }
+  }, [canAccess, navigate]);
   // Filters State
   const [dropdown, setDropdown] = useState("monthly");
   const [startDate, setStartDate] = useState("");
@@ -13,7 +24,7 @@ export default function EmployeeActivityDashboard() {
   // Data State
   const [metrics, setMetrics] = useState(null);
   const [filterOptions, setFilterOptions] = useState({ presets: [], roles: [], staff: [] });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
 
   // Drilldown Modal
@@ -146,7 +157,7 @@ export default function EmployeeActivityDashboard() {
       <div className="content" style={{ padding: "24px", background: "#f8fafc", minHeight: "100vh" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
           <div>
-            <h2 style={{ margin: 0 }}>Employee Activity Dashboard</h2>
+            <h2 style={{ margin: 0 }}>Staff Performance Dashboard</h2>
             <p style={{ color: "#64748b", fontSize: "14px", margin: "4px 0 0 0" }}>
               Total activities performed across all staff (Excludes login &amp; logout)
             </p>
@@ -297,6 +308,31 @@ export default function EmployeeActivityDashboard() {
           </div>
         </div>
 
+        {loading && !metrics ? (
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: "10px",
+              padding: "64px 20px",
+              textAlign: "center",
+              boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+              color: "#64748b",
+            }}
+          >
+            <i
+              className="fa fa-spinner fa-spin"
+              style={{ fontSize: "28px", color: "#3b82f6", marginBottom: "12px", display: "block" }}
+              aria-hidden="true"
+            />
+            <div style={{ fontSize: "14px", fontWeight: 600, color: "#1e293b" }}>
+              Loading staff performance...
+            </div>
+            <div style={{ fontSize: "12px", marginTop: "4px" }}>
+              Fetching activity metrics, charts, and breakdown
+            </div>
+          </div>
+        ) : (
+          <div style={{ opacity: loading ? 0.65 : 1, transition: "opacity 0.15s ease" }}>
         {/* 2. SUMMARY KPI CARDS */}
         <div
           style={{
@@ -494,30 +530,97 @@ export default function EmployeeActivityDashboard() {
             }}
           >
             <h4 style={{ margin: "0 0 12px 0" }}>Top Active Employees</h4>
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "240px", overflowY: "auto", paddingRight: "4px" }}>
-              {(chartData.byStaff || []).slice(0, 10).map((s, idx) => (
-                <div key={s.userId || `${s.name}-${idx}`}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", gap: "8px" }}>
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      <b>{s.name}</b> <small style={{ color: "#64748b" }}>({s.role})</small>
-                    </span>
-                    <span style={{ whiteSpace: "nowrap" }}>
-                      <b>{s.count}</b> ({s.percentage}%)
-                    </span>
-                  </div>
-                  <div style={{ height: "6px", background: "#e2e8f0", borderRadius: "3px", marginTop: "4px" }}>
-                    <div
-                      style={{
-                        width: `${Math.min(100, s.percentage || 0)}%`,
-                        height: "100%",
-                        background: "#10b981",
-                        borderRadius: "3px",
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            {(() => {
+              const topEmployees = (chartData.byStaff || []).slice(0, 10);
+              if (topEmployees.length === 0) {
+                return (
+                  <p style={{ color: "#94a3b8", fontSize: "13px" }}>
+                    No employee activity data available.
+                  </p>
+                );
+              }
+              return (
+                <Chart
+                  type="bar"
+                  height={250}
+                  series={[
+                    {
+                      name: "Activities",
+                      data: topEmployees.map((s) => Number(s.count || 0)),
+                    },
+                  ]}
+                  options={{
+                    chart: {
+                      toolbar: { show: false },
+                      fontFamily: "inherit",
+                    },
+                    plotOptions: {
+                      bar: {
+                        horizontal: false,
+                        borderRadius: 4,
+                        columnWidth: "52%",
+                        dataLabels: {
+                          position: "top",
+                        },
+                      },
+                    },
+                    fill: {
+                      type: "gradient",
+                      gradient: {
+                        shade: "light",
+                        type: "vertical",
+                        shadeIntensity: 0.25,
+                        gradientToColors: ["#1d4ed8"],
+                        opacityFrom: 1,
+                        opacityTo: 0.9,
+                      },
+                    },
+                    colors: ["#3b82f6"],
+                    dataLabels: {
+                      enabled: true,
+                      offsetY: -18,
+                      formatter: (val) => `${val}`,
+                      style: {
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        colors: ["#1d4ed8"],
+                      },
+                    },
+                    xaxis: {
+                      categories: topEmployees.map((s) => s.name || "Staff"),
+                      labels: {
+                        rotate: -35,
+                        trim: true,
+                        maxHeight: 70,
+                        style: { fontSize: "11px", colors: "#64748b" },
+                      },
+                    },
+                    yaxis: {
+                      labels: {
+                        style: { fontSize: "11px", colors: "#64748b" },
+                      },
+                    },
+                    grid: {
+                      borderColor: "#f1f5f9",
+                      strokeDashArray: 3,
+                    },
+                    tooltip: {
+                      y: {
+                        formatter: (val, opts) => {
+                          const item = topEmployees[opts.dataPointIndex];
+                          const roleText = item?.role ? ` (${item.role})` : "";
+                          const pctText =
+                            item?.percentage !== undefined
+                              ? ` • ${item.percentage}%`
+                              : "";
+                          return `${val} actions${roleText}${pctText}`;
+                        },
+                      },
+                    },
+                  }}
+                />
+              );
+            })()}
           </div>
         </div>
 
@@ -765,6 +868,8 @@ export default function EmployeeActivityDashboard() {
             </div>
           </div>
         </div>
+          </div>
+        )}
 
         {/* 5. DRILLDOWN MODAL */}
         {drilldownStaff && (

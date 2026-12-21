@@ -806,7 +806,7 @@ const emptyDashboard = {
   postponedTodayCount: 0,
 };
 
-export default function Dashboard() {
+export default function Dashboard({ agingOnly = false } = {}) {
   const navigate = useNavigate();
   const usrFount = localStorage.getItem("Role");
   const userRole = (localStorage.getItem("Role") || "").toUpperCase();
@@ -2499,6 +2499,7 @@ export default function Dashboard() {
       <Sidebar />
       <div className="page-wrapper msd-scope">
         <div className="content">
+          {!agingOnly && (
           <div className="overview">
             <div className="row gx-0">
               <div className="col-md-12">
@@ -2516,18 +2517,19 @@ export default function Dashboard() {
 
             </div>
           </div>
+          )}
 
           {/* Live Pick & Drop Transport & Duty Overview Section (Only for Pick & Drop Staff, hidden for Admin) */}
-          {usrFount !== "Insurance Partner" && isPickDropUser && (
+          {!agingOnly && usrFount !== "Insurance Partner" && isPickDropUser && (
             <div className="row gx-2 mb-3">
               <PickDropDashboardSection />
             </div>
           )}
 
-          {usrFount !== "Insurance Partner" && (
+          {(agingOnly || usrFount !== "Insurance Partner") && (
             <>
               <div className="row gx-2 gy-4">
-                {showTodaysPrioritySection && filteredPriorityItems.length > 0 && (
+                {!agingOnly && showTodaysPrioritySection && filteredPriorityItems.length > 0 && (
                   <div className="col-md-12">
                     <div className="row">
                       <div className="col-md-12">
@@ -2546,7 +2548,7 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {showTodaysWorkSection && filteredTodaysWorkItems.length > 0 && (
+                {!agingOnly && showTodaysWorkSection && filteredTodaysWorkItems.length > 0 && (
                   <div className="col-md-12">
                     <div className="row">
                       <div className="col-md-12">
@@ -2614,7 +2616,7 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {!isPickDropUser && showImmediateAttentionSection && filteredAttentionItems.length > 0 && (
+                {!agingOnly && !isPickDropUser && showImmediateAttentionSection && filteredAttentionItems.length > 0 && (
                   <div className="col-md-12">
                     <div className="row">
                       <div className="col-md-12">
@@ -2668,13 +2670,13 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {showActionRequiredSection && (
+                {!agingOnly && showActionRequiredSection && (
                   <div className={!isPickDropUser ? "col-md-6" : "col-md-12"}>
                     <ActionRequiredSection items={filteredActionRequiredItems} />
                   </div>
                 )}
 
-                {!isPickDropUser && (
+                {!agingOnly && !isPickDropUser && (
                   <div className={showActionRequiredSection ? "col-md-6" : "col-md-12"}>
                     <div className="treat-hd">
                       <h6>Recent Activity</h6>
@@ -2717,7 +2719,7 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {!isPickDropUser && showDepartmentPerformanceSection && (
+                {!agingOnly && !isPickDropUser && showDepartmentPerformanceSection && (
                   <div className="col-md-12">
                     <div className="treat-hd">
                       <h6>Department Performance</h6>
@@ -2756,7 +2758,7 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {!isPickDropUser && showPatientAgingMonitor && (
+                {agingOnly && (
                   <div className="col-md-12">
                     <div className="treat-hd">
                       <h6>
@@ -2767,6 +2769,105 @@ export default function Dashboard() {
                       </h6>
                       <span className="line"></span>
                     </div>
+                    {(() => {
+                      const legendByKey = agingLegendItems.reduce((acc, item) => {
+                        acc[String(item.key || "").toLowerCase()] = item;
+                        return acc;
+                      }, {});
+                      const countPriorityOnPage = (targets) =>
+                        patientAgingData.filter((row) =>
+                          targets.includes(String(row?.priority || "").trim().toLowerCase()),
+                        ).length;
+                      const getCardStat = (legendKeys, priorityTargets) => {
+                        const matchedLegend = legendKeys
+                          .map((k) => legendByKey[k])
+                          .find((item) => item && item.count !== undefined && item.count !== null);
+                        if (matchedLegend) {
+                          return { value: matchedLegend.count, scope: "Total matching" };
+                        }
+                        return {
+                          value: countPriorityOnPage(priorityTargets),
+                          scope: `On page ${safeAgingPage} (${patientAgingData.length} rows)`,
+                        };
+                      };
+                      const criticalStat = getCardStat(["critical"], ["critical"]);
+                      const highStat = getCardStat(["high_priority", "high priority", "high"], ["high priority", "high_priority"]);
+                      const warningStat = getCardStat(["warning"], ["warning"]);
+                      const normalStat = getCardStat(["normal"], ["normal"]);
+                      const kpiCards = [
+                        {
+                          key: "total",
+                          title: "Total Monitored",
+                          value: effectiveTotal,
+                          subtitle: effectiveTotal > 0 ? `Showing ${agingPageStart}-${agingPageEnd} (Page ${safeAgingPage}/${effectiveTotalPages})` : "No matching patients",
+                          gradient: "linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%)",
+                          icon: "fa-users",
+                        },
+                        {
+                          key: "critical",
+                          title: "Critical",
+                          value: criticalStat.value,
+                          subtitle: criticalStat.scope,
+                          gradient: "linear-gradient(135deg, #dc3545 0%, #b02a37 100%)",
+                          icon: "fa-exclamation-circle",
+                        },
+                        {
+                          key: "high",
+                          title: "High Priority",
+                          value: highStat.value,
+                          subtitle: highStat.scope,
+                          gradient: "linear-gradient(135deg, #fd7e14 0%, #ca6510 100%)",
+                          icon: "fa-arrow-up",
+                        },
+                        {
+                          key: "warning",
+                          title: "Warning",
+                          value: warningStat.value,
+                          subtitle: warningStat.scope,
+                          gradient: "linear-gradient(135deg, #eab308 0%, #ca8a04 100%)",
+                          icon: "fa-clock",
+                        },
+                        {
+                          key: "normal",
+                          title: "Normal",
+                          value: normalStat.value,
+                          subtitle: normalStat.scope,
+                          gradient: "linear-gradient(135deg, #198754 0%, #146c43 100%)",
+                          icon: "fa-check-circle",
+                        },
+                      ];
+                      return (
+                        <div className="row g-3 mb-3">
+                          {kpiCards.map((card) => (
+                            <div key={card.key} className="col-xl col-lg-4 col-md-4 col-sm-6 col-12">
+                              <div
+                                className="h-100 d-flex flex-column justify-content-between"
+                                style={{
+                                  background: card.gradient,
+                                  color: "#ffffff",
+                                  borderRadius: "12px",
+                                  padding: "14px 16px",
+                                  boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
+                                }}
+                              >
+                                <div className="d-flex align-items-center justify-content-between mb-1">
+                                  <span style={{ fontSize: "12px", fontWeight: 600, opacity: 0.9, letterSpacing: "0.02em" }}>
+                                    {card.title}
+                                  </span>
+                                  <i className={`fa ${card.icon}`} style={{ fontSize: "15px", opacity: 0.85 }} />
+                                </div>
+                                <div style={{ fontSize: "24px", fontWeight: 700, lineHeight: 1.15 }}>
+                                  {card.value}
+                                </div>
+                                <div style={{ fontSize: "11px", opacity: 0.85, marginTop: "4px" }}>
+                                  {card.subtitle}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                     <div className="main_content">
                       {agingLegendItems.length > 0 && (
                         <div className="msd-aging-legend">

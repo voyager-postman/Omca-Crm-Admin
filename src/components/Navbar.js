@@ -74,6 +74,7 @@ import {
 } from "../services/attendanceApi";
 
 const SOS_POLL_MS = 25000;
+const SHOW_ATTENDANCE_IN_HEADER = false;
 
 export default function Navbar({ onDashboardRefresh } = {}) {
   const dispatch = useDispatch();
@@ -145,7 +146,7 @@ export default function Navbar({ onDashboardRefresh } = {}) {
   const isReferralUser = userRole === "REFERRAL" || userRole === "INSURANCE";
 
   useEffect(() => {
-    if (isReferralUser) return undefined;
+    if (isReferralUser || !SHOW_ATTENDANCE_IN_HEADER) return undefined;
     let mounted = true;
     setAttendanceLoading(true);
     fetchTodayAttendance()
@@ -165,7 +166,7 @@ export default function Navbar({ onDashboardRefresh } = {}) {
 
   // Unlock audio early + resume siren on next gesture if a silent/blocked alert is waiting
   useEffect(() => {
-    if (isReferralUser) return undefined;
+    if (isReferralUser || !SHOW_ATTENDANCE_IN_HEADER) return undefined;
     unlockSosAudio();
     const unbind = bindSosAlarmGestureResume();
     return () => {
@@ -404,7 +405,7 @@ export default function Navbar({ onDashboardRefresh } = {}) {
 
   // Live Socket.IO + polling fallback
   useEffect(() => {
-    if (isReferralUser) return undefined;
+    if (isReferralUser || !SHOW_ATTENDANCE_IN_HEADER) return undefined;
     const token = localStorage.getItem("token");
     if (!token) return undefined;
 
@@ -638,7 +639,7 @@ export default function Navbar({ onDashboardRefresh } = {}) {
   }, [loadPopupAlerts, loadNotifications, isReferralUser]);
 
   useEffect(() => {
-    if (isReferralUser) return undefined;
+    if (isReferralUser || !SHOW_ATTENDANCE_IN_HEADER) return undefined;
 
     const unsubscribeNotification = onCrmNotification((payload) => {
       const notification = unwrapCrmRealtimePayload(payload);
@@ -809,7 +810,7 @@ export default function Navbar({ onDashboardRefresh } = {}) {
       </a>
       <div className="d-flex justify-content-end">
         <div className="d-flex align-items-center gap-3">
-          {!isReferralUser && attendanceToday && (
+          {SHOW_ATTENDANCE_IN_HEADER && !isReferralUser && attendanceToday && (
             <button
               type="button"
               onClick={() => {

@@ -9,6 +9,7 @@ import {
   syncPhysiotherapyExercises,
   filterActiveSessionAttachments,
   markSessionAttachmentsRemoved,
+  isVideoFile,
 } from "../../../services/physiotherapyApi";
 import CameraFileUpload from "../../../components/Common/CameraFileUpload";
 import { imageUrl } from "../../../Basurl/Baseurl";
@@ -1129,6 +1130,7 @@ export default function SessionModal({
                             const fileName = att.documentName || att.fileName || att.name || `Attachment ${aIdx + 1}`;
                             const isImg = isImageFile(att) || isImageFile(fileUrl);
                             const isPdf = isPdfFile(att) || isPdfFile(fileUrl);
+                            const isVideo = isVideoFile(att) || isVideoFile(fileUrl);
                             const clean = (typeof att === "string" ? att : (att.fileName || att.file || att.filePath || "")).replace(/^\/+/, "");
                             const fallbackUrl = (imageUrl || "").endsWith("/") ? `${imageUrl}${clean}` : `${imageUrl}/${clean}`;
 
@@ -1175,6 +1177,30 @@ export default function SessionModal({
                                       }}
                                     />
                                   </div>
+                                ) : isVideo && fileUrl ? (
+                                  <a
+                                    href={fileUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                      width: "48px",
+                                      height: "48px",
+                                      borderRadius: "8px",
+                                      backgroundColor: "#ede9fe",
+                                      color: "#6d28d9",
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      flexShrink: 0,
+                                      border: "1px solid #ddd6fe",
+                                      textDecoration: "none",
+                                    }}
+                                    title="Open / Play Video"
+                                  >
+                                    <i className="fa-solid fa-video" style={{ fontSize: "17px" }} />
+                                    <span style={{ fontSize: "9px", fontWeight: "800", marginTop: "2px" }}>VIDEO</span>
+                                  </a>
                                 ) : isPdf ? (
                                   <div
                                     style={{
@@ -1294,12 +1320,62 @@ export default function SessionModal({
                   )}
 
                   <CameraFileUpload
-                    label="Session Attachments (Exercise Chart, Photos)"
+                    label="Session Attachments (Exercise Chart, Photos, Videos)"
                     files={attachments}
-                    setFiles={setAttachments}
+                    setFiles={(nextFiles) => {
+                      const arr = Array.isArray(nextFiles)
+                        ? nextFiles
+                        : nextFiles
+                          ? [nextFiles]
+                          : [];
+                      const videoFiles = arr.filter(
+                        (f) => f instanceof File && isVideoFile(f),
+                      );
+                      if (videoFiles.length === 0) {
+                        setAttachments(nextFiles);
+                        return;
+                      }
+                      Promise.all(
+                        videoFiles.map(
+                          (vf) =>
+                            new Promise((resolve) => {
+                              const videoEl = document.createElement("video");
+                              videoEl.preload = "metadata";
+                              const objUrl = URL.createObjectURL(vf);
+                              videoEl.onloadedmetadata = () => {
+                                URL.revokeObjectURL(objUrl);
+                                resolve({ file: vf, duration: videoEl.duration });
+                              };
+                              videoEl.onerror = () => {
+                                URL.revokeObjectURL(objUrl);
+                                resolve({ file: vf, duration: 0 });
+                              };
+                              videoEl.src = objUrl;
+                            }),
+                        ),
+                      ).then((checked) => {
+                        const tooLong = checked.find((c) => c.duration > 35);
+                        if (tooLong) {
+                          Swal.fire({
+                            icon: "warning",
+                            title: "Video Too Long",
+                            text: `"${tooLong.file.name}" is ${Math.round(tooLong.duration)}s. Please upload a short video up to ~30 seconds.`,
+                          });
+                          const validOnly = arr.filter(
+                            (f) =>
+                              !checked.some(
+                                (c) => c.duration > 35 && c.file === f,
+                              ),
+                          );
+                          setAttachments(validOnly);
+                        } else {
+                          setAttachments(nextFiles);
+                        }
+                      });
+                    }}
                     multiple={true}
-                    accept="image/*,.pdf,application/pdf"
-                    helperText="Take photos of exercise chart/notes or upload files"
+                    accept="image/*,video/*,.pdf,application/pdf,.mp4,.mov,.webm,.mkv,.m4v,.3gp"
+                    helperText="Take photos or upload exercise charts, PDFs & short videos (max ~30 seconds)"
                   />
                 </div>
               </div>

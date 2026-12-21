@@ -4,6 +4,7 @@ import DialogContent from "@mui/material/DialogContent";
 import Swal from "sweetalert2";
 import PatientSearchSelect from "../../../components/PatientSearchSelect";
 import {
+  addPhysiotherapyNote,
   createPhysiotherapyReferral,
   updatePhysiotherapyCase,
   uploadPhysiotherapyDocuments,
@@ -341,6 +342,29 @@ const unwrapCasePayload = (payload, depth = 0) => {
   return payload;
 };
 
+const extractInitialClinicalNote = (caseObj = {}) => {
+  if (Array.isArray(caseObj.clinicalNotes) && caseObj.clinicalNotes.length > 0) {
+    const reversed = [...caseObj.clinicalNotes].reverse();
+    const initialEntry = reversed.find((n) =>
+      String(n.noteType || "").toLowerCase().includes("initial"),
+    );
+    const initialText = String(initialEntry?.note || initialEntry?.noteText || "").trim();
+    if (initialText) return initialText;
+  }
+  if (caseObj.initialClinicalNotes && String(caseObj.initialClinicalNotes).trim()) {
+    return String(caseObj.initialClinicalNotes);
+  }
+  if (caseObj.initialNotes && String(caseObj.initialNotes).trim()) {
+    return String(caseObj.initialNotes);
+  }
+  if (caseObj.notes && String(caseObj.notes).trim()) return String(caseObj.notes);
+  if (Array.isArray(caseObj.clinicalNotes) && caseObj.clinicalNotes.length > 0) {
+    const latest = caseObj.clinicalNotes[caseObj.clinicalNotes.length - 1];
+    return String(latest?.note || latest?.noteText || "");
+  }
+  return "";
+};
+
 const mapCaseToForm = (caseObj = {}) => {
   const assessment = parseInitialAssessment(caseObj);
   const therapist = parseTherapist(caseObj);
@@ -392,7 +416,7 @@ const mapCaseToForm = (caseObj = {}) => {
       expectedEndDate: caseObj.expectedEndDate
         ? String(caseObj.expectedEndDate).split("T")[0]
         : "",
-      notes: caseObj.notes || "",
+      notes: extractInitialClinicalNote(caseObj),
       status: caseObj.status || "In Progress",
     },
     modalities: parseModalities(caseObj),
@@ -423,6 +447,8 @@ export default function ReferralModal({
   const [submitting, setSubmitting] = useState(false);
   const [loadingEditCase, setLoadingEditCase] = useState(false);
   const contentRef = React.useRef(null);
+  const initialNoteRef = React.useRef("");
+  const userEditedNotesRef = React.useRef(false);
   const [therapistDialCode] = useState("+91");
 
   useEffect(() => {
@@ -474,7 +500,16 @@ export default function ReferralModal({
       const unwrapped = unwrapCasePayload(caseObj) || caseObj;
       const mapped = mapCaseToForm(unwrapped);
       setSelectedPatient(mapped.patient);
-      setFormData(mapped.formData);
+      setFormData((prev) => ({
+        ...mapped.formData,
+        notes:
+          mergeModalities && userEditedNotesRef.current
+            ? prev.notes
+            : mapped.formData.notes,
+      }));
+      if (!mergeModalities || !userEditedNotesRef.current) {
+        initialNoteRef.current = (mapped.formData.notes || "").trim();
+      }
       if (mapped.therapistId) {
         setSelectedTherapistId(String(mapped.therapistId));
       }
@@ -493,6 +528,7 @@ export default function ReferralModal({
     };
 
     if (editCase) {
+      userEditedNotesRef.current = false;
       // Instant fill from whatever the parent passed (list/detail)
       applyCase(editCase);
 
@@ -515,6 +551,8 @@ export default function ReferralModal({
           if (!cancelled) setLoadingEditCase(false);
         });
     } else {
+      userEditedNotesRef.current = false;
+      initialNoteRef.current = "";
       setFormData({
         ...EMPTY_FORM,
         startDate: new Date().toISOString().split("T")[0],
@@ -648,6 +686,7 @@ export default function ReferralModal({
         modalitiesUsed: normalizedModalities,
       };
 
+      const trimmedNotes = (formData.notes || "").trim();
       const physioId = selectedTherapistId || assignedPhysiotherapistObj?.userId || "";
       const jsonPayload = {
         patientId,
@@ -673,7 +712,9 @@ export default function ReferralModal({
         ...(formData.expectedEndDate
           ? { expectedEndDate: formData.expectedEndDate }
           : {}),
-        notes: (formData.notes || "").trim(),
+        notes: trimmedNotes,
+        initialClinicalNotes: trimmedNotes,
+        initialNotes: trimmedNotes,
         status: formData.status || (editCase ? "In Progress" : "Referred"),
         modalitiesUsed: normalizedModalities,
         modalities: normalizedModalities,
@@ -684,8 +725,31 @@ export default function ReferralModal({
       const hasFiles = documents && documents.length > 0;
 
       if (editCase && caseId) {
-        await updatePhysiotherapyCase(caseId, jsonPayload);
+        const updateRes = await updatePhysiotherapyCase(caseId, jsonPayload);
         cacheCaseModalities(caseId, normalizedModalities);
+
+        const updatedObj = unwrapCasePayload(updateRes) || {};
+        const prevLoadedNote = initialNoteRef.current;
+        const savedNotesArr = Array.isArray(updatedObj.clinicalNotes)
+          ? updatedObj.clinicalNotes
+          : [];
+        const alreadySavedInNotes =
+          (updatedObj.notes && String(updatedObj.notes).trim() === trimmedNotes) ||
+          (updatedObj.initialClinicalNotes &&
+            String(updatedObj.initialClinicalNotes).trim() === trimmedNotes) ||
+          savedNotesArr.some(
+            (n) => String(n.note || n.noteText || "").trim() === trimmedNotes,
+          );
+        if (trimmedNotes && trimmedNotes !== prevLoadedNote && !alreadySavedInNotes) {
+          try {
+            await addPhysiotherapyNote(caseId, {
+              noteText: trimmedNotes,
+              noteType: "Initial",
+            });
+          } catch (noteErr) {
+            console.warn("Case updated, clinical note sync warning:", noteErr);
+          }
+        }
 
         // Track any removed existing documents
         if (removedDocuments.length > 0) {
@@ -722,6 +786,28 @@ export default function ReferralModal({
           res?.id ||
           null;
         if (createdId) cacheCaseModalities(createdId, normalizedModalities);
+
+        const createdObj = unwrapCasePayload(res) || {};
+        const createdNotesArr = Array.isArray(createdObj.clinicalNotes)
+          ? createdObj.clinicalNotes
+          : [];
+        const createdHasNote =
+          (createdObj.notes && String(createdObj.notes).trim() === trimmedNotes) ||
+          (createdObj.initialClinicalNotes &&
+            String(createdObj.initialClinicalNotes).trim() === trimmedNotes) ||
+          createdNotesArr.some(
+            (n) => String(n.note || n.noteText || "").trim() === trimmedNotes,
+          );
+        if (createdId && trimmedNotes && !createdHasNote) {
+          try {
+            await addPhysiotherapyNote(createdId, {
+              noteText: trimmedNotes,
+              noteType: "Initial",
+            });
+          } catch (noteErr) {
+            console.warn("Case created, clinical note sync warning:", noteErr);
+          }
+        }
 
         // Upload attached documents if any
         if (createdId && hasFiles) {
@@ -1409,7 +1495,10 @@ export default function ReferralModal({
                     rows="2"
                     placeholder="Initial clinical notes..."
                     value={formData.notes}
-                    onChange={handleChange}
+                    onChange={(e) => {
+                      userEditedNotesRef.current = true;
+                      handleChange(e);
+                    }}
                     style={{ fontSize: "13.5px" }}
                   />
                 </div>

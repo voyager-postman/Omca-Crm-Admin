@@ -138,23 +138,68 @@ export default function StaffTeams() {
   const loadPerformanceOverview = useCallback(async () => {
     setPerfLoading(true);
     try {
-      const res = await fetchTeamPerformanceOverview({
-        slaHours: perfSlaHours || 24,
-        search: perfSearch.trim() || undefined,
-        startDate: perfStartDate || undefined,
-        endDate: perfEndDate || undefined,
-      });
-      setPerfSummary(
-        res?.summary || {
-          totalTeams: 0,
-          totalAssignedEnquiries: 0,
-          totalAssignedPatients: 0,
-          totalOnTrack: 0,
-          totalDelayed: 0,
-          overallSlaComplianceRate: 0,
-        },
-      );
-      setPerfTeams(Array.isArray(res?.teams) ? res.teams : []);
+      const [res, myTeamsRes] = await Promise.all([
+        fetchTeamPerformanceOverview({
+          slaHours: perfSlaHours || 24,
+          search: perfSearch.trim() || undefined,
+          startDate: perfStartDate || undefined,
+          endDate: perfEndDate || undefined,
+        }),
+        !canManageTeams ? fetchMyStaffTeams().catch(() => null) : Promise.resolve(null),
+      ]);
+
+      const rawTeams = Array.isArray(res?.teams) ? res.teams : [];
+      if (!canManageTeams) {
+        const myTeamIds = new Set(
+          (Array.isArray(myTeamsRes?.data) ? myTeamsRes.data : []).map((t) =>
+            String(t._id),
+          ),
+        );
+        const scopedTeams = rawTeams.filter((t) =>
+          myTeamIds.has(String(t.teamId)),
+        );
+        const totalAssignedEnquiries = scopedTeams.reduce(
+          (sum, t) => sum + Number(t.workload?.totalEnquiries || 0),
+          0,
+        );
+        const totalAssignedPatients = scopedTeams.reduce(
+          (sum, t) => sum + Number(t.workload?.totalPatients || 0),
+          0,
+        );
+        const totalOnTrack = scopedTeams.reduce(
+          (sum, t) => sum + Number(t.performance?.onTrackCount || 0),
+          0,
+        );
+        const totalDelayed = scopedTeams.reduce(
+          (sum, t) => sum + Number(t.performance?.delayedCount || 0),
+          0,
+        );
+        const totalCases = totalOnTrack + totalDelayed;
+        const overallSlaComplianceRate =
+          totalCases > 0 ? Math.round((totalOnTrack / totalCases) * 100) : 0;
+
+        setPerfSummary({
+          totalTeams: scopedTeams.length,
+          totalAssignedEnquiries,
+          totalAssignedPatients,
+          totalOnTrack,
+          totalDelayed,
+          overallSlaComplianceRate,
+        });
+        setPerfTeams(scopedTeams);
+      } else {
+        setPerfSummary(
+          res?.summary || {
+            totalTeams: 0,
+            totalAssignedEnquiries: 0,
+            totalAssignedPatients: 0,
+            totalOnTrack: 0,
+            totalDelayed: 0,
+            overallSlaComplianceRate: 0,
+          },
+        );
+        setPerfTeams(rawTeams);
+      }
     } catch (err) {
       toast.error(
         err?.response?.data?.message ||
@@ -164,7 +209,7 @@ export default function StaffTeams() {
     } finally {
       setPerfLoading(false);
     }
-  }, [perfSlaHours, perfSearch, perfStartDate, perfEndDate]);
+  }, [canManageTeams, perfSlaHours, perfSearch, perfStartDate, perfEndDate]);
 
   useEffect(() => {
     if (activeTab === "performance") {
@@ -465,7 +510,7 @@ export default function StaffTeams() {
               onClick={() => setActiveTab("performance")}
             >
               <i className="fa fa-bar-chart me-1" aria-hidden="true"></i>
-              Performance Dashboard
+              {canManageTeams ? "Performance Dashboard" : "My Team Performance"}
             </button>
             {canManageTeams && (
               <button

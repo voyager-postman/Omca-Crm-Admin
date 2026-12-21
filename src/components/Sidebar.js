@@ -19,6 +19,9 @@ import {
   hasAnyDashboardPermission,
   STAFF_TEAMS_PERMISSION,
   hasStaffTeamsPermission,
+  DOCTORS_PERMISSION,
+  hasDoctorsPermission,
+  hasStaffPerformanceAccess,
 } from "../utils/sosPermissions";
 import {
   fetchGeneralEnquiryUnread,
@@ -250,6 +253,13 @@ export default function Sidebar() {
       label: "Manage Patients",
     },
     {
+      path: "/Patient_Aging_Monitor",
+      actualPath: "/Admin/patient-aging-monitor",
+      icon: "fa-clock-o",
+      label: "Patient Aging Monitor",
+      condition: !isPartnerStaff(),
+    },
+    {
       path: "/Patient_Travel",
       actualPath: "/Admin/patient-travel",
       icon: "fa-plane",
@@ -374,6 +384,13 @@ export default function Sidebar() {
       condition: !isPartnerStaff() || hasStaffTeamsPermission(permissions, role),
     },
     {
+      path: DOCTORS_PERMISSION,
+      actualPath: "/Admin/doctors",
+      icon: "fa-stethoscope",
+      label: "Doctors",
+      condition: hasDoctorsPermission(permissions, role),
+    },
+    {
       path: "/Manage_Permissions",
       actualPath: "/Admin/New-Permission",
       icon: "fa-lock",
@@ -392,13 +409,13 @@ export default function Sidebar() {
       label: "Activity Log",
       condition: hasActivityLogPermission(permissions, role),
     },
-    // {
-    //   path: "/Employee_Activity",
-    //   actualPath: "/Admin/employee-activity",
-    //   icon: "fa-bar-chart",
-    //   label: "Employee Activity",
-    //   condition: hasActivityLogPermission(permissions, role),
-    // },
+    {
+      path: "/Employee_Activity",
+      actualPath: "/Admin/employee-activity",
+      icon: "fa-bar-chart",
+      label: "Staff Performance",
+      condition: !isPartnerStaff() && hasStaffPerformanceAccess(role),
+    },
     {
       path: "/Reports",
       actualPath: "/Admin/Reports",

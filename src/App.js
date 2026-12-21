@@ -15,6 +15,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import OmcaPageLoader from "./components/OmcaPageLoader";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const PatientAgingMonitorPage = () => <Dashboard agingOnly />;
 const Patient = lazy(() => import("./pages/Patient/Patient"));
 const Appointment = lazy(() => import("./pages/Appointments/Appointments"));
 const History = lazy(() => import("./pages/History"));
@@ -30,6 +31,7 @@ const Hospitals = lazy(() => import("./pages/Hospitals/Hospitals"));
 const Countries = lazy(() => import("./pages/Countries/Countries"));
 const Staff = lazy(() => import("./pages/Staff/Staff"));
 const StaffTeams = lazy(() => import("./pages/StaffTeams/StaffTeams"));
+const Doctors = lazy(() => import("./pages/Doctors/Doctors"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Profile = lazy(() => import("./pages/Profile"));
@@ -116,6 +118,10 @@ function App() {
             <Route
               path="/Dashboard"
               element={<Protected Component={Dashboard} />}
+            />
+            <Route
+              path="/Admin/patient-aging-monitor"
+              element={<Protected Component={PatientAgingMonitorPage} />}
             />
             <Route path="/app-users" element={<Navigate to="/Admin/app-users" replace />} />
             <Route path="/App_Users" element={<Navigate to="/Admin/app-users" replace />} />
@@ -268,6 +274,7 @@ function App() {
 
               <Route index path="/Admin/staff" element={<Staff />} />
               <Route index path="/Admin/staff-teams" element={<StaffTeams />} />
+              <Route index path="/Admin/doctors" element={<Doctors />} />
               <Route
                 index
                 path="/Admin/notifications"

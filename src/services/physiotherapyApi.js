@@ -1461,6 +1461,24 @@ export const isPdfFile = (docOrPath) => {
   return /\.pdf$/i.test(String(raw).split("?")[0]);
 };
 
+export const isVideoFile = (docOrPath) => {
+  if (!docOrPath) return false;
+  if (typeof docOrPath === "object" && docOrPath?.type) {
+    if (String(docOrPath.type).toLowerCase().startsWith("video/")) return true;
+  }
+  const raw =
+    typeof docOrPath === "string"
+      ? docOrPath
+      : docOrPath?.fileName ||
+        docOrPath?.filename ||
+        docOrPath?.file ||
+        docOrPath?.filePath ||
+        docOrPath?.url ||
+        docOrPath?.name ||
+        "";
+  return /\.(mp4|mov|webm|mkv|avi|m4v|3gp)$/i.test(String(raw).split("?")[0]);
+};
+
 export const getPhysioFileUrl = (docOrPath) => {
   if (!docOrPath) return "";
 

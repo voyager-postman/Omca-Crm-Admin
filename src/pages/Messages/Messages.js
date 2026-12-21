@@ -383,16 +383,41 @@ export const RoleBadge = ({ role, size = "" }) => {
 export const UserTypeBadge = ({ type, db, size = "" }) => {
   if (!type && !db) return null;
   const t = String(type || "").toLowerCase();
+  const d = String(db || "").toLowerCase();
   const isPatient = t === "patient";
+  const isAttendant = t === "attendant" || d === "attendant";
   return (
     <span
-      className={`crm-user-type-tag ${isPatient ? "patient" : "staff"} ${size}`}
-      title={db ? `Source: ${db}` : isPatient ? "Patient" : "CRM Staff"}
+      className={`crm-user-type-tag ${isPatient ? "patient" : isAttendant ? "attendant" : "staff"} ${size}`}
+      style={
+        isAttendant
+          ? {
+              backgroundColor: "#fef3c7",
+              color: "#92400e",
+              borderColor: "#fde68a",
+            }
+          : undefined
+      }
+      title={
+        db
+          ? `Source: ${db}`
+          : isPatient
+            ? "Patient"
+            : isAttendant
+              ? "Attendant"
+              : "CRM Staff"
+      }
     >
       <i
-        className={`fa ${isPatient ? "fa-user-injured" : "fa-user-tie"} me-1`}
+        className={`fa ${
+          isPatient
+            ? "fa-user-injured"
+            : isAttendant
+              ? "fa-user-friends"
+              : "fa-user-tie"
+        } me-1`}
       />
-      {isPatient ? "Patient" : "Staff"}
+      {isPatient ? "Patient" : isAttendant ? "Attendant" : "Staff"}
     </span>
   );
 };
@@ -2988,10 +3013,10 @@ export default function Messages() {
 
     if (addMemberType === "attendant") {
       fetchGroupAttendants(activeChat?.chatId)
-        .then((list) => {
+        .then(async (list) => {
           if (!active) return;
           const q = String(addMemberSearch || "").trim().toLowerCase();
-          const mapped = (list || [])
+          let mapped = (list || [])
             .map((att) => ({
               userId: String(att.userId),
               attendantId: att.attendantId,
@@ -3013,6 +3038,28 @@ export default function Messages() {
                 att.patientId.toLowerCase().includes(q)
               );
             });
+
+          if (mapped.length === 0) {
+            try {
+              const fallbackList = await fetchChatUsers({
+                search: addMemberSearch,
+                type: "attendant",
+                page: 1,
+                limit: 50,
+              });
+              if (!active) return;
+              mapped = (fallbackList || []).filter(
+                (u) =>
+                  String(u.userType || "").toLowerCase() === "attendant" ||
+                  String(u.role || "").toLowerCase() === "attendant" ||
+                  String(u.db || "").toLowerCase() === "attendant" ||
+                  String(u.userId || "").startsWith("ATT-"),
+              );
+            } catch {
+              // ignore fallback error
+            }
+          }
+
           setAddMemberUsers(mapped);
           setAddMemberHasMore(false);
         })
@@ -4126,9 +4173,13 @@ export default function Messages() {
           role: m.role || "Member",
           userType:
             m.userType ||
-            (String(m.role || "").toLowerCase() === "patient"
-              ? "patient"
-              : "staff"),
+            (String(m.db || "").toLowerCase() === "attendant" ||
+            String(m.role || "").toLowerCase() === "attendant" ||
+            String(m.userId || m._id || m.id || "").startsWith("ATT-")
+              ? "attendant"
+              : String(m.role || "").toLowerCase() === "patient"
+                ? "patient"
+                : "staff"),
           db: m.db || null,
           isOnline: Boolean(m.isOnline),
           isAdmin: Boolean(m.isAdmin),

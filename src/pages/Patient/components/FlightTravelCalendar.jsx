@@ -387,8 +387,8 @@ export default function FlightTravelCalendar({
           <div
             style={{
               fontSize: "10px",
-              fontWeight: 600,
-              opacity: 0.9,
+              fontWeight: 700,
+              color: "#dc2626",
               marginTop: "2px",
               whiteSpace: "nowrap",
               overflow: "hidden",
@@ -685,7 +685,15 @@ export default function FlightTravelCalendar({
                 </div>
                 {flight.rdLabel && (
                   <div className="mb-1">
-                    <span className="badge bg-info text-dark" style={{ fontSize: "10.5px" }}>
+                    <span
+                      className="badge"
+                      style={{
+                        fontSize: "10.5px",
+                        backgroundColor: "#fee2e2",
+                        color: "#dc2626",
+                        border: "1px solid #fecaca",
+                      }}
+                    >
                       {flight.rdLabel}
                     </span>
                   </div>
@@ -810,7 +818,15 @@ export default function FlightTravelCalendar({
                   </h6>
                   {selectedFlight.rdLabel && (
                     <div className="mb-1">
-                      <span className="badge bg-info text-dark" style={{ fontSize: "11px" }}>
+                      <span
+                        className="badge"
+                        style={{
+                          fontSize: "11px",
+                          backgroundColor: "#fee2e2",
+                          color: "#dc2626",
+                          border: "1px solid #fecaca",
+                        }}
+                      >
                         {selectedFlight.rdLabel}
                       </span>
                     </div>

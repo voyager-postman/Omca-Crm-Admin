@@ -16,6 +16,7 @@ import {
   addPhysiotherapyPaymentRecord,
   getPhysiotherapyPaymentDetails,
   deletePhysiotherapyPaymentRecord,
+  isVideoFile,
 } from "../../../services/physiotherapyApi";
 import { imageUrl } from "../../../Basurl/Baseurl";
 import ReferralModal from "./ReferralModal";
@@ -47,6 +48,7 @@ export default function CaseDetailModal({
   const [localSessionModalOpen, setLocalSessionModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState(null);
   const [lightboxImg, setLightboxImg] = useState(null);
+  const [videoModal, setVideoModal] = useState(null);
 
   // Status Change state
   const [newStatus, setNewStatus] = useState("");
@@ -841,6 +843,7 @@ export default function CaseDetailModal({
                                   const fileName = att.documentName || att.fileName || att.name || `Attachment ${aIdx + 1}`;
                                   const isImg = isImageFile(att) || isImageFile(fileUrl);
                                   const isPdf = isPdfFile(att) || isPdfFile(fileUrl);
+                                  const isVideo = isVideoFile(att) || isVideoFile(fileUrl);
                                   const clean = (typeof att === "string" ? att : (att.fileName || att.file || att.filePath || "")).replace(/^\/+/, "");
                                   const fallbackUrl = (imageUrl || "").endsWith("/") ? `${imageUrl}${clean}` : `${imageUrl}/${clean}`;
 
@@ -884,6 +887,46 @@ export default function CaseDetailModal({
                                           </span>
                                         </div>
                                       </div>
+                                    );
+                                  }
+
+                                  if (isVideo && fileUrl) {
+                                    return (
+                                      <button
+                                        key={aIdx}
+                                        type="button"
+                                        onClick={() => setVideoModal({ url: fileUrl, title: fileName })}
+                                        className="border rounded p-1.5 bg-white shadow-sm d-flex align-items-center gap-2 text-start"
+                                        style={{
+                                          borderRadius: "9px",
+                                          borderColor: "#ddd6fe",
+                                          cursor: "pointer",
+                                        }}
+                                        title="Click to play video"
+                                      >
+                                        <div
+                                          style={{
+                                            width: "42px",
+                                            height: "42px",
+                                            borderRadius: "7px",
+                                            backgroundColor: "#ede9fe",
+                                            color: "#6d28d9",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            flexShrink: 0,
+                                            border: "1px solid #ddd6fe",
+                                          }}
+                                        >
+                                          <i className="fa-solid fa-play" style={{ fontSize: "15px" }} />
+                                        </div>
+                                        <div style={{ maxWidth: "140px", fontSize: "11.5px", lineHeight: "1.25" }}>
+                                          <span className="d-block text-truncate fw-semibold text-dark">{fileName}</span>
+                                          <span className="fw-bold d-inline-flex align-items-center gap-1 mt-0.5" style={{ fontSize: "10px", color: "#6d28d9" }}>
+                                            <i className="fa-solid fa-video" /> Play Video
+                                          </span>
+                                        </div>
+                                      </button>
                                     );
                                   }
 
@@ -1889,6 +1932,67 @@ export default function CaseDetailModal({
                 <i className="fa-solid fa-download me-1" /> Download
               </a>
             </div>
+          </div>
+        </div>
+      )}
+      {videoModal && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.88)",
+            zIndex: 99999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "20px",
+          }}
+          onClick={() => setVideoModal(null)}
+        >
+          <div
+            style={{ position: "relative", maxWidth: "760px", width: "100%" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setVideoModal(null)}
+              style={{
+                position: "absolute",
+                top: "-14px",
+                right: "-14px",
+                width: "34px",
+                height: "34px",
+                borderRadius: "50%",
+                backgroundColor: "#ffffff",
+                color: "#0f172a",
+                border: "none",
+                cursor: "pointer",
+                zIndex: 2,
+              }}
+              title="Close video"
+            >
+              <i className="fa-solid fa-xmark" />
+            </button>
+            <video
+              src={videoModal.url}
+              controls
+              autoPlay
+              style={{
+                width: "100%",
+                maxHeight: "78vh",
+                borderRadius: "10px",
+                backgroundColor: "#000",
+                display: "block",
+              }}
+            />
+            {videoModal.title && (
+              <div className="text-white text-center mt-2 fw-semibold" style={{ fontSize: "14px" }}>
+                {videoModal.title}
+              </div>
+            )}
           </div>
         </div>
       )}

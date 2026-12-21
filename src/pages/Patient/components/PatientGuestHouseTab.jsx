@@ -17,7 +17,10 @@ import "../../GuestHouseServices/GuestHouseServices.css";
 
 const formatCurrency = (amount) => {
   const num = Number(amount) || 0;
-  return `₹${num.toLocaleString("en-IN")}`;
+  return `$${num.toLocaleString("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
 };
 
 const formatDate = (dateStr) => {
