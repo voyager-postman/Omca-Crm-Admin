@@ -220,6 +220,8 @@ export const createOmcafApplication = async (payload = {}, files = {}) => {
       if (val === undefined || val === null) return;
       if (typeof val === "boolean") {
         fd.append(key, val ? "1" : "0");
+      } else if (Array.isArray(val) || typeof val === "object") {
+        fd.append(key, JSON.stringify(val));
       } else {
         fd.append(key, String(val));
       }
@@ -243,5 +245,51 @@ export const createOmcafApplication = async (payload = {}, files = {}) => {
   const res = await axios.post(`${OMCAF_BASE}/applications/create`, payload, {
     headers: getAuthHeaders(),
   });
+  return res.data;
+};
+
+/** 8. Get Member Package Benefits Matrix — GET /api/crm/omcaf/applications/{identifier}/benefits */
+export const fetchOmcafMemberBenefits = async (identifier) => {
+  if (!identifier) throw new Error("Member identifier is required");
+  const res = await axios.get(
+    `${OMCAF_BASE}/applications/${encodeURIComponent(identifier)}/benefits`,
+    { headers: getAuthHeaders() },
+  );
+  return res.data;
+};
+
+/** 9. Record Benefit Usage / Claim / Override — POST /api/crm/omcaf/applications/{identifier}/benefits/usage */
+export const recordOmcafBenefitUsage = async (identifier, payload) => {
+  if (!identifier) throw new Error("Member identifier is required");
+  const res = await axios.post(
+    `${OMCAF_BASE}/applications/${encodeURIComponent(identifier)}/benefits/usage`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return res.data;
+};
+
+/** 10. Update Benefit Usage Entry — PUT /api/crm/omcaf/applications/{identifier}/benefits/usage/{usageId} */
+export const updateOmcafBenefitUsage = async (identifier, usageId, payload) => {
+  if (!identifier || !usageId) throw new Error("Identifier and usageId are required");
+  const res = await axios.put(
+    `${OMCAF_BASE}/applications/${encodeURIComponent(identifier)}/benefits/usage/${encodeURIComponent(usageId)}`,
+    payload,
+    { headers: getAuthHeaders() },
+  );
+  return res.data;
+};
+
+/** 11. Delete Benefit Usage Entry — DELETE /api/crm/omcaf/applications/{identifier}/benefits/usage/{usageId} */
+export const deleteOmcafBenefitUsage = async (identifier, usageId, handledBy) => {
+  if (!identifier || !usageId) throw new Error("Identifier and usageId are required");
+  const res = await axios.delete(
+    `${OMCAF_BASE}/applications/${encodeURIComponent(identifier)}/benefits/usage/${encodeURIComponent(usageId)}`,
+    {
+      headers: getAuthHeaders(),
+      data: handledBy ? { handled_by: handledBy } : undefined,
+      params: handledBy ? { handled_by: handledBy } : undefined,
+    },
+  );
   return res.data;
 };

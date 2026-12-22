@@ -31,8 +31,14 @@ import {
   createOmcafApplication,
   fetchOmcafStaffReferrals,
   fetchOmcafStaffOptions,
+  fetchOmcafMemberBenefits,
+  recordOmcafBenefitUsage,
+  updateOmcafBenefitUsage,
+  deleteOmcafBenefitUsage,
 } from "../../services/omcafApi";
+import MemberBenefitsModal from "../../components/Common/MemberBenefitsModal";
 import CountryCodeSelect from "../Enquiry/CountryCodeSelect";
+import WpFoundation from "../WpFoundation/WpFoundation";
 import "./OmcafMembers.css";
 
 const formatLabel = (val) =>
@@ -187,6 +193,21 @@ export default function OmcafMembers() {
 
   // Active main tab ("members" | "staff_referrals")
   const [activeSectionTab, setActiveSectionTab] = useState("members");
+  const [benefitsModal, setBenefitsModal] = useState({
+    open: false,
+    identifier: null,
+    member: null,
+  });
+
+  const omcafBenefitsApi = useMemo(
+    () => ({
+      fetchBenefits: fetchOmcafMemberBenefits,
+      recordUsage: recordOmcafBenefitUsage,
+      updateUsage: updateOmcafBenefitUsage,
+      deleteUsage: deleteOmcafBenefitUsage,
+    }),
+    [],
+  );
   const [staffRefLoading, setStaffRefLoading] = useState(false);
   const [staffRefSummary, setStaffRefSummary] = useState(null);
   const [staffRefRows, setStaffRefRows] = useState([]);
@@ -284,6 +305,7 @@ export default function OmcafMembers() {
       crm_notes: "",
       referred_by_staff_id: loggedInStaff.staffId,
       referred_by_name: loggedInStaff.staffName,
+      family_members: [],
     };
   };
   const [createForm, setCreateForm] = useState(getInitialCreateForm);
@@ -692,12 +714,25 @@ export default function OmcafMembers() {
       const effectiveStaffName =
         createForm.referred_by_name?.trim() || loggedInStaff.staffName;
 
+      const cleanedFamilyMembers = (createForm.family_members || [])
+        .map((fm) => ({
+          name: String(fm?.name || "").trim(),
+          relation: String(fm?.relation || "").trim(),
+          dob: String(fm?.dob || "").trim(),
+          phone: String(fm?.phone || "").trim(),
+        }))
+        .filter((fm) => fm.name);
+
+      const { family_members: _omitFm, ...restCreateForm } = createForm;
       const payload = {
-        ...createForm,
+        ...restCreateForm,
         user_id: createForm.user_id ? Number(createForm.user_id) || createForm.user_id : undefined,
         package_id: Number(createForm.package_id) || createForm.package_id,
         mark_paid: Boolean(createForm.mark_paid),
         auto_approve: Boolean(createForm.auto_approve),
+        ...(cleanedFamilyMembers.length > 0
+          ? { family_members: cleanedFamilyMembers }
+          : {}),
         ...(effectiveStaffId
           ? {
               referred_by_staff_id:
@@ -800,16 +835,8 @@ export default function OmcafMembers() {
             OMCA Foundation Membership applications, KYC verification, approvals, payments & QR verification
           </p>
         </div>
+        {activeSectionTab !== "wp_foundation" && (
         <div className="omcaf-header-actions">
-          <button
-            type="button"
-            className="btn btn-outline-dark btn-sm"
-            onClick={handleSyncWpOrders}
-            disabled={syncingWp}
-          >
-            <i className={`fa fa-refresh me-1 ${syncingWp ? "fa-spin" : ""}`} />
-            {syncingWp ? "Syncing WP..." : "Sync WP Foundation Orders"}
-          </button>
           <button
             type="button"
             className="btn btn-success btn-sm"
@@ -845,6 +872,7 @@ export default function OmcafMembers() {
             Refresh
           </button>
         </div>
+        )}
       </div>
 
       {/* Section Tabs (matching Hospital Commission) */}
@@ -854,7 +882,14 @@ export default function OmcafMembers() {
           className={`omcaf-section-tab-btn ${activeSectionTab === "members" ? "active" : ""}`}
           onClick={() => setActiveSectionTab("members")}
         >
-          <i className="fa fa-id-card" /> OMCAF Members
+          <i className="fa fa-id-card" /> OMCAF Members (APP)
+        </button>
+        <button
+          type="button"
+          className={`omcaf-section-tab-btn ${activeSectionTab === "wp_foundation" ? "active" : ""}`}
+          onClick={() => setActiveSectionTab("wp_foundation")}
+        >
+          <i className="fa fa-globe" /> WP Foundation
         </button>
         <button
           type="button"
@@ -864,6 +899,8 @@ export default function OmcafMembers() {
           <i className="fa fa-users" /> Staff Referrals
         </button>
       </div>
+
+      {activeSectionTab === "wp_foundation" && <WpFoundation embedded />}
 
       {activeSectionTab === "members" && (
         <>
@@ -1287,6 +1324,21 @@ export default function OmcafMembers() {
                             onClick={() => openMemberDetail(item, "payments")}
                           >
                             <i className="fa fa-credit-card" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary"
+                            title="Package Benefits & Usage"
+                            onClick={() =>
+                              setBenefitsModal({
+                                open: true,
+                                identifier:
+                                  item.id || item.application_no || item.membership_id,
+                                member: item,
+                              })
+                            }
+                          >
+                            <i className="fa fa-gift" />
                           </button>
                         </div>
                       </td>
@@ -2654,6 +2706,176 @@ export default function OmcafMembers() {
                 />
               </div>
 
+              {/* Family Members (Optional) */}
+              <div className="col-12">
+                {(() => {
+                  const selectedPkg = packagesList.find(
+                    (p) => String(p.id) === String(createForm.package_id),
+                  );
+                  const unitFee = Number(
+                    createForm.contribution_frequency === "annual"
+                      ? selectedPkg?.annual_fee ?? 0
+                      : selectedPkg?.monthly_fee ?? 0,
+                  );
+                  const validFmCount = (createForm.family_members || []).filter(
+                    (fm) => String(fm?.name || "").trim(),
+                  ).length;
+                  const totalMembers = 1 + validFmCount;
+                  const totalContribution = unitFee * totalMembers;
+                  const currencyLabel =
+                    selectedPkg?.currency_symbol || selectedPkg?.currency || "MUR";
+
+                  return (
+                    <div className="border rounded-3 p-3 bg-light">
+                      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div>
+                          <span className="fw-bold text-dark" style={{ fontSize: "13px" }}>
+                            <i className="fa fa-users text-primary me-1" />
+                            Family Members (Optional)
+                          </span>
+                          <div className="small text-muted">
+                            Member Count: <strong>{totalMembers}</strong>
+                            {unitFee > 0 && (
+                              <>
+                                {" "}
+                                · Contribution:{" "}
+                                <strong className="text-success">
+                                  {currencyLabel} {formatAmount(totalContribution)}
+                                </strong>{" "}
+                                ({totalMembers} × {formatAmount(unitFee)})
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm"
+                          onClick={() =>
+                            setCreateForm((p) => ({
+                              ...p,
+                              family_members: [
+                                ...(p.family_members || []),
+                                { name: "", relation: "", dob: "", phone: "" },
+                              ],
+                            }))
+                          }
+                        >
+                          <i className="fa fa-plus me-1" /> Add Family Member
+                        </button>
+                      </div>
+
+                      {(createForm.family_members || []).length === 0 ? (
+                        <div className="small text-muted">
+                          No family members added (single member application).
+                        </div>
+                      ) : (
+                        <div className="d-flex flex-column gap-2">
+                          {(createForm.family_members || []).map((fm, idx) => (
+                            <div
+                              key={idx}
+                              className="row g-2 align-items-end bg-white p-2 rounded border m-0"
+                            >
+                              <div className="col-md-4 col-sm-6">
+                                <label className="form-label small fw-semibold mb-1">
+                                  Name *
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="e.g. Priya Sharma"
+                                  value={fm.name}
+                                  onChange={(e) =>
+                                    setCreateForm((p) => ({
+                                      ...p,
+                                      family_members: p.family_members.map((row, i) =>
+                                        i === idx ? { ...row, name: e.target.value } : row,
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </div>
+                              <div className="col-md-3 col-sm-6">
+                                <label className="form-label small fw-semibold mb-1">
+                                  Relation
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="e.g. Wife, Son"
+                                  value={fm.relation}
+                                  onChange={(e) =>
+                                    setCreateForm((p) => ({
+                                      ...p,
+                                      family_members: p.family_members.map((row, i) =>
+                                        i === idx ? { ...row, relation: e.target.value } : row,
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </div>
+                              <div className="col-md-2 col-sm-5">
+                                <label className="form-label small fw-semibold mb-1">
+                                  DOB
+                                </label>
+                                <input
+                                  type="date"
+                                  className="form-control form-control-sm"
+                                  value={fm.dob}
+                                  onChange={(e) =>
+                                    setCreateForm((p) => ({
+                                      ...p,
+                                      family_members: p.family_members.map((row, i) =>
+                                        i === idx ? { ...row, dob: e.target.value } : row,
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </div>
+                              <div className="col-md-2 col-sm-5">
+                                <label className="form-label small fw-semibold mb-1">
+                                  Phone
+                                </label>
+                                <input
+                                  type="text"
+                                  className="form-control form-control-sm"
+                                  placeholder="+23051234567"
+                                  value={fm.phone}
+                                  onChange={(e) =>
+                                    setCreateForm((p) => ({
+                                      ...p,
+                                      family_members: p.family_members.map((row, i) =>
+                                        i === idx ? { ...row, phone: e.target.value } : row,
+                                      ),
+                                    }))
+                                  }
+                                />
+                              </div>
+                              <div className="col-md-1 col-sm-2 text-end">
+                                <button
+                                  type="button"
+                                  className="btn btn-outline-danger btn-sm"
+                                  title="Remove family member"
+                                  onClick={() =>
+                                    setCreateForm((p) => ({
+                                      ...p,
+                                      family_members: p.family_members.filter(
+                                        (_, i) => i !== idx,
+                                      ),
+                                    }))
+                                  }
+                                >
+                                  <i className="fa fa-trash" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
               {/* Optional Document Uploads */}
               <div className="col-md-4">
                 <label className="form-label fw-semibold">NID Document (Optional)</label>
@@ -2826,6 +3048,15 @@ export default function OmcafMembers() {
             </button>
           </DialogActions>
       </Dialog>
+
+      <MemberBenefitsModal
+        open={benefitsModal.open}
+        onClose={() => setBenefitsModal({ open: false, identifier: null, member: null })}
+        identifier={benefitsModal.identifier}
+        memberPreview={benefitsModal.member}
+        api={omcafBenefitsApi}
+        onUpdated={refreshAll}
+      />
         </div>
       </div>
     </div>

@@ -116,6 +116,17 @@ export default function AppUsers() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [totalCount, setTotalCount] = useState(0);
+  const [summaryCounts, setSummaryCounts] = useState({
+    all: null,
+    Connected: null,
+    "Follow-up": null,
+    Pending: null,
+    "Not Connected": null,
+    "Just A User": null,
+    Close: null,
+  });
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const summaryCacheRef = useRef({});
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -265,6 +276,7 @@ export default function AppUsers() {
       });
 
       // Refresh GET API of app users immediately
+      summaryCacheRef.current = {};
       await loadUsers();
     } catch (err) {
       console.error("Failed to update user status on server:", err);
@@ -436,6 +448,7 @@ export default function AppUsers() {
     });
 
     // Refresh GET API of app users immediately
+    summaryCacheRef.current = {};
     await loadUsers();
   };
 
@@ -501,6 +514,61 @@ export default function AppUsers() {
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+  const loadSummaryCounts = useCallback(
+    async (forceRefresh = false) => {
+      const cacheKey = `${(search || "").trim()}_${source}_${mode}`;
+      if (!forceRefresh && summaryCacheRef.current[cacheKey]) {
+        setSummaryCounts(summaryCacheRef.current[cacheKey]);
+        return;
+      }
+      setSummaryLoading(true);
+      const targets = [
+        { key: "all", status: "" },
+        { key: "Connected", status: "Connected" },
+        { key: "Follow-up", status: "Follow-up" },
+        { key: "Pending", status: "Pending" },
+        { key: "Not Connected", status: "Not Connected" },
+        { key: "Just A User", status: "Just A User" },
+        { key: "Close", status: "Close" },
+      ];
+      try {
+        const results = await Promise.all(
+          targets.map((item) =>
+            fetchPatientsWithoutOmcaId({
+              page: 1,
+              perPage: 1,
+              search,
+              source,
+              mode,
+              status: item.status,
+              patient_status: item.status,
+            })
+              .then((res) => [
+                item.key,
+                typeof res?.totalCount === "number" ? res.totalCount : 0,
+              ])
+              .catch(() => [item.key, null])
+          )
+        );
+        const nextCounts = results.reduce((acc, [k, v]) => {
+          acc[k] = v;
+          return acc;
+        }, {});
+        if (Object.values(nextCounts).every((v) => v !== null)) {
+          summaryCacheRef.current[cacheKey] = nextCounts;
+        }
+        setSummaryCounts(nextCounts);
+      } finally {
+        setSummaryLoading(false);
+      }
+    },
+    [search, source, mode]
+  );
+
+  useEffect(() => {
+    loadSummaryCounts(false);
+  }, [loadSummaryCounts]);
 
   // Open details modal
   const handleViewDetail = async (user) => {
@@ -633,7 +701,10 @@ export default function AppUsers() {
               <button
                 type="button"
                 className="btn btn-outline-secondary btn-sm px-3"
-                onClick={loadUsers}
+                onClick={() => {
+                  loadUsers();
+                  loadSummaryCounts(true);
+                }}
                 disabled={loading}
               >
                 <i className={`fa fa-refresh me-1 ${loading ? "fa-spin" : ""}`} /> Refresh
@@ -647,6 +718,154 @@ export default function AppUsers() {
                 <i className="fa fa-file-excel-o me-1" /> Export CSV
               </button>
             </div>
+          </div>
+
+          {/* Summary KPI Cards */}
+          <div className="row g-3 mb-3">
+            {[
+              {
+                key: "all",
+                title: "Total Users",
+                filterValue: "",
+                value: summaryCounts.all ?? totalCount,
+                subtitle: "All app users",
+                gradient: "linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%)",
+                icon: "fa-users",
+              },
+              {
+                key: "Connected",
+                title: "Connected",
+                filterValue: "Connected",
+                value: summaryCounts.Connected,
+                subtitle: "Active / reached",
+                gradient: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+                icon: "fa-check-circle",
+              },
+              {
+                key: "Follow-up",
+                title: "Follow-up",
+                filterValue: "Follow-up",
+                value: summaryCounts["Follow-up"],
+                subtitle: "Needs follow-up",
+                gradient: "linear-gradient(135deg, #0284c7 0%, #0369a1 100%)",
+                icon: "fa-phone",
+              },
+              {
+                key: "Pending",
+                title: "Pending",
+                filterValue: "Pending",
+                value: summaryCounts.Pending,
+                subtitle: "Awaiting action",
+                gradient: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
+                icon: "fa-clock-o",
+              },
+              {
+                key: "Not Connected",
+                title: "Not Connected",
+                filterValue: "Not Connected",
+                value: summaryCounts["Not Connected"],
+                subtitle: "Unreachable",
+                gradient: "linear-gradient(135deg, #ea580c 0%, #c2410c 100%)",
+                icon: "fa-times-circle-o",
+              },
+              {
+                key: "Just A User",
+                title: "Just A User",
+                filterValue: "Just A User",
+                value: summaryCounts["Just A User"],
+                subtitle: "App registered",
+                gradient: "linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)",
+                icon: "fa-user",
+              },
+              {
+                key: "Close",
+                title: "Closed",
+                filterValue: "Close",
+                value: summaryCounts.Close,
+                subtitle: "Closed cases",
+                gradient: "linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)",
+                icon: "fa-ban",
+              },
+            ].map((card) => {
+              const isSelected = patientStatus === card.filterValue;
+              const displayValue =
+                card.value !== null && card.value !== undefined
+                  ? Number(card.value).toLocaleString()
+                  : summaryLoading
+                  ? "..."
+                  : "0";
+              return (
+                <div
+                  key={card.key}
+                  className="col-xl col-lg-3 col-md-4 col-sm-6 col-12"
+                >
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setPatientStatus(card.filterValue);
+                      setCurrentPage(1);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setPatientStatus(card.filterValue);
+                        setCurrentPage(1);
+                      }
+                    }}
+                    className="h-100 d-flex flex-column justify-content-between"
+                    style={{
+                      background: card.gradient,
+                      color: "#ffffff",
+                      borderRadius: "12px",
+                      padding: "14px 16px",
+                      cursor: "pointer",
+                      boxShadow: isSelected
+                        ? "0 0 0 3px rgba(15, 23, 42, 0.25), 0 8px 18px rgba(15, 23, 42, 0.14)"
+                        : "0 4px 12px rgba(15, 23, 42, 0.08)",
+                      transform: isSelected ? "translateY(-1px)" : "none",
+                      transition: "all 0.15s ease",
+                    }}
+                    title={`Filter by ${card.title}`}
+                  >
+                    <div className="d-flex align-items-center justify-content-between mb-1">
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          opacity: 0.92,
+                          letterSpacing: "0.02em",
+                        }}
+                      >
+                        {card.title}
+                      </span>
+                      <i
+                        className={`fa ${card.icon}`}
+                        style={{ fontSize: "15px", opacity: 0.85 }}
+                      />
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "24px",
+                        fontWeight: 700,
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {displayValue}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "11px",
+                        opacity: 0.85,
+                        marginTop: "4px",
+                      }}
+                    >
+                      {card.subtitle}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Quick Status Filter Pills */}

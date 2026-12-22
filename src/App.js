@@ -95,6 +95,7 @@ const Physiotherapy = lazy(() => import("./pages/Physiotherapy/Physiotherapy"));
 const GuestHouseServices = lazy(() => import("./pages/GuestHouseServices/GuestHouseServices"));
 const AppUsers = lazy(() => import("./pages/AppUsers/AppUsers"));
 const OmcafMembers = lazy(() => import("./pages/OmcafMembers/OmcafMembers"));
+const WpFoundation = lazy(() => import("./pages/WpFoundation/WpFoundation"));
 const PartnerRolesStaffPage = lazy(() => import("./pages/PartnerAccess/PartnerRolesStaffPage"));
 
 function App() {
@@ -141,6 +142,8 @@ function App() {
               <Route index path="/Admin/App_Users" element={<AppUsers />} />
               <Route index path="/Admin/omcaf-members" element={<OmcafMembers />} />
               <Route index path="/Admin/OMCAF_Members" element={<OmcafMembers />} />
+              <Route index path="/Admin/wp-foundation" element={<WpFoundation />} />
+              <Route index path="/Admin/WP_Foundation" element={<WpFoundation />} />
               <Route index path="/Admin/partner-roles-staff" element={<PartnerRolesStaffPage />} />
               <Route index path="/Admin/patients" element={<Patient />} />
               <Route index path="/Admin/patient-travel" element={<PatientTravel />} />

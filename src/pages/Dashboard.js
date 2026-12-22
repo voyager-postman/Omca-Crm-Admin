@@ -863,7 +863,15 @@ export default function Dashboard({ agingOnly = false } = {}) {
   const [backendFilterStageOptions, setBackendFilterStageOptions] = useState([]);
   const [backendLegend, setBackendLegend] = useState(null);
   const [exportingAging, setExportingAging] = useState(false);
+  const [agingSummaryCounts, setAgingSummaryCounts] = useState({
+    critical: null,
+    highPriority: null,
+    warning: null,
+    normal: null,
+  });
+  const [agingSummaryLoading, setAgingSummaryLoading] = useState(false);
   const agingCacheRef = useRef({});
+  const agingSummaryCacheRef = useRef({});
   const searchDebounceRef = useRef(null);
   const lastExecutedSearchRef = useRef("");
   const [notesModal, setNotesModal] = useState({
@@ -1501,6 +1509,84 @@ export default function Dashboard({ agingOnly = false } = {}) {
       }
     };
   }, [agingSearch]);
+
+  useEffect(() => {
+    if (!agingOnly) return undefined;
+    const cleanSearch = (agingSearch || "").trim();
+    const cleanStage = agingStageFilter || "";
+    const cleanStatus = agingStatusFilter || "";
+    const summaryKey = `${cleanSearch}_${cleanStatus}_${cleanStage}`;
+
+    if (agingSummaryCacheRef.current[summaryKey]) {
+      setAgingSummaryCounts(agingSummaryCacheRef.current[summaryKey]);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setAgingSummaryLoading(true);
+      const priorities = [
+        { key: "critical", value: "Critical" },
+        { key: "highPriority", value: "High Priority" },
+        { key: "warning", value: "Warning" },
+        { key: "normal", value: "Normal" },
+      ];
+      const extractTotal = (res) => {
+        const rawAging =
+          res?.data && typeof res.data === "object" && !Array.isArray(res.data)
+            ? { ...res, ...res.data }
+            : res || {};
+        if (rawAging.total !== undefined && rawAging.total !== null) {
+          return Number(rawAging.total) || 0;
+        }
+        if (res?.total !== undefined && res?.total !== null) {
+          return Number(res.total) || 0;
+        }
+        const rows = Array.isArray(rawAging)
+          ? rawAging
+          : rawAging.patients || rawAging.data || [];
+        return Array.isArray(rows) ? rows.length : 0;
+      };
+      try {
+        const results = await Promise.all(
+          priorities.map((p) =>
+            fetchPatientAging({
+              page: 1,
+              limit: 1,
+              stage: cleanStage || undefined,
+              status: cleanStatus || undefined,
+              priority: p.value,
+              search: cleanSearch || undefined,
+            })
+              .then((res) => [p.key, extractTotal(res)])
+              .catch(() => [p.key, null]),
+          ),
+        );
+        if (cancelled) return;
+        const nextCounts = results.reduce((acc, [k, val]) => {
+          acc[k] = val;
+          return acc;
+        }, {});
+        if (
+          Object.values(nextCounts).every(
+            (v) => v !== null && v !== undefined,
+          )
+        ) {
+          agingSummaryCacheRef.current[summaryKey] = nextCounts;
+        }
+        setAgingSummaryCounts(nextCounts);
+      } finally {
+        if (!cancelled) {
+          setAgingSummaryLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [agingOnly, agingSearch, agingStatusFilter, agingStageFilter]);
 
   const openCaseList = (title, endpoint) => {
     if (!endpoint) return;
@@ -2774,26 +2860,41 @@ export default function Dashboard({ agingOnly = false } = {}) {
                         acc[String(item.key || "").toLowerCase()] = item;
                         return acc;
                       }, {});
+                      const activePriority = String(agingPriorityFilter || "").trim().toLowerCase();
                       const countPriorityOnPage = (targets) =>
                         patientAgingData.filter((row) =>
                           targets.includes(String(row?.priority || "").trim().toLowerCase()),
                         ).length;
-                      const getCardStat = (legendKeys, priorityTargets) => {
+                      const getCardStat = (legendKeys, priorityTargets, summaryKey) => {
+                        if (activePriority) {
+                          const isSelected = priorityTargets.includes(activePriority);
+                          return {
+                            value: isSelected ? effectiveTotal : 0,
+                            scope: isSelected ? "Filtered total" : "Not in filter",
+                          };
+                        }
                         const matchedLegend = legendKeys
                           .map((k) => legendByKey[k])
                           .find((item) => item && item.count !== undefined && item.count !== null);
                         if (matchedLegend) {
                           return { value: matchedLegend.count, scope: "Total matching" };
                         }
+                        const fetchedCount = agingSummaryCounts[summaryKey];
+                        if (fetchedCount !== null && fetchedCount !== undefined) {
+                          return { value: fetchedCount, scope: "Total matching" };
+                        }
+                        if (agingSummaryLoading) {
+                          return { value: "...", scope: "Loading total" };
+                        }
                         return {
                           value: countPriorityOnPage(priorityTargets),
                           scope: `On page ${safeAgingPage} (${patientAgingData.length} rows)`,
                         };
                       };
-                      const criticalStat = getCardStat(["critical"], ["critical"]);
-                      const highStat = getCardStat(["high_priority", "high priority", "high"], ["high priority", "high_priority"]);
-                      const warningStat = getCardStat(["warning"], ["warning"]);
-                      const normalStat = getCardStat(["normal"], ["normal"]);
+                      const criticalStat = getCardStat(["critical"], ["critical"], "critical");
+                      const highStat = getCardStat(["high_priority", "high priority", "high"], ["high priority", "high_priority"], "highPriority");
+                      const warningStat = getCardStat(["warning"], ["warning"], "warning");
+                      const normalStat = getCardStat(["normal"], ["normal"], "normal");
                       const kpiCards = [
                         {
                           key: "total",

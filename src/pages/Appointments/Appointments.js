@@ -68,6 +68,7 @@ import AppointmentTransportFields, {
   PICK_DROP_STATUSES,
   PRESET_MANAGERS,
 } from "../../components/Common/AppointmentTransportFields";
+import AppointmentCalendar from "./AppointmentCalendar";
 import "../Genera Enquiry/PickDropApp.css";
 
 const getAppointmentStatusValue = (status) => {
@@ -145,6 +146,7 @@ export default function Appointments() {
   const allowDelete = canStaffDelete();
   const allowExport = canStaffExport();
   const [tabValue, setTabValue] = useState(0);
+  const [viewMode, setViewMode] = useState("list");
   const [openEdit, setOpenEdit] = useState(false);
   const [editData, setEditData] = useState({});
   const [appointments, setAppointments] = useState([]);
@@ -2136,6 +2138,28 @@ export default function Appointments() {
                       }}
                     />
                   </div>
+                  <div className="btn-group btn-group-sm" role="group">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("list")}
+                      className={`btn btn-sm ${
+                        viewMode === "list" ? "btn-primary" : "btn-outline-secondary"
+                      }`}
+                      style={{ fontSize: "12px", padding: "6px 12px" }}
+                    >
+                      <i className="fa fa-list me-1" /> List
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("calendar")}
+                      className={`btn btn-sm ${
+                        viewMode === "calendar" ? "btn-primary" : "btn-outline-secondary"
+                      }`}
+                      style={{ fontSize: "12px", padding: "6px 12px" }}
+                    >
+                      <i className="fa fa-calendar me-1" /> Calendar
+                    </button>
+                  </div>
                   <button
                     onClick={() => {
                       if (tabValue === 0) getAppointments();
@@ -2195,6 +2219,16 @@ export default function Appointments() {
             </div>
             <div className="col-md-12">
               <TabPanel value={tabValue} index={0}>
+                {viewMode === "calendar" ? (
+                  <AppointmentCalendar
+                    activeSource="CRM"
+                    crmAppointments={appointments}
+                    searchQuery={filterValue}
+                    loading={loadingCRM}
+                    getCRMStatusLabel={getCRMAppointmentStatusLabel}
+                  />
+                ) : (
+                <>
                 <div className="main_content">
                   <div className="table-responsive">
                     <TableContainer
@@ -2506,8 +2540,19 @@ export default function Appointments() {
                     </div>
                   </div>
                 </div>
+                </>
+                )}
               </TabPanel>
               <TabPanel value={tabValue} index={1}>
+                {viewMode === "calendar" ? (
+                  <AppointmentCalendar
+                    activeSource="APP"
+                    appAppointments={dataApp}
+                    searchQuery={filterValue}
+                    loading={loadingAPP}
+                    getAppStatusLabel={getAppAppointmentStatusLabel}
+                  />
+                ) : (
                 <div className="main_content">
                   <div className="row">
                     <div className="col-md-12">
@@ -2770,8 +2815,18 @@ export default function Appointments() {
                     </div>
                   </div>
                 </div>
+                )}
               </TabPanel>
               <TabPanel value={tabValue} index={2}>
+                {viewMode === "calendar" ? (
+                  <AppointmentCalendar
+                    activeSource="Enquiry"
+                    enquiryAppointments={enquiryAppointments}
+                    searchQuery={filterValue}
+                    loading={loadingENQ}
+                    getCRMStatusLabel={getCRMAppointmentStatusLabel}
+                  />
+                ) : (
                 <div className="main_content">
                   <div className="row">
                     <div className="col-md-12">
@@ -2992,6 +3047,7 @@ export default function Appointments() {
                     </div>
                   </div>
                 </div>
+                )}
               </TabPanel>
             </div>
           </div>
