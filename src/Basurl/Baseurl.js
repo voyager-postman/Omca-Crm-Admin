@@ -25,7 +25,8 @@ export const resolveCrmImageUrl = (value) => {
 
   // Relative path or file name
   const cleanPath = raw.replace(/^\/+/, "");
-  return `${base}${cleanPath}`;
+  const encodedPath = cleanPath.includes("%") ? cleanPath : encodeURI(cleanPath);
+  return `${base}${encodedPath}`;
 };
 
 export const getDocFileUrl = (value) => resolveCrmImageUrl(value);

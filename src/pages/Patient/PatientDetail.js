@@ -44,6 +44,8 @@ import {
   resolveCrmImageUrl,
 } from "../../Basurl/Baseurl";
 import { GetAllTreatment } from "../../reducer/TreatmentSlice";
+import { GetAllPatients } from "../../reducer/PatientsSlice";
+import MedicalEscortBillModal from "./components/MedicalEscortBillModal";
 import AppointmentTransportFields, {
   LOCATION_TYPES,
   PICK_DROP_STATUSES,
@@ -1222,6 +1224,11 @@ function PatientDetail() {
   });
   const [page, setPage] = useState(0);
   const [editPatientProfile, setEditPatientProfile] = useState(false);
+  const [fetchedProfilePic, setFetchedProfilePic] = useState("");
+  const [escortBillModal, setEscortBillModal] = useState({
+    open: false,
+    enquiry: null,
+  });
   const [hAndleReport, setHAndleReport] = useState(false);
   const [appointErr, setAppointErr] = useState(false);
   const [openNotes, setOpenNotes] = useState(false);
@@ -1428,6 +1435,27 @@ function PatientDetail() {
     sessionStorage.getItem("patient_detail_patientId") ||
     "";
 
+  const storeMatchedPatient = React.useMemo(() => {
+    if (!Array.isArray(patientFromStore)) return null;
+    const targetIds = [
+      effectivePatientDetailId,
+      ispatient?._id,
+      ispatient?.patientId,
+      ispatient?.id,
+      ispatient?.patientNumber,
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim());
+    if (targetIds.length === 0) return null;
+    return (
+      patientFromStore.find((item) =>
+        [item?._id, item?.patientId, item?.id, item?.patientNumber]
+          .filter(Boolean)
+          .some((v) => targetIds.includes(String(v).trim())),
+      ) || null
+    );
+  }, [patientFromStore, effectivePatientDetailId, ispatient]);
+
   useEffect(() => {
     if (location?.state?.patientId) {
       sessionStorage.setItem(
@@ -1454,6 +1482,9 @@ function PatientDetail() {
 
   useEffect(() => {
     dispatch(GetAllCountries2());
+    if (!Array.isArray(patientFromStore) || patientFromStore.length === 0) {
+      dispatch(GetAllPatients());
+    }
     if (effectivePatientDetailId) {
       const targetId = String(effectivePatientDetailId).trim();
       const currMatches =
@@ -1464,12 +1495,112 @@ function PatientDetail() {
           String(ispatient?.omca_patient_id || "") === targetId);
       if (!currMatches) {
         setIspatient(null);
+        setFetchedProfilePic("");
         setTretment([]);
         setTreatemntData1([]);
       }
       dispatch(GetPatientTreatments({ id: effectivePatientDetailId }));
     }
   }, [dispatch, effectivePatientDetailId]);
+
+  useEffect(() => {
+    if (!effectivePatientDetailId) return undefined;
+    const cacheKey = `patient_detail_profile_${effectivePatientDetailId}`;
+    const isReal = (pic) => {
+      const clean = String(pic || "").trim();
+      return (
+        Boolean(clean) &&
+        clean.toLowerCase() !== "null" &&
+        clean.toLowerCase() !== "undefined" &&
+        clean.toLowerCase() !== "defaultpic.jpg"
+      );
+    };
+
+    const immediatePic = [
+      storeMatchedPatient?.patient_Profile,
+      storeMatchedPatient?.patient_profile,
+      location?.state?.patientData?.patient_Profile,
+      location?.state?.patient_Profile,
+    ].find(isReal);
+
+    if (immediatePic) {
+      const clean = String(immediatePic).trim();
+      setFetchedProfilePic(clean);
+      try {
+        sessionStorage.setItem(cacheKey, clean);
+      } catch {}
+      return undefined;
+    }
+
+    try {
+      const cachedPic = sessionStorage.getItem(cacheKey);
+      if (isReal(cachedPic)) {
+        setFetchedProfilePic(cachedPic);
+      }
+    } catch {}
+
+    const searchKey = String(
+      ispatient?.patientId ||
+        location?.state?.patientData?.patientId ||
+        effectivePatientDetailId ||
+        "",
+    ).trim();
+    if (!searchKey) return undefined;
+
+    let cancelled = false;
+    axios
+      .get(`${baseurl}all_patients`, {
+        params: { search: searchKey, page: 1, limit: 20 },
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const list =
+          res?.data?.details ||
+          res?.data?.data?.details ||
+          res?.data?.patients ||
+          res?.data?.data ||
+          [];
+        const matched = (Array.isArray(list) ? list : []).find((item) =>
+          [item?._id, item?.patientId, item?.id, item?.patientNumber]
+            .filter(Boolean)
+            .some(
+              (v) =>
+                String(v).trim() === String(effectivePatientDetailId).trim() ||
+                String(v).trim() === searchKey,
+            ),
+        );
+        const foundPic = [
+          matched?.patient_Profile,
+          matched?.patient_profile,
+          matched?.profile_pic,
+          matched?.profileImage,
+          matched?.image,
+        ].find(isReal);
+        if (foundPic) {
+          const clean = String(foundPic).trim();
+          setFetchedProfilePic(clean);
+          try {
+            sessionStorage.setItem(cacheKey, clean);
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    effectivePatientDetailId,
+    ispatient?.patientId,
+    storeMatchedPatient,
+    location?.state?.patientData?.patient_Profile,
+    location?.state?.patientData?.patientId,
+    location?.state?.patient_Profile,
+  ]);
   useEffect(() => {
     if (PatientTreatments) {
       console.log(PatientTreatments);
@@ -7503,6 +7634,15 @@ function PatientDetail() {
         } catch (e) { }
       }
       if (newImageUrl) {
+        setFetchedProfilePic(newImageUrl);
+        try {
+          if (effectivePatientDetailId) {
+            sessionStorage.setItem(
+              `patient_detail_profile_${effectivePatientDetailId}`,
+              String(newImageUrl),
+            );
+          }
+        } catch {}
         setIspatient((prev) => ({
           ...(prev || {}),
           patient_Profile: newImageUrl,
@@ -9556,33 +9696,72 @@ function PatientDetail() {
                               }}
                             >
                               {(() => {
-                                const profileImgCandidate =
-                                  ispatient?.patient_Profile ||
-                                  ispatient?.patient_profile ||
-                                  ispatient?.patientProfile ||
-                                  ispatient?.profile_pic ||
-                                  ispatient?.profilePic ||
-                                  ispatient?.profileImage ||
-                                  ispatient?.profile_image ||
-                                  ispatient?.image ||
-                                  ispatient?.photo ||
-                                  ispatient?.user_details?.profile_pic ||
-                                  ispatient?.user_details?.profileImage ||
-                                  ispatient?.user_details?.image ||
-                                  location?.state?.patientData?.patient_Profile ||
-                                  location?.state?.patient_Profile;
+                                const isRealPic = (val) => {
+                                  const s = String(val || "").trim();
+                                  return (
+                                    Boolean(s) &&
+                                    s.toLowerCase() !== "null" &&
+                                    s.toLowerCase() !== "undefined" &&
+                                    s.toLowerCase() !== "defaultpic.jpg"
+                                  );
+                                };
+                                const candidates = [
+                                  fetchedProfilePic,
+                                  storeMatchedPatient?.patient_Profile,
+                                  storeMatchedPatient?.patient_profile,
+                                  storeMatchedPatient?.profile_pic,
+                                  storeMatchedPatient?.profileImage,
+                                  storeMatchedPatient?.image,
+                                  ispatient?.patient_Profile,
+                                  ispatient?.patient_profile,
+                                  ispatient?.patientProfile,
+                                  ispatient?.profile_pic,
+                                  ispatient?.profilePic,
+                                  ispatient?.profileImage,
+                                  ispatient?.profile_image,
+                                  ispatient?.image,
+                                  ispatient?.photo,
+                                  ispatient?.user_details?.profile_pic,
+                                  ispatient?.user_details?.profileImage,
+                                  ispatient?.user_details?.image,
+                                  location?.state?.patientData?.patient_Profile,
+                                  location?.state?.patient_Profile,
+                                ];
+                                const cleanCandidate = String(
+                                  candidates.find(isRealPic) || "",
+                                ).trim();
+                                const isDefaultPlaceholder = !cleanCandidate;
+                                const primarySrc = isDefaultPlaceholder
+                                  ? avtar
+                                  : resolveCrmImageUrl(cleanCandidate) || avtar;
+                                const isRelativeName =
+                                  !isDefaultPlaceholder &&
+                                  !/^(https?:\/\/|blob:|data:)/i.test(cleanCandidate);
+                                const cleanRel = cleanCandidate.replace(/^\/+/, "");
+                                const fallbackQueue = isRelativeName
+                                  ? [
+                                      `https://mobappssolutiondevelopment.com/omca_crm/uploads/${cleanRel}`,
+                                      `https://omcacrm.com/omca/uploads/${cleanRel}`,
+                                      avtar,
+                                    ]
+                                  : [avtar];
 
                                 return (
                                   <img
-                                    src={
-                                      resolveCrmImageUrl(profileImgCandidate) ||
-                                      avtar
-                                    }
+                                    key={primarySrc}
+                                    src={primarySrc}
                                     className="pro-img"
                                     alt={ispatient?.patient_name || "Patient Profile"}
                                     onError={(event) => {
-                                      event.currentTarget.onerror = null;
-                                      event.currentTarget.src = avtar;
+                                      const el = event.currentTarget;
+                                      const step = Number(el.dataset.fbStep || "0");
+                                      if (step < fallbackQueue.length) {
+                                        el.dataset.fbStep = String(step + 1);
+                                        el.src = fallbackQueue[step];
+                                      } else {
+                                        el.onerror = null;
+                                        el.src = avtar;
+                                      }
                                     }}
                                     style={{
                                       width: "100%",
@@ -15451,6 +15630,20 @@ function PatientDetail() {
                                                       }
                                                     ></i>
                                                   )}
+                                                <i
+                                                  className="fa-solid fa-file-invoice-dollar"
+                                                  title="Generate Medical Escort Bill"
+                                                  style={{
+                                                    cursor: "pointer",
+                                                    color: "#0284c7",
+                                                  }}
+                                                  onClick={() =>
+                                                    setEscortBillModal({
+                                                      open: true,
+                                                      enquiry: info,
+                                                    })
+                                                  }
+                                                ></i>
                                               </TableCell>
                                             </TableRow>
                                           ))
@@ -15663,6 +15856,20 @@ function PatientDetail() {
                                                       }
                                                     ></i>
                                                   )}
+                                                <i
+                                                  className="fa-solid fa-file-invoice-dollar"
+                                                  title="Generate Medical Escort Bill"
+                                                  style={{
+                                                    cursor: "pointer",
+                                                    color: "#0284c7",
+                                                  }}
+                                                  onClick={() =>
+                                                    setEscortBillModal({
+                                                      open: true,
+                                                      enquiry: info,
+                                                    })
+                                                  }
+                                                ></i>
                                               </TableCell>
                                             </TableRow>
                                           ))
@@ -15873,6 +16080,20 @@ function PatientDetail() {
                                                       }
                                                     ></i>
                                                   )}
+                                                <i
+                                                  className="fa-solid fa-file-invoice-dollar"
+                                                  title="Generate Medical Escort Bill"
+                                                  style={{
+                                                    cursor: "pointer",
+                                                    color: "#0284c7",
+                                                  }}
+                                                  onClick={() =>
+                                                    setEscortBillModal({
+                                                      open: true,
+                                                      enquiry: info,
+                                                    })
+                                                  }
+                                                ></i>
                                               </TableCell>
                                             </TableRow>
                                           ))
@@ -18546,6 +18767,13 @@ function PatientDetail() {
           </DialogContent>
         </Dialog>
       </React.Fragment>
+      <MedicalEscortBillModal
+        open={escortBillModal.open}
+        onClose={() => setEscortBillModal({ open: false, enquiry: null })}
+        patient={ispatient}
+        enquiry={escortBillModal.enquiry}
+      />
+
       <React.Fragment>
         <Dialog
           fullWidth={fullWidth}

@@ -39,6 +39,12 @@ export default function StaffTeams() {
   const navigate = useNavigate();
   const canManageTeams = hasStaffTeamsPermission();
 
+  useEffect(() => {
+    if (!canManageTeams) {
+      navigate("/Admin/no-permission", { replace: true });
+    }
+  }, [canManageTeams, navigate]);
+
   const [activeTab, setActiveTab] = useState(
     canManageTeams ? "performance" : "my_teams",
   ); // "my_teams" | "performance" | "manage"

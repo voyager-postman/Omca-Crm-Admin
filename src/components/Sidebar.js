@@ -381,7 +381,7 @@ export default function Sidebar() {
       actualPath: "/Admin/staff-teams",
       icon: "fa-users",
       label: "Staff Teams",
-      condition: !isPartnerStaff() || hasStaffTeamsPermission(permissions, role),
+      condition: hasStaffTeamsPermission(permissions, role),
     },
     {
       path: DOCTORS_PERMISSION,

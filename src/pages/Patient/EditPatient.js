@@ -1164,36 +1164,52 @@ export default function EditPatient() {
                                   helperText="Take patient picture or upload image"
                                 />
                                 <div className="engpatimg">
-                                  {previewImage ? (
-                                    <button
-                                      type="button"
-                                      className="viewbtn"
-                                      onClick={() =>
-                                        window.open(previewImage, "_blank")
-                                      }
-                                    >
-                                      View
-                                    </button>
-                                  ) : (ispatient?.patient_Profile || ispatient?.patient_profile || ispatient?.profile_pic || ispatient?.profileImage || ispatient?.image) ? (
-                                    <button
-                                      type="button"
-                                      className="viewbtn"
-                                      onClick={() =>
-                                        window.open(
-                                          resolveCrmImageUrl(
-                                            ispatient?.patient_Profile ||
-                                            ispatient?.patient_profile ||
-                                            ispatient?.profile_pic ||
-                                            ispatient?.profileImage ||
-                                            ispatient?.image
-                                          ),
-                                          "_blank",
-                                        )
-                                      }
-                                    >
-                                      View
-                                    </button>
-                                  ) : null}
+                                  {(() => {
+                                    const existingProfileRaw =
+                                      ispatient?.patient_Profile ||
+                                      ispatient?.patient_profile ||
+                                      ispatient?.profile_pic ||
+                                      ispatient?.profileImage ||
+                                      ispatient?.image ||
+                                      "";
+                                    const existingProfileClean = String(existingProfileRaw).trim();
+                                    const hasExistingProfile =
+                                      Boolean(existingProfileClean) &&
+                                      existingProfileClean.toLowerCase() !== "null" &&
+                                      existingProfileClean.toLowerCase() !== "undefined" &&
+                                      existingProfileClean.toLowerCase() !== "defaultpic.jpg";
+
+                                    if (previewImage) {
+                                      return (
+                                        <button
+                                          type="button"
+                                          className="viewbtn"
+                                          onClick={() =>
+                                            window.open(previewImage, "_blank")
+                                          }
+                                        >
+                                          View
+                                        </button>
+                                      );
+                                    }
+                                    if (hasExistingProfile) {
+                                      return (
+                                        <button
+                                          type="button"
+                                          className="viewbtn"
+                                          onClick={() =>
+                                            window.open(
+                                              resolveCrmImageUrl(existingProfileClean),
+                                              "_blank",
+                                            )
+                                          }
+                                        >
+                                          View
+                                        </button>
+                                      );
+                                    }
+                                    return null;
+                                  })()}
                                 </div>
                               </div>
                             </div>

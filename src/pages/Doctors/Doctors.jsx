@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
@@ -13,6 +14,7 @@ import {
   fetchCrmDoctors,
   updateCrmDoctorStatus,
 } from "../../services/doctorsApi";
+import { hasDoctorsPermission } from "../../utils/sosPermissions";
 
 const STATUS_BADGE_MAP = {
   "1": { label: "Active", bg: "#dcfce7", color: "#15803d", border: "#bbf7d0" },
@@ -74,6 +76,15 @@ const renderSpecialities = (specialities) => {
 };
 
 export default function Doctors() {
+  const navigate = useNavigate();
+  const canAccessDoctors = hasDoctorsPermission();
+
+  useEffect(() => {
+    if (!canAccessDoctors) {
+      navigate("/Admin/no-permission", { replace: true });
+    }
+  }, [canAccessDoctors, navigate]);
+
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [countsByStatus, setCountsByStatus] = useState({

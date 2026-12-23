@@ -4616,7 +4616,7 @@ export default function Patient() {
           const popHasIns = Boolean(popInsName && popInsName.trim());
 
           return (
-            <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", flexDirection: "column", maxHeight: "80vh", overflow: "hidden" }}>
               {/* Header */}
               <div
                 style={{
@@ -4626,6 +4626,7 @@ export default function Patient() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
+                  flexShrink: 0,
                 }}
               >
                 <div>
@@ -4651,7 +4652,17 @@ export default function Patient() {
               </div>
 
               {/* Content List */}
-              <div style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#f8fafc" }}>
+              <div
+                style={{
+                  padding: "12px 14px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                  backgroundColor: "#f8fafc",
+                  overflowY: "auto",
+                  maxHeight: "calc(80vh - 70px)",
+                }}
+              >
 
                 {/* 1. Staff / Coordinator Card */}
                 <div

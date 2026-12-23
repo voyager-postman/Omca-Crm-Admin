@@ -8,6 +8,13 @@ import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+} from "@mui/material";
 import CaseListModal from "../components/Dashboard/CaseListModal";
 import LeadWhatsAppModal from "../components/Common/LeadWhatsAppModal";
 import TravelStatusModal from "../components/Common/TravelStatusModal";
@@ -33,6 +40,14 @@ import {
   fetchChatUsers,
   startChat,
 } from "../services/chatApi";
+import {
+  fetchStaffTeams,
+  assignPatientTeam,
+  assignEnquiryTeam,
+  unassignPatientTeam,
+  unassignEnquiryTeam,
+  getAssignedTeamsList,
+} from "../services/staffTeamsApi";
 import {
   activityIcon,
   addPatientNotes,
@@ -891,6 +906,15 @@ export default function Dashboard({ agingOnly = false } = {}) {
     open: false,
     patient: null,
   });
+  const [teamModal, setTeamModal] = useState({
+    open: false,
+    patient: null,
+    selectedTeamIds: [],
+    notes: "",
+  });
+  const [staffTeamsList, setStaffTeamsList] = useState([]);
+  const [staffTeamsLoading, setStaffTeamsLoading] = useState(false);
+  const [teamSubmitting, setTeamSubmitting] = useState(false);
   const [priorityData, setPriorityData] = useState({});
   const [prioritiesLoading, setPrioritiesLoading] = useState(true);
   const [crmPermissions, setCrmPermissions] = useState(null);
@@ -1345,20 +1369,73 @@ export default function Dashboard({ agingOnly = false } = {}) {
         const rawPatients = Array.isArray(rawAging)
           ? rawAging
           : rawAging.patients || rawAging.data || [];
-        const agingPatients = rawPatients.filter((r) =>
+        let agingPatients = rawPatients.filter((r) =>
           shouldShowInAgingMonitor(r, cleanStatus),
         );
-        const normalizedAging = agingPatients.map(normalizeAgingRow);
-        setPatientAgingData(normalizedAging);
 
-        const totalCount =
+        let totalCount =
           Number(rawAging.total) ??
           Number(res?.total) ??
           agingPatients.length;
-        const totalPagesVal =
+        let totalPagesVal =
           Number(rawAging.totalPages) ??
           Number(res?.totalPages) ??
           Math.max(1, Math.ceil(totalCount / currentLimit));
+
+        // If client-side exclusion filter reduced visible rows below currentLimit,
+        // fetch the full filtered set via agingLimit="all" and paginate cleanly so every page shows full rows
+        if (agingPatients.length < currentLimit && totalCount > agingPatients.length) {
+          try {
+            const allRes = await fetchPatientAging({
+              agingLimit: "all",
+              stage: cleanStage || undefined,
+              status: cleanStatus || undefined,
+              priority: cleanPriority || undefined,
+              search: cleanSearch || undefined,
+              sortBy,
+            });
+            const allRaw =
+              allRes?.data && typeof allRes.data === "object" && !Array.isArray(allRes.data)
+                ? { ...allRes, ...allRes.data }
+                : allRes || {};
+            const allList = Array.isArray(allRaw)
+              ? allRaw
+              : allRaw.patients || allRaw.data || [];
+            const cleanAll = allList.filter((r) =>
+              shouldShowInAgingMonitor(r, cleanStatus),
+            );
+            if (cleanAll.length > 0) {
+              totalCount = cleanAll.length;
+              totalPagesVal = Math.max(1, Math.ceil(totalCount / currentLimit));
+              const startIdx = (pageToLoad - 1) * currentLimit;
+              agingPatients = cleanAll.slice(startIdx, startIdx + currentLimit);
+
+              // Also pre-populate page cache for instant navigation
+              for (let pNum = 1; pNum <= totalPagesVal; pNum += 1) {
+                const pStart = (pNum - 1) * currentLimit;
+                const pSlice = cleanAll.slice(pStart, pStart + currentLimit).map(normalizeAgingRow);
+                const pKey = `${cleanSearch}_${cleanStatus}_${cleanStage}_${cleanPriority}_${sortBy}_${pNum}_${currentLimit}`;
+                agingCacheRef.current[pKey] = {
+                  rows: pSlice,
+                  total: totalCount,
+                  totalPages: totalPagesVal,
+                  stageOptions: Array.isArray(rawAging.stageOptions) ? rawAging.stageOptions : [],
+                  statusOptions: Array.isArray(rawAging.statusOptions) ? rawAging.statusOptions : [],
+                  priorityOptions: Array.isArray(rawAging.priorityOptions) ? rawAging.priorityOptions : [],
+                  filterStageOptions: Array.isArray(rawAging.filterStageOptions) ? rawAging.filterStageOptions : [],
+                  legend: rawAging.legend || null,
+                };
+              }
+            }
+          } catch {
+            // keep partial page if agingLimit="all" fails
+          }
+        }
+
+        const normalizedAging = agingPatients
+          .slice(0, currentLimit)
+          .map(normalizeAgingRow);
+        setPatientAgingData(normalizedAging);
 
         setAgingTotal(totalCount);
         setAgingTotalPages(totalPagesVal);
@@ -1713,6 +1790,232 @@ export default function Dashboard({ agingOnly = false } = {}) {
       return;
     }
     setWhatsAppModal({ open: true, patient });
+  };
+
+  const openAgingTeamModal = async (patient) => {
+    const existingTeams = getAssignedTeamsList(patient);
+    const existingIds = existingTeams
+      .map((t) => String(t.teamId || t._id || t.id || "").trim())
+      .filter(Boolean);
+    const existingNote =
+      existingTeams.find((t) => String(t?.notes || "").trim())?.notes || "";
+    setTeamModal({
+      open: true,
+      patient,
+      selectedTeamIds: existingIds,
+      notes: existingNote,
+    });
+    const token = localStorage.getItem("token");
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+    const needTeamsList = staffTeamsList.length === 0;
+    const needAssignedLookup = true;
+    if (needTeamsList || needAssignedLookup) {
+      setStaffTeamsLoading(true);
+      try {
+        const searchKey = String(
+          patient.patientId || patient.enquiryId || patient.name || "",
+        ).trim();
+        const isEnquiry = patient.recordType === "enquiry";
+        const [teamsRes, recordRes] = await Promise.all([
+          needTeamsList
+            ? fetchStaffTeams({ isAll: "true", isActive: "true" })
+            : Promise.resolve(null),
+          searchKey
+            ? axios
+                .get(
+                  `${baseurl}${isEnquiry ? "all_Enq" : "all_patients"}`,
+                  { params: { search: searchKey, page: 1, limit: 15 }, headers },
+                )
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        if (teamsRes) {
+          const list = Array.isArray(teamsRes?.data) ? teamsRes.data : [];
+          setStaffTeamsList(list);
+        }
+        if (recordRes?.data) {
+          const rows =
+            recordRes.data.details ||
+            recordRes.data.data?.details ||
+            recordRes.data.data ||
+            recordRes.data.enquiries ||
+            [];
+          const matched = (Array.isArray(rows) ? rows : []).find((r) =>
+            [r?._id, r?.patientId, r?.patientNumber, r?.enquiryId, r?.id]
+              .filter(Boolean)
+              .some(
+                (v) =>
+                  String(v).trim() === String(patient.patientId || "").trim() ||
+                  String(v).trim() === String(patient.enquiryId || "").trim() ||
+                  String(v).trim() === String(patient.id || "").trim(),
+              ),
+          );
+          if (matched) {
+            const foundTeams = getAssignedTeamsList(matched);
+            const foundIds = foundTeams
+              .map((t) => String(t.teamId || t._id || t.id || "").trim())
+              .filter(Boolean);
+            const foundNote =
+              foundTeams.find((t) => String(t?.notes || "").trim())?.notes || "";
+            setTeamModal((prev) => ({
+              ...prev,
+              patient: { ...(prev.patient || {}), assignedTeams: foundTeams },
+              selectedTeamIds: foundIds,
+              notes: prev.notes || foundNote,
+            }));
+          }
+        }
+      } catch (err) {
+        toast.error(err?.response?.data?.message || "Failed to load staff teams");
+      } finally {
+        setStaffTeamsLoading(false);
+      }
+    }
+  };
+
+  const handleSubmitAssignTeam = async (e) => {
+    e.preventDefault();
+    const patient = teamModal.patient;
+    if (!patient) return;
+    const isEnquiry = patient.recordType === "enquiry";
+    const targetId = isEnquiry
+      ? patient.enquiryId || patient.raw?.enquiryId || patient.raw?._id || patient.id
+      : patient.patientId || patient.raw?.patientId || patient.raw?._id || patient.id;
+    if (!targetId) {
+      toast.error("Record ID not found");
+      return;
+    }
+
+    const previousTeams = getAssignedTeamsList(patient);
+    const previousIds = previousTeams
+      .map((t) => String(t.teamId || t._id || t.id || "").trim())
+      .filter(Boolean);
+    const selectedIds = (teamModal.selectedTeamIds || []).map((id) => String(id).trim());
+    const removedIds = previousIds.filter((id) => !selectedIds.includes(id));
+
+    if (selectedIds.length === 0 && removedIds.length === 0) {
+      toast.warning("Please select at least one team");
+      return;
+    }
+
+    setTeamSubmitting(true);
+    try {
+      let finalTeams = [...previousTeams];
+
+      for (const remId of removedIds) {
+        const uRes = isEnquiry
+          ? await unassignEnquiryTeam(targetId, remId)
+          : await unassignPatientTeam(targetId, remId);
+        if (Array.isArray(uRes?.data)) {
+          finalTeams = uRes.data;
+        } else {
+          finalTeams = finalTeams.filter(
+            (t) => String(t.teamId || t._id || t.id) !== remId,
+          );
+        }
+      }
+
+      let successMsg = "Team assignment updated successfully";
+      if (selectedIds.length > 0) {
+        const res = isEnquiry
+          ? await assignEnquiryTeam(targetId, {
+              teamIds: selectedIds,
+              notes: teamModal.notes,
+            })
+          : await assignPatientTeam(targetId, {
+              teamIds: selectedIds,
+              notes: teamModal.notes,
+            });
+        if (Array.isArray(res?.data)) {
+          finalTeams = res.data;
+        }
+        successMsg = res?.message || successMsg;
+      } else if (removedIds.length > 0) {
+        successMsg = "Team(s) unassigned successfully";
+      }
+
+      setPatientAgingData((prev) =>
+        prev.map((row) =>
+          row.id === patient.id
+            ? {
+                ...row,
+                assignedTeams: finalTeams,
+                raw: { ...(row.raw || {}), assignedTeams: finalTeams },
+              }
+            : row,
+        ),
+      );
+      agingCacheRef.current = {};
+      toast.success(successMsg);
+      setTeamModal({ open: false, patient: null, selectedTeamIds: [], notes: "" });
+      Swal.fire({
+        icon: "success",
+        title: selectedIds.length > 0 ? "Team Updated!" : "Team Unassigned!",
+        text: successMsg,
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.message || "Failed to assign team";
+      toast.error(errMsg);
+      Swal.fire({
+        icon: "error",
+        title: "Assign Failed",
+        text: errMsg,
+      });
+    } finally {
+      setTeamSubmitting(false);
+    }
+  };
+
+  const handleUnassignAgingTeam = async (teamId) => {
+    const patient = teamModal.patient;
+    if (!patient || !teamId) return;
+    const isEnquiry = patient.recordType === "enquiry";
+    const targetId = isEnquiry
+      ? patient.enquiryId || patient.raw?.enquiryId || patient.raw?._id || patient.id
+      : patient.patientId || patient.raw?.patientId || patient.raw?._id || patient.id;
+    if (!targetId) return;
+    setTeamSubmitting(true);
+    try {
+      const res = isEnquiry
+        ? await unassignEnquiryTeam(targetId, teamId)
+        : await unassignPatientTeam(targetId, teamId);
+      const updatedTeams = Array.isArray(res?.data)
+        ? res.data
+        : getAssignedTeamsList(patient).filter(
+            (t) => String(t.teamId || t._id || t.id) !== String(teamId),
+          );
+      setPatientAgingData((prev) =>
+        prev.map((row) =>
+          row.id === patient.id
+            ? { ...row, assignedTeams: updatedTeams, raw: { ...(row.raw || {}), assignedTeams: updatedTeams } }
+            : row,
+        ),
+      );
+      setTeamModal((prev) => ({
+        ...prev,
+        patient: { ...(prev.patient || {}), assignedTeams: updatedTeams },
+        selectedTeamIds: prev.selectedTeamIds.filter((id) => String(id) !== String(teamId)),
+      }));
+      const unassignMsg = res?.message || "Team unassigned successfully";
+      toast.success(unassignMsg);
+      Swal.fire({
+        icon: "success",
+        title: "Team Unassigned",
+        text: unassignMsg,
+        timer: 1500,
+        showConfirmButton: false,
+      });
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.message || "Failed to unassign team";
+      toast.error(errMsg);
+    } finally {
+      setTeamSubmitting(false);
+    }
   };
 
   const closeAgingWhatsApp = () => {
@@ -2315,24 +2618,40 @@ export default function Dashboard({ agingOnly = false } = {}) {
   }, [crmPermissions, isPickDropUser]);
 
   const agingStatuses = useMemo(() => {
+    const isAllOption = (val, lbl) => {
+      const v = String(val || "").trim().toLowerCase();
+      const l = String(lbl || "").trim().toLowerCase();
+      return v === "all" || v === "all statuses" || l === "all statuses";
+    };
     if (backendStatusOptions && backendStatusOptions.length > 0) {
-      return backendStatusOptions.map((st) => {
-        if (typeof st === "object" && st !== null) {
-          return { value: st.value ?? st.label ?? st.name, label: st.label ?? st.name ?? st.value };
-        }
-        return { value: st, label: st };
-      });
+      const seen = new Set();
+      return backendStatusOptions
+        .map((st) => {
+          if (typeof st === "object" && st !== null) {
+            return { value: st.value ?? st.label ?? st.name, label: st.label ?? st.name ?? st.value };
+          }
+          return { value: st, label: st };
+        })
+        .filter((st) => {
+          if (!st.value || isAllOption(st.value, st.label) || seen.has(st.value)) {
+            return false;
+          }
+          seen.add(st.value);
+          return true;
+        });
     }
     const presentStatuses = patientAgingData
       .map((p) => p.status)
       .filter(Boolean);
     const optionsMap = new Map();
     PATIENT_STATUS_OPTIONS.forEach((opt) => {
-      optionsMap.set(opt.value, opt.label);
+      if (!isAllOption(opt.value, opt.label)) {
+        optionsMap.set(opt.value, opt.label);
+      }
     });
     presentStatuses.forEach((st) => {
       const norm = normalizePatientStatus(st) || st;
-      if (norm && norm !== "—" && !optionsMap.has(norm)) {
+      if (norm && norm !== "—" && !isAllOption(norm, norm) && !optionsMap.has(norm)) {
         optionsMap.set(norm, getPatientStatusLabel(st) || st);
       }
     });
@@ -2356,7 +2675,7 @@ export default function Dashboard({ agingOnly = false } = {}) {
               ? opt.value ?? opt.label ?? ""
               : opt,
           )
-          .filter(Boolean),
+          .filter((s) => s && String(s).trim().toLowerCase() !== "all stages" && String(s).trim().toLowerCase() !== "all"),
       ),
     ];
   }, [backendStageOptions, backendFilterStageOptions]);
@@ -2372,17 +2691,37 @@ export default function Dashboard({ agingOnly = false } = {}) {
         ...opts,
         ...patientAgingData.map((p) => p.stage).filter(Boolean),
       ]),
-    ];
+    ]
+      .map((opt) =>
+        typeof opt === "object" && opt !== null
+          ? opt.value ?? opt.label ?? ""
+          : opt,
+      )
+      .filter((s) => s && String(s).trim().toLowerCase() !== "all stages" && String(s).trim().toLowerCase() !== "all");
   }, [backendFilterStageOptions, backendStageOptions, patientAgingData]);
 
   const agingPriorities = useMemo(() => {
+    const isAllOption = (val, lbl) => {
+      const v = String(val || "").trim().toLowerCase();
+      const l = String(lbl || "").trim().toLowerCase();
+      return v === "all" || v === "all priorities" || l === "all priorities";
+    };
     if (backendPriorityOptions && backendPriorityOptions.length > 0) {
-      return backendPriorityOptions.map((pr) => {
-        if (typeof pr === "object" && pr !== null) {
-          return { value: pr.value ?? pr.label, label: pr.label ?? pr.value };
-        }
-        return { value: pr, label: pr };
-      });
+      const seen = new Set();
+      return backendPriorityOptions
+        .map((pr) => {
+          if (typeof pr === "object" && pr !== null) {
+            return { value: pr.value ?? pr.label, label: pr.label ?? pr.value };
+          }
+          return { value: pr, label: pr };
+        })
+        .filter((pr) => {
+          if (!pr.value || isAllOption(pr.value, pr.label) || seen.has(pr.value)) {
+            return false;
+          }
+          seen.add(pr.value);
+          return true;
+        });
     }
     return [
       { value: "Critical", label: "Critical" },
@@ -3245,6 +3584,20 @@ export default function Dashboard({ agingOnly = false } = {}) {
                                         </button>
                                         <button
                                           type="button"
+                                          className="msd-aging-view-btn msd-aging-icon-btn"
+                                          title="Assign Team"
+                                          aria-label={`Assign team to ${p.name}`}
+                                          onClick={() => openAgingTeamModal(p)}
+                                          disabled={!(p.patientId || p.enquiryId || p.raw?._id || p.id)}
+                                          style={{
+                                            borderColor: "#6366f1",
+                                            color: "#4f46e5",
+                                          }}
+                                        >
+                                          <i className="fa fa-users" aria-hidden="true"></i>
+                                        </button>
+                                        <button
+                                          type="button"
                                           className="msd-aging-view-btn msd-aging-notes-btn"
                                           title="View / Add Notes"
                                           onClick={() => openAgingNotes(p)}
@@ -3588,6 +3941,154 @@ export default function Dashboard({ agingOnly = false } = {}) {
         onSubmit={handleSubmitTravelStatus}
         submitting={travelStatusSubmitting}
       />
+
+      <Dialog
+        open={teamModal.open}
+        onClose={() =>
+          !teamSubmitting &&
+          setTeamModal({ open: false, patient: null, selectedTeamIds: [], notes: "" })
+        }
+        maxWidth="xs"
+        fullWidth
+        sx={{ zIndex: 1400 }}
+        PaperProps={{
+          sx: { borderRadius: "12px" },
+        }}
+      >
+        <form onSubmit={handleSubmitAssignTeam}>
+          <DialogTitle className="d-flex align-items-center justify-content-between">
+            <div>
+              <div style={{ fontSize: "16px", fontWeight: 700 }}>Assign Team</div>
+              <div className="small text-muted" style={{ fontSize: "12px" }}>
+                {teamModal.patient?.name}{" "}
+                {teamModal.patient?.patientId || teamModal.patient?.enquiryId
+                  ? `(${teamModal.patient?.patientId || teamModal.patient?.enquiryId})`
+                  : ""}
+              </div>
+            </div>
+          </DialogTitle>
+          <DialogContent dividers>
+            {getAssignedTeamsList(teamModal.patient).length > 0 && (
+              <div className="mb-3">
+                <div className="small fw-semibold text-muted mb-1">
+                  Currently Assigned Teams
+                </div>
+                <div className="d-flex flex-wrap gap-1">
+                  {getAssignedTeamsList(teamModal.patient).map((t) => {
+                    const tid = String(t.teamId || t._id || t.id || "");
+                    return (
+                      <span
+                        key={tid}
+                        className="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 px-2 py-1"
+                      >
+                        {t.teamName || "Team"}
+                        <button
+                          type="button"
+                          className="btn-close"
+                          style={{ fontSize: "9px" }}
+                          disabled={teamSubmitting}
+                          onClick={() => handleUnassignAgingTeam(tid)}
+                          title="Unassign team"
+                        />
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="mb-3">
+              <label className="form-label small fw-semibold mb-1">
+                Select Staff Team(s)
+              </label>
+              {staffTeamsLoading ? (
+                <div className="small text-muted py-2">Loading teams...</div>
+              ) : staffTeamsList.length === 0 ? (
+                <div className="small text-muted py-2">
+                  No active staff teams found.
+                </div>
+              ) : (
+                <div
+                  className="border rounded p-2 d-flex flex-column gap-1"
+                  style={{ maxHeight: "220px", overflowY: "auto" }}
+                >
+                  {staffTeamsList.map((team) => {
+                    const tid = String(team._id || team.id);
+                    const checked = teamModal.selectedTeamIds.includes(tid);
+                    return (
+                      <label
+                        key={tid}
+                        className="d-flex align-items-center justify-content-between p-1 rounded"
+                        style={{
+                          cursor: "pointer",
+                          background: checked ? "#eef2ff" : "transparent",
+                        }}
+                      >
+                        <span className="d-flex align-items-center gap-2 small">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const isChecked = e.target.checked;
+                              setTeamModal((prev) => ({
+                                ...prev,
+                                selectedTeamIds: isChecked
+                                  ? [...prev.selectedTeamIds, tid]
+                                  : prev.selectedTeamIds.filter((id) => id !== tid),
+                              }));
+                            }}
+                          />
+                          <strong>{team.teamName}</strong>
+                        </span>
+                        <span className="small text-muted">
+                          {(team.members || []).length} members
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="form-label small fw-semibold mb-1">
+                Notes (Optional)
+              </label>
+              <textarea
+                className="form-control form-control-sm"
+                rows={2}
+                placeholder="Assignment notes..."
+                value={teamModal.notes}
+                onChange={(e) =>
+                  setTeamModal((prev) => ({ ...prev, notes: e.target.value }))
+                }
+              />
+            </div>
+          </DialogContent>
+          <DialogActions>
+            <Button
+              onClick={() =>
+                setTeamModal({
+                  open: false,
+                  patient: null,
+                  selectedTeamIds: [],
+                  notes: "",
+                })
+              }
+              disabled={teamSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={teamSubmitting || staffTeamsLoading}
+            >
+              {teamSubmitting ? "Assigning..." : "Assign Team"}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
       <div
         className="sidebar-overlay"
         onClick={() => {

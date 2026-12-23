@@ -2100,42 +2100,6 @@ export default function OmcafMembers() {
                 </div>
               )}
 
-              {detailTab === "family" && (
-                <div>
-                  {!Array.isArray(detailData.family_members) ||
-                  detailData.family_members.length === 0 ? (
-                    <div className="text-center py-4 text-muted small">
-                      No family members recorded for this membership.
-                    </div>
-                  ) : (
-                    <div className="table-responsive">
-                      <table className="table table-sm table-bordered align-middle mb-0">
-                        <thead className="table-light">
-                          <tr>
-                            <th>#</th>
-                            <th>Name</th>
-                            <th>Relation</th>
-                            <th>Date of Birth</th>
-                            <th>Phone</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {detailData.family_members.map((fm, fmIdx) => (
-                            <tr key={`${fm.name || "member"}-${fmIdx}`}>
-                              <td>{fmIdx + 1}</td>
-                              <td className="fw-semibold">{fm.name || "—"}</td>
-                              <td>{fm.relation || "—"}</td>
-                              <td>{fm.dob || "—"}</td>
-                              <td>{fm.phone || "—"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-
               {detailTab === "logs" && (
                 <div className="omcaf-activity-list">
                   {Array.isArray(detailData.activity_logs) && detailData.activity_logs.length > 0 ? (
@@ -2167,42 +2131,6 @@ export default function OmcafMembers() {
                           : JSON.stringify(detailData.wp_raw_meta, null, 2)}
                       </pre>
                     </details>
-                  )}
-                </div>
-              )}
-
-              {detailTab === "family" && (
-                <div>
-                  {!Array.isArray(detailData.family_members) ||
-                  detailData.family_members.length === 0 ? (
-                    <div className="text-center py-4 text-muted small">
-                      No family members recorded for this membership.
-                    </div>
-                  ) : (
-                    <div className="table-responsive">
-                      <table className="table table-sm table-bordered align-middle mb-0">
-                        <thead className="table-light">
-                          <tr>
-                            <th>#</th>
-                            <th>Name</th>
-                            <th>Relation</th>
-                            <th>Date of Birth</th>
-                            <th>Phone</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {detailData.family_members.map((fm, fmIdx) => (
-                            <tr key={`${fm.name || "member"}-${fmIdx}`}>
-                              <td>{fmIdx + 1}</td>
-                              <td className="fw-semibold">{fm.name || "—"}</td>
-                              <td>{fm.relation || "—"}</td>
-                              <td>{fm.dob || "—"}</td>
-                              <td>{fm.phone || "—"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
                   )}
                 </div>
               )}
@@ -2360,6 +2288,10 @@ export default function OmcafMembers() {
                   <strong>App No:</strong> {createdResult.application_no || "—"} ·{" "}
                   <strong>Membership ID:</strong> {createdResult.membership_id || "—"} ·{" "}
                   <strong>Status:</strong> {formatLabel(createdResult.workflow_status || "active")} ·{" "}
+                  <strong>Members:</strong> {createdResult.member_count ?? 1} ·{" "}
+                  <strong>Contribution:</strong>{" "}
+                  {createdResult.currency || "INR"}{" "}
+                  {formatAmount(createdResult.contribution_amount ?? 0)} ·{" "}
                   <strong>Paid Months:</strong> {createdResult.consecutive_paid_months ?? 0}
                   {(createdResult.referred_by_name || createdResult.referred_by_staff_id) && (
                     <>
@@ -2710,12 +2642,20 @@ export default function OmcafMembers() {
               <div className="col-12">
                 {(() => {
                   const selectedPkg = packagesList.find(
-                    (p) => String(p.id) === String(createForm.package_id),
+                    (p) => String(p.id || p._id) === String(createForm.package_id),
                   );
                   const unitFee = Number(
                     createForm.contribution_frequency === "annual"
-                      ? selectedPkg?.annual_fee ?? 0
-                      : selectedPkg?.monthly_fee ?? 0,
+                      ? selectedPkg?.annual_amount ??
+                          selectedPkg?.annual_fee ??
+                          selectedPkg?.annual_contribution ??
+                          selectedPkg?.annual_price ??
+                          0
+                      : selectedPkg?.monthly_amount ??
+                          selectedPkg?.monthly_fee ??
+                          selectedPkg?.monthly_contribution ??
+                          selectedPkg?.monthly_price ??
+                          0,
                   );
                   const validFmCount = (createForm.family_members || []).filter(
                     (fm) => String(fm?.name || "").trim(),
@@ -2723,7 +2663,7 @@ export default function OmcafMembers() {
                   const totalMembers = 1 + validFmCount;
                   const totalContribution = unitFee * totalMembers;
                   const currencyLabel =
-                    selectedPkg?.currency_symbol || selectedPkg?.currency || "MUR";
+                    selectedPkg?.currency_symbol || selectedPkg?.currency || "INR";
 
                   return (
                     <div className="border rounded-3 p-3 bg-light">
@@ -2731,14 +2671,14 @@ export default function OmcafMembers() {
                         <div>
                           <span className="fw-bold text-dark" style={{ fontSize: "13px" }}>
                             <i className="fa fa-users text-primary me-1" />
-                            Family Members (Optional)
+                            Family Members Registration (Optional)
                           </span>
                           <div className="small text-muted">
-                            Member Count: <strong>{totalMembers}</strong>
+                            Total Members: <strong>{totalMembers}</strong> (1 Primary + {validFmCount} Family)
                             {unitFee > 0 && (
                               <>
                                 {" "}
-                                · Contribution:{" "}
+                                · Total Contribution:{" "}
                                 <strong className="text-success">
                                   {currencyLabel} {formatAmount(totalContribution)}
                                 </strong>{" "}
@@ -2766,7 +2706,8 @@ export default function OmcafMembers() {
 
                       {(createForm.family_members || []).length === 0 ? (
                         <div className="small text-muted">
-                          No family members added (single member application).
+                          No family members added (single member application). Click{" "}
+                          <strong>+ Add Family Member</strong> to include spouse, children, or parents.
                         </div>
                       ) : (
                         <div className="d-flex flex-column gap-2">
@@ -2775,9 +2716,70 @@ export default function OmcafMembers() {
                               key={idx}
                               className="row g-2 align-items-end bg-white p-2 rounded border m-0"
                             >
+                              {activeUsersList.length > 0 && (
+                                <div className="col-12">
+                                  <label className="form-label small text-muted mb-1">
+                                    Family Member #{idx + 1} — Quick-Fill from Existing Patient (Optional)
+                                  </label>
+                                  <select
+                                    className="form-select form-select-sm"
+                                    value=""
+                                    onChange={(e) => {
+                                      const pickedId = e.target.value;
+                                      const u = activeUsersList.find(
+                                        (x) =>
+                                          String(x.user_id ?? x.id ?? x._id) ===
+                                          String(pickedId),
+                                      );
+                                      if (!u) return;
+                                      const uPhone = [
+                                        u.phone_country_code || u.phoneCode || "",
+                                        u.phone_number || u.phone || "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join("");
+                                      setCreateForm((p) => ({
+                                        ...p,
+                                        family_members: p.family_members.map((row, i) =>
+                                          i === idx
+                                            ? {
+                                                ...row,
+                                                name:
+                                                  u.full_name ||
+                                                  u.name ||
+                                                  u.patient_name ||
+                                                  row.name,
+                                                dob:
+                                                  (u.date_of_birth || u.dob || "").slice(
+                                                    0,
+                                                    10,
+                                                  ) || row.dob,
+                                                phone: uPhone || row.phone,
+                                              }
+                                            : row,
+                                        ),
+                                      }));
+                                    }}
+                                  >
+                                    <option value="">
+                                      -- Select existing patient to auto-fill, or enter manually below --
+                                    </option>
+                                    {activeUsersList.map((u) => {
+                                      const uid = u.user_id ?? u.id ?? u._id;
+                                      const uName =
+                                        u.full_name || u.name || u.patient_name || "User";
+                                      return (
+                                        <option key={uid} value={uid}>
+                                          {uName} (#{uid}) {u.phone || u.phone_number || ""}
+                                        </option>
+                                      );
+                                    })}
+                                  </select>
+                                </div>
+                              )}
                               <div className="col-md-4 col-sm-6">
                                 <label className="form-label small fw-semibold mb-1">
-                                  Name *
+                                  Full Name *
                                 </label>
                                 <input
                                   type="text"
@@ -2798,10 +2800,8 @@ export default function OmcafMembers() {
                                 <label className="form-label small fw-semibold mb-1">
                                   Relation
                                 </label>
-                                <input
-                                  type="text"
-                                  className="form-control form-control-sm"
-                                  placeholder="e.g. Wife, Son"
+                                <select
+                                  className="form-select form-select-sm"
                                   value={fm.relation}
                                   onChange={(e) =>
                                     setCreateForm((p) => ({
@@ -2811,7 +2811,20 @@ export default function OmcafMembers() {
                                       ),
                                     }))
                                   }
-                                />
+                                >
+                                  <option value="">Select Relation</option>
+                                  <option value="Spouse">Spouse</option>
+                                  <option value="Wife">Wife</option>
+                                  <option value="Husband">Husband</option>
+                                  <option value="Son">Son</option>
+                                  <option value="Daughter">Daughter</option>
+                                  <option value="Child">Child</option>
+                                  <option value="Father">Father</option>
+                                  <option value="Mother">Mother</option>
+                                  <option value="Brother">Brother</option>
+                                  <option value="Sister">Sister</option>
+                                  <option value="Other">Other</option>
+                                </select>
                               </div>
                               <div className="col-md-2 col-sm-5">
                                 <label className="form-label small fw-semibold mb-1">

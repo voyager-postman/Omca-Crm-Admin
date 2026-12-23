@@ -447,7 +447,7 @@ export const hasStaffTeamsPermission = (
 ) =>
   hasAnyDashboardPermission(
     permissions,
-    [STAFF_TEAMS_PERMISSION, ASSIGN_PATIENT_STAFF_PERMISSION],
+    [STAFF_TEAMS_PERMISSION, "/staff_teams", "/staff-teams"],
     role,
   );
 
