@@ -113,6 +113,7 @@ export const fetchPatientAging = async ({
   search,
   sortBy,
   agingLimit,
+  reminderDate,
 } = {}) => {
   const query = new URLSearchParams();
   if (agingLimit) {
@@ -129,6 +130,9 @@ export const fetchPatientAging = async ({
   }
   if (priority && priority !== "All Priorities") {
     query.append("priority", priority);
+  }
+  if (reminderDate) {
+    query.append("reminderDate", reminderDate);
   }
   if (search && String(search).trim()) {
     query.append("search", String(search).trim());
@@ -1121,6 +1125,12 @@ export const changePatientStatus = async (patientId, p_status, travelDetails) =>
   const statusVal = input.p_status || input.status;
   if (statusVal) {
     formData.append("p_status", statusVal);
+  }
+  if (input.reminderDate) {
+    formData.append("reminderDate", String(input.reminderDate));
+  }
+  if (input.reminderNote !== undefined && input.reminderNote !== null && String(input.reminderNote).trim() !== "") {
+    formData.append("reminderNote", String(input.reminderNote).trim());
   }
   const doctorIdVal =
     input.assignedDoctorId ?? input.travelDetails?.assignedDoctorId;

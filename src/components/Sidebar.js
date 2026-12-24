@@ -461,6 +461,18 @@ export default function Sidebar() {
       icon: "fa-line-chart",
       label: "Manage Roles",
     },
+    {
+      path: "/Daily_Report_Settings",
+      actualPath: "/Admin/daily-report-settings",
+      icon: "fa-magic",
+      label: "Daily AI Report",
+      condition:
+        role === "Admin" ||
+        normalizedRole === "admin" ||
+        normalizedRole === "sub-admin" ||
+        normalizedRole === "sub admin" ||
+        normalizedRole === "subadmin",
+    },
   ];
 
   const handleLinkClick = () => {

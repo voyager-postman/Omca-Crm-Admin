@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
 import dashboardImg from "../img/dashboard-doc.png";
 import CountUp from "react-countup";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
@@ -18,6 +18,7 @@ import {
 import CaseListModal from "../components/Dashboard/CaseListModal";
 import LeadWhatsAppModal from "../components/Common/LeadWhatsAppModal";
 import TravelStatusModal from "../components/Common/TravelStatusModal";
+import ReminderCalendar from "../components/Dashboard/ReminderCalendar";
 import ActionRequiredSection, {
   mergeActionRequiredItems,
 } from "../components/Dashboard/ActionRequiredSection";
@@ -203,6 +204,8 @@ const normalizeAgingRow = (row) => {
     waitingHours,
     priority,
     priorityLabel: row.priority || priorityBadgeLabel[priority] || "—",
+    reminderDate: row.reminderDate || row.reminder_date || row.nextReminderDate || "",
+    reminderNote: row.reminderNote || row.reminder_note || "",
     recordType: row.patientId ? "patient" : row.enquiryId ? "enquiry" : null,
     raw: row,
   };
@@ -354,12 +357,92 @@ const downloadAgingCsv = (rows = []) => {
   URL.revokeObjectURL(url);
 };
 
-/** Statuses excluded from Patient Aging Monitor */
+/** Statuses excluded from Patient Aging Monitor (main tab) */
 const EXCLUDED_AGING_STATUSES = new Set([
   "local case",
   "passed away",
   "cancelled",
+  "reminder",
 ]);
+
+const REMINDER_STORAGE_KEY = "omca_aging_reminders_v1";
+
+const toLocalIsoDate = (date = new Date()) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+const normalizeReminderDateKey = (raw) => {
+  if (!raw) return "";
+  const str = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) return toLocalIsoDate(parsed);
+  return "";
+};
+
+const formatReminderDateLabel = (iso) => {
+  const key = normalizeReminderDateKey(iso);
+  if (!key) return "—";
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (Number.isNaN(dt.getTime())) return key;
+  return dt.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const getLocalRemindersMap = () => {
+  try {
+    const raw = localStorage.getItem(REMINDER_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const saveLocalReminder = (patient, reminderDate, reminderNote = "") => {
+  const key = patient?.patientId || patient?.enquiryId || patient?.id;
+  if (!key) return;
+  const map = getLocalRemindersMap();
+  map[key] = {
+    ...patient,
+    status: "Reminder",
+    reminderDate: normalizeReminderDateKey(reminderDate),
+    reminderNote: reminderNote || "",
+    updatedAt: new Date().toISOString(),
+    raw: {
+      ...(patient?.raw || {}),
+      p_status: "Reminder",
+      status: "Reminder",
+      reminderDate: normalizeReminderDateKey(reminderDate),
+      reminderNote: reminderNote || "",
+    },
+  };
+  try {
+    localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+const removeLocalReminder = (patientId) => {
+  if (!patientId) return;
+  const map = getLocalRemindersMap();
+  if (map[patientId]) {
+    delete map[patientId];
+    try {
+      localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  }
+};
 
 const shouldShowInAgingMonitor = (row = {}, activeStatusFilter = "") => {
   if (activeStatusFilter) return true;
@@ -823,6 +906,7 @@ const emptyDashboard = {
 
 export default function Dashboard({ agingOnly = false } = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const usrFount = localStorage.getItem("Role");
   const userRole = (localStorage.getItem("Role") || "").toUpperCase();
   const roleLower = (localStorage.getItem("Role") || "").trim().toLowerCase();
@@ -915,6 +999,157 @@ export default function Dashboard({ agingOnly = false } = {}) {
   const [staffTeamsList, setStaffTeamsList] = useState([]);
   const [staffTeamsLoading, setStaffTeamsLoading] = useState(false);
   const [teamSubmitting, setTeamSubmitting] = useState(false);
+  const [activeAgingTab, setActiveAgingTab] = useState("monitored");
+  const [reminderViewMode, setReminderViewMode] = useState("list");
+  const [reminderDateFilter, setReminderDateFilter] = useState("");
+  const [reminderSearch, setReminderSearch] = useState("");
+  const [reminderPatients, setReminderPatients] = useState([]);
+  const [reminderLoading, setReminderLoading] = useState(false);
+  const [reminderModal, setReminderModal] = useState({
+    open: false,
+    patient: null,
+    date: "",
+    note: "",
+    submitting: false,
+  });
+
+  const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
+  const tomorrowIso = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return toLocalIsoDate(d);
+  }, []);
+
+  useEffect(() => {
+    if (!agingOnly) return;
+    const params = new URLSearchParams(location.search || "");
+    const tabParam = (params.get("tab") || "").toLowerCase();
+    const dateParam = params.get("date") || "";
+    const filterParam = (params.get("filter") || "").toLowerCase();
+    if (tabParam === "reminder") {
+      setActiveAgingTab("reminder");
+      setReminderViewMode("list");
+    }
+    if (dateParam) {
+      setReminderDateFilter(normalizeReminderDateKey(dateParam));
+    } else if (filterParam === "today") {
+      setReminderDateFilter(todayIso);
+    } else if (filterParam === "tomorrow") {
+      setReminderDateFilter(tomorrowIso);
+    }
+  }, [agingOnly, location.search, todayIso, tomorrowIso]);
+
+  const loadReminderPatients = useCallback(async () => {
+    setReminderLoading(true);
+    try {
+      let backendRows = [];
+      try {
+        const res = await fetchPatientAging({
+          status: "Reminder",
+          agingLimit: "all",
+        });
+        const rawAging =
+          res?.data && typeof res.data === "object" && !Array.isArray(res.data)
+            ? { ...res, ...res.data }
+            : res || {};
+        const list = Array.isArray(rawAging)
+          ? rawAging
+          : rawAging.patients || rawAging.data || [];
+        if (Array.isArray(list)) {
+          backendRows = list
+            .filter(
+              (r) =>
+                normalizePatientStatus(r.p_status || r.status) === "Reminder",
+            )
+            .map(normalizeAgingRow);
+        }
+      } catch {
+        // Backend may not support status=Reminder filter yet; merge local reminders
+      }
+
+      const localMap = getLocalRemindersMap();
+      const mergedMap = new Map();
+      backendRows.forEach((row) => {
+        const key = row.patientId || row.enquiryId || row.id;
+        if (!key) return;
+        const localEntry = localMap[key];
+        mergedMap.set(key, {
+          ...row,
+          reminderDate:
+            normalizeReminderDateKey(row.reminderDate) ||
+            normalizeReminderDateKey(localEntry?.reminderDate) ||
+            "",
+          reminderNote: row.reminderNote || localEntry?.reminderNote || "",
+        });
+      });
+
+      Object.entries(localMap).forEach(([key, localEntry]) => {
+        if (!mergedMap.has(key) && localEntry) {
+          mergedMap.set(key, {
+            ...localEntry,
+            status: "Reminder",
+            reminderDate: normalizeReminderDateKey(localEntry.reminderDate),
+          });
+        }
+      });
+
+      const mergedList = Array.from(mergedMap.values()).sort((a, b) => {
+        const da = normalizeReminderDateKey(a.reminderDate) || "9999-12-31";
+        const db = normalizeReminderDateKey(b.reminderDate) || "9999-12-31";
+        return da.localeCompare(db);
+      });
+      setReminderPatients(mergedList);
+    } finally {
+      setReminderLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isInsuranceUser && !isReferralUser && !isPickDropUser) {
+      loadReminderPatients();
+    }
+  }, [loadReminderPatients, isInsuranceUser, isReferralUser, isPickDropUser]);
+
+  const reminderSummary = useMemo(() => {
+    const apiSummary = dashboard?.reminderSummary || dashboard?.reminders || null;
+    const localTodayCount = reminderPatients.filter(
+      (r) => normalizeReminderDateKey(r.reminderDate) === todayIso,
+    ).length;
+    const localTomorrowCount = reminderPatients.filter(
+      (r) => normalizeReminderDateKey(r.reminderDate) === tomorrowIso,
+    ).length;
+    const localTotal = reminderPatients.length;
+    return {
+      todayCount:
+        apiSummary?.todayCount !== undefined
+          ? Math.max(Number(apiSummary.todayCount) || 0, localTodayCount)
+          : localTodayCount,
+      tomorrowCount:
+        apiSummary?.tomorrowCount !== undefined
+          ? Math.max(Number(apiSummary.tomorrowCount) || 0, localTomorrowCount)
+          : localTomorrowCount,
+      totalCount:
+        apiSummary?.totalCount !== undefined
+          ? Math.max(Number(apiSummary.totalCount) || 0, localTotal)
+          : localTotal,
+    };
+  }, [dashboard, reminderPatients, todayIso, tomorrowIso]);
+
+  const filteredReminderPatients = useMemo(() => {
+    const q = (reminderSearch || "").trim().toLowerCase();
+    return reminderPatients.filter((p) => {
+      if (reminderDateFilter) {
+        if (normalizeReminderDateKey(p.reminderDate) !== reminderDateFilter) {
+          return false;
+        }
+      }
+      if (q) {
+        const haystack = `${p.name || ""} ${p.patientId || ""} ${p.enquiryId || ""} ${p.phone || ""} ${p.reminderNote || ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [reminderPatients, reminderDateFilter, reminderSearch]);
   const [priorityData, setPriorityData] = useState({});
   const [prioritiesLoading, setPrioritiesLoading] = useState(true);
   const [crmPermissions, setCrmPermissions] = useState(null);
@@ -2128,10 +2363,89 @@ export default function Dashboard({ agingOnly = false } = {}) {
   });
   const [travelStatusSubmitting, setTravelStatusSubmitting] = useState(false);
 
+  const openReminderModal = (patient) => {
+    const defaultDate =
+      normalizeReminderDateKey(patient?.reminderDate) || tomorrowIso;
+    setReminderModal({
+      open: true,
+      patient,
+      date: defaultDate,
+      note: patient?.reminderNote || "",
+      submitting: false,
+    });
+  };
+
+  const handleCloseReminderModal = () => {
+    if (reminderModal.submitting) return;
+    setReminderModal({
+      open: false,
+      patient: null,
+      date: "",
+      note: "",
+      submitting: false,
+    });
+  };
+
+  const handleSubmitReminderModal = async (e) => {
+    if (e) e.preventDefault();
+    const patient = reminderModal.patient;
+    const patientId = patient?.patientId || patient?.enquiryId || patient?.id;
+    const chosenDate = normalizeReminderDateKey(reminderModal.date);
+    if (!patientId) {
+      toast.error("Patient ID missing — cannot set reminder");
+      return;
+    }
+    if (!chosenDate) {
+      toast.error("Please select a reminder call date");
+      return;
+    }
+
+    setReminderModal((prev) => ({ ...prev, submitting: true }));
+    let savedLocallyOnly = false;
+    try {
+      await changePatientStatus(patientId, {
+        p_status: "Reminder",
+        reminderDate: chosenDate,
+        reminderNote: reminderModal.note || "",
+      });
+    } catch (err) {
+      console.warn("Backend Reminder status fallback to local:", err);
+      savedLocallyOnly = true;
+    }
+
+    saveLocalReminder(patient, chosenDate, reminderModal.note || "");
+    setPatientAgingData((prev) =>
+      prev.filter((row) => (row.patientId || row.id) !== patientId),
+    );
+    agingCacheRef.current = {};
+    await loadReminderPatients();
+
+    setReminderModal({
+      open: false,
+      patient: null,
+      date: "",
+      note: "",
+      submitting: false,
+    });
+
+    Swal.fire(
+      "Reminder Set!",
+      savedLocallyOnly
+        ? `Reminder call scheduled for ${formatReminderDateLabel(chosenDate)} (saved locally; deploy backend Reminder API to sync across devices).`
+        : `Patient moved to Reminder tab for ${formatReminderDateLabel(chosenDate)}.`,
+      "success",
+    );
+  };
+
   const handleAgingStatusChange = async (patient, nextStatus) => {
     const statusValue = normalizePatientStatus(nextStatus);
     const current = normalizePatientStatus(patient?.status);
-    if (!statusValue || statusValue === current) return;
+    if (!statusValue || (statusValue === current && statusValue !== "Reminder")) return;
+
+    if (statusValue === "Reminder") {
+      openReminderModal(patient);
+      return;
+    }
 
     const patientId = patient?.patientId;
     if (!patientId) {
@@ -2154,6 +2468,11 @@ export default function Dashboard({ agingOnly = false } = {}) {
       const savedRaw = await changePatientStatus(patientId, statusValue);
       const savedStatus = normalizePatientStatus(savedRaw || statusValue);
 
+      removeLocalReminder(patientId);
+      setReminderPatients((prev) =>
+        prev.filter((row) => (row.patientId || row.id) !== patientId),
+      );
+
       if (!shouldShowInAgingMonitor({ p_status: savedStatus })) {
         setPatientAgingData((prev) =>
           prev.filter((row) => row.patientId !== patientId),
@@ -2175,6 +2494,17 @@ export default function Dashboard({ agingOnly = false } = {}) {
       }
 
       agingCacheRef.current = {};
+      if (activeAgingTab === "reminder") {
+        loadPatientAgingPage(
+          1,
+          agingStageFilter,
+          agingLimit,
+          agingStatusFilter,
+          agingPriorityFilter,
+          agingSearch,
+          agingSortDesc,
+        );
+      }
       Swal.fire(
         "Success!",
         "Patient status updated successfully!",
@@ -2973,6 +3303,101 @@ export default function Dashboard({ agingOnly = false } = {}) {
                   </div>
                 )}
 
+                {!agingOnly && !isPickDropUser && (
+                  <div className="col-md-12">
+                    <div className="treat-hd">
+                      <h6>Reminder Calls (Patient Aging)</h6>
+                      <span className="line"></span>
+                    </div>
+                    <div className="msd-work-grid">
+                      {[
+                        {
+                          key: "today",
+                          label: "Today's Reminder Calls",
+                          count: reminderSummary.todayCount,
+                          subtitle: formatReminderDateLabel(todayIso),
+                          icon: "fa fa-phone",
+                          iconBg: "#ecfdf5",
+                          iconColor: "#059669",
+                          borderAccent: "#10b981",
+                          path: `/Admin/patient-aging-monitor?tab=reminder&date=${todayIso}`,
+                        },
+                        {
+                          key: "tomorrow",
+                          label: "Tomorrow's Reminder Calls",
+                          count: reminderSummary.tomorrowCount,
+                          subtitle: formatReminderDateLabel(tomorrowIso),
+                          icon: "fa fa-bell",
+                          iconBg: "#fffbeb",
+                          iconColor: "#d97706",
+                          borderAccent: "#f59e0b",
+                          path: `/Admin/patient-aging-monitor?tab=reminder&date=${tomorrowIso}`,
+                        },
+                        {
+                          key: "all",
+                          label: "All Scheduled Reminders",
+                          count: reminderSummary.totalCount,
+                          subtitle: "List & Calendar",
+                          icon: "fa fa-calendar",
+                          iconBg: "#e0f7fa",
+                          iconColor: "#0284c7",
+                          borderAccent: "#28b8c8",
+                          path: "/Admin/patient-aging-monitor?tab=reminder",
+                        },
+                      ].map((card) => (
+                        <div
+                          key={card.key}
+                          className="msd-work-card"
+                          onClick={() => navigate(card.path)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              navigate(card.path);
+                            }
+                          }}
+                          style={{
+                            borderTop: `3px solid ${card.borderAccent}`,
+                          }}
+                        >
+                          <div className="msd-work-card-top">
+                            <div>
+                              <p className="msd-work-label">
+                                {card.label}{" "}
+                                <span className="text-muted" style={{ fontSize: "11.5px", fontWeight: 500 }}>
+                                  ({card.subtitle})
+                                </span>
+                              </p>
+                              <h3 className="msd-work-count">{card.count}</h3>
+                            </div>
+                            <div
+                              className="msd-work-icon"
+                              style={{
+                                background: card.iconBg,
+                                color: card.iconColor,
+                              }}
+                            >
+                              <i className={card.icon}></i>
+                            </div>
+                          </div>
+                          <div className="msd-work-footer">
+                            <button
+                              type="button"
+                              className="msd-work-view"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(card.path);
+                              }}
+                            >
+                              View Details
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {!agingOnly && showTodaysWorkSection && filteredTodaysWorkItems.length > 0 && (
                   <div className="col-md-12">
                     <div className="row">
@@ -3185,16 +3610,48 @@ export default function Dashboard({ agingOnly = false } = {}) {
 
                 {agingOnly && (
                   <div className="col-md-12">
-                    <div className="treat-hd">
-                      <h6>
-                        Patient Aging Monitor
-                        {effectiveTotal
-                          ? ` (${effectiveTotal})`
-                          : ""}
-                      </h6>
-                      <span className="line"></span>
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                      <div className="treat-hd mb-0 flex-grow-1">
+                        <h6>
+                          Patient Aging Monitor
+                          {activeAgingTab === "monitored" && effectiveTotal
+                            ? ` (${effectiveTotal})`
+                            : activeAgingTab === "reminder"
+                            ? ` — Reminders (${filteredReminderPatients.length})`
+                            : ""}
+                        </h6>
+                        <span className="line"></span>
+                      </div>
+                      <div className="d-flex align-items-center gap-2">
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${
+                            activeAgingTab === "monitored"
+                              ? "btn-primary"
+                              : "btn-outline-secondary"
+                          }`}
+                          onClick={() => setActiveAgingTab("monitored")}
+                          style={{ borderRadius: "8px", fontWeight: 600 }}
+                        >
+                          <i className="fa fa-users me-1" />
+                          All Monitored ({effectiveTotal})
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${
+                            activeAgingTab === "reminder"
+                              ? "btn-warning text-dark"
+                              : "btn-outline-warning text-dark"
+                          }`}
+                          onClick={() => setActiveAgingTab("reminder")}
+                          style={{ borderRadius: "8px", fontWeight: 600 }}
+                        >
+                          <i className="fa fa-bell me-1" />
+                          Reminder ({reminderPatients.length})
+                        </button>
+                      </div>
                     </div>
-                    {(() => {
+                    {activeAgingTab === "monitored" && (() => {
                       const legendByKey = agingLegendItems.reduce((acc, item) => {
                         acc[String(item.key || "").toLowerCase()] = item;
                         return acc;
@@ -3308,6 +3765,7 @@ export default function Dashboard({ agingOnly = false } = {}) {
                         </div>
                       );
                     })()}
+                    {activeAgingTab === "monitored" && (
                     <div className="main_content">
                       {agingLegendItems.length > 0 && (
                         <div className="msd-aging-legend">
@@ -3422,7 +3880,20 @@ export default function Dashboard({ agingOnly = false } = {}) {
                                   >
                                     <td>
                                       <div className="msd-aging-patient-cell">
-                                        <span className="msd-aging-patient-name" title={p.name}>
+                                        <span
+                                          className="msd-aging-patient-name"
+                                          title={`View ${p.name}`}
+                                          role="button"
+                                          tabIndex={0}
+                                          onClick={() => navigateToRecord(navigate, p.raw || p)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                              e.preventDefault();
+                                              navigateToRecord(navigate, p.raw || p);
+                                            }
+                                          }}
+                                          style={{ cursor: "pointer" }}
+                                        >
                                           {p.name}
                                         </span>
                                         <span className="msd-aging-patient-meta" title={p.phone}>
@@ -3766,6 +4237,273 @@ export default function Dashboard({ agingOnly = false } = {}) {
                         </div>
                       )}
                     </div>
+                    )}
+
+                    {activeAgingTab === "reminder" && (
+                      <div className="main_content">
+                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                          <div className="d-flex flex-wrap align-items-center gap-2 flex-grow-1">
+                            <input
+                              type="text"
+                              className="msd-aging-search"
+                              placeholder="Search reminder by name, ID, phone, or note..."
+                              value={reminderSearch}
+                              onChange={(e) => setReminderSearch(e.target.value)}
+                              style={{ minWidth: "220px" }}
+                            />
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${
+                                !reminderDateFilter ? "btn-primary" : "btn-outline-secondary"
+                              }`}
+                              onClick={() => setReminderDateFilter("")}
+                            >
+                              All Dates ({reminderPatients.length})
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${
+                                reminderDateFilter === todayIso ? "btn-success" : "btn-outline-success"
+                              }`}
+                              onClick={() => setReminderDateFilter(todayIso)}
+                            >
+                              Today ({reminderSummary.todayCount})
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${
+                                reminderDateFilter === tomorrowIso ? "btn-warning text-dark" : "btn-outline-warning text-dark"
+                              }`}
+                              onClick={() => setReminderDateFilter(tomorrowIso)}
+                            >
+                              Tomorrow ({reminderSummary.tomorrowCount})
+                            </button>
+                            <input
+                              type="date"
+                              className="form-control form-control-sm"
+                              style={{ width: "155px" }}
+                              value={reminderDateFilter}
+                              onChange={(e) => setReminderDateFilter(e.target.value)}
+                              aria-label="Filter reminders by date"
+                            />
+                            {reminderDateFilter && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-link text-danger p-0 ms-1"
+                                onClick={() => setReminderDateFilter("")}
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                          <div className="btn-group btn-group-sm" role="group" aria-label="Reminder view toggle">
+                            <button
+                              type="button"
+                              className={`btn ${
+                                reminderViewMode === "list"
+                                  ? "btn-primary"
+                                  : "btn-outline-primary"
+                              }`}
+                              onClick={() => setReminderViewMode("list")}
+                            >
+                              <i className="fa fa-list me-1" /> List View
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn ${
+                                reminderViewMode === "calendar"
+                                  ? "btn-primary"
+                                  : "btn-outline-primary"
+                              }`}
+                              onClick={() => setReminderViewMode("calendar")}
+                            >
+                              <i className="fa fa-calendar me-1" /> Calendar View
+                            </button>
+                          </div>
+                        </div>
+
+                        {reminderLoading ? (
+                          <div className="msd-aging-empty">Loading reminders…</div>
+                        ) : reminderViewMode === "calendar" ? (
+                          <ReminderCalendar
+                            reminders={filteredReminderPatients}
+                            onOpenPatient={(rem) => navigateToRecord(navigate, rem.raw || rem)}
+                            onReschedule={(rem) => openReminderModal(rem)}
+                            onOpenWhatsApp={(rem) => openAgingWhatsApp(rem)}
+                          />
+                        ) : filteredReminderPatients.length === 0 ? (
+                          <div className="msd-aging-empty">
+                            No reminder patients found for the selected filter.
+                          </div>
+                        ) : (
+                          <div className="msd-aging-table-wrap">
+                            <table className="msd-aging-table">
+                              <thead>
+                                <tr>
+                                  <th>Patient</th>
+                                  <th>Reminder Date</th>
+                                  <th>Reminder Note</th>
+                                  <th>Status</th>
+                                  <th>Current Stage</th>
+                                  <th>Action</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {filteredReminderPatients.map((p) => {
+                                  const dateKey = normalizeReminderDateKey(p.reminderDate);
+                                  const isToday = dateKey === todayIso;
+                                  const isTomorrow = dateKey === tomorrowIso;
+                                  const isOverdue = dateKey && dateKey < todayIso;
+                                  return (
+                                    <tr key={p.id || p.patientId}>
+                                      <td>
+                                        <div className="msd-aging-patient-cell">
+                                          <span
+                                            className="msd-aging-patient-name"
+                                            title={`View ${p.name}`}
+                                            role="button"
+                                            tabIndex={0}
+                                            onClick={() => navigateToRecord(navigate, p.raw || p)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                navigateToRecord(navigate, p.raw || p);
+                                              }
+                                            }}
+                                            style={{ cursor: "pointer" }}
+                                          >
+                                            {p.name}
+                                          </span>
+                                          <span className="msd-aging-patient-meta" title={p.phone}>
+                                            {p.patientId || p.enquiryId || ""}
+                                            {p.phone && p.phone !== "—" ? (
+                                              <>
+                                                <span className="msd-aging-meta-dot">•</span>
+                                                {p.phone}
+                                              </>
+                                            ) : null}
+                                          </span>
+                                        </div>
+                                      </td>
+                                      <td>
+                                        <div className="d-flex flex-column align-items-start gap-1">
+                                          <span
+                                            className={`badge ${
+                                              isOverdue
+                                                ? "bg-danger"
+                                                : isToday
+                                                ? "bg-success"
+                                                : isTomorrow
+                                                ? "bg-warning text-dark"
+                                                : "bg-info text-dark"
+                                            }`}
+                                          >
+                                            {formatReminderDateLabel(dateKey)}
+                                            {isOverdue
+                                              ? " (Overdue)"
+                                              : isToday
+                                              ? " (Today)"
+                                              : isTomorrow
+                                              ? " (Tomorrow)"
+                                              : ""}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            className="btn btn-link btn-sm p-0 text-decoration-none"
+                                            style={{ fontSize: "11px" }}
+                                            onClick={() => openReminderModal(p)}
+                                          >
+                                            <i className="fa fa-calendar me-1" />
+                                            Change Date
+                                          </button>
+                                        </div>
+                                      </td>
+                                      <td style={{ maxWidth: "240px", fontSize: "12.5px" }}>
+                                        {p.reminderNote || <span className="text-muted">—</span>}
+                                      </td>
+                                      <td>
+                                        {p.patientId ? (
+                                          <select
+                                            className={`msd-aging-status-select msd-status-${getPatientStatusBadgeKey(
+                                              normalizePatientStatus(p.status) || p.status,
+                                            )}`}
+                                            value={normalizePatientStatus(p.status) || "Reminder"}
+                                            disabled={updatingStatusId === p.patientId}
+                                            onChange={(e) =>
+                                              handleAgingStatusChange(p, e.target.value)
+                                            }
+                                            aria-label={`Change status for ${p.name}`}
+                                          >
+                                            {PATIENT_STATUS_OPTIONS.map((option) => (
+                                              <option key={option.value} value={option.value}>
+                                                {option.label}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        ) : (
+                                          <span className="msd-status-badge msd-status-reminder">
+                                            Reminder
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td>{p.stage || "—"}</td>
+                                      <td>
+                                        <div className="msd-aging-actions">
+                                          <button
+                                            type="button"
+                                            className="msd-aging-view-btn msd-aging-icon-btn"
+                                            title="Reschedule Reminder Date"
+                                            onClick={() => openReminderModal(p)}
+                                            style={{ borderColor: "#f59e0b", color: "#b45309" }}
+                                          >
+                                            <i className="fa fa-calendar" aria-hidden="true" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="msd-aging-view-btn msd-aging-icon-btn"
+                                            title="Send WhatsApp Message"
+                                            onClick={() => openAgingWhatsApp(p)}
+                                          >
+                                            <WhatsAppIcon style={{ fontSize: 16 }} />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="msd-aging-view-btn msd-aging-icon-btn"
+                                            title="Assign Team"
+                                            onClick={() => openAgingTeamModal(p)}
+                                            disabled={!(p.patientId || p.enquiryId || p.raw?._id || p.id)}
+                                            style={{ borderColor: "#6366f1", color: "#4f46e5" }}
+                                          >
+                                            <i className="fa fa-users" aria-hidden="true" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="msd-aging-view-btn msd-aging-notes-btn"
+                                            title="View / Add Notes"
+                                            onClick={() => openAgingNotes(p)}
+                                            disabled={!p.patientId}
+                                          >
+                                            <i className="fa fa-sticky-note-o" aria-hidden="true" />
+                                            Notes
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="msd-aging-view-btn"
+                                            onClick={() => navigateToRecord(navigate, p.raw || p)}
+                                          >
+                                            View
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -3784,6 +4522,79 @@ export default function Dashboard({ agingOnly = false } = {}) {
         onClose={() => setCaseModal({ open: false, title: "", endpoint: "" })}
         navigate={navigate}
       />
+
+      <Dialog
+        open={reminderModal.open}
+        onClose={handleCloseReminderModal}
+        maxWidth="xs"
+        fullWidth
+      >
+        <form onSubmit={handleSubmitReminderModal}>
+          <DialogTitle>
+            <i className="fa fa-bell text-warning me-2" />
+            Schedule Reminder Call
+          </DialogTitle>
+          <DialogContent dividers>
+            <div className="mb-3">
+              <div className="text-muted" style={{ fontSize: "12px" }}>Patient</div>
+              <div className="fw-bold">
+                {reminderModal.patient?.name || "—"}
+                {reminderModal.patient?.patientId
+                  ? ` (${reminderModal.patient.patientId})`
+                  : ""}
+              </div>
+            </div>
+            <div className="mb-3">
+              <label htmlFor="aging-reminder-date" className="form-label fw-semibold">
+                Reminder Call Date <span className="text-danger">*</span>
+              </label>
+              <input
+                id="aging-reminder-date"
+                type="date"
+                className="form-control"
+                value={reminderModal.date}
+                onChange={(e) =>
+                  setReminderModal((prev) => ({ ...prev, date: e.target.value }))
+                }
+                disabled={reminderModal.submitting}
+                required
+              />
+            </div>
+            <div className="mb-1">
+              <label htmlFor="aging-reminder-note" className="form-label fw-semibold">
+                Reminder Note (Optional)
+              </label>
+              <textarea
+                id="aging-reminder-note"
+                className="form-control"
+                rows={3}
+                placeholder="e.g., Call patient back to confirm reports / travel dates..."
+                value={reminderModal.note}
+                onChange={(e) =>
+                  setReminderModal((prev) => ({ ...prev, note: e.target.value }))
+                }
+                disabled={reminderModal.submitting}
+              />
+            </div>
+          </DialogContent>
+          <DialogActions className="px-3 py-2">
+            <Button
+              onClick={handleCloseReminderModal}
+              disabled={reminderModal.submitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="contained"
+              color="warning"
+              disabled={reminderModal.submitting}
+            >
+              {reminderModal.submitting ? "Saving..." : "Save Reminder"}
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
 
       <LeadWhatsAppModal
         open={whatsAppModal.open}

@@ -9870,6 +9870,11 @@ div:where(.swal2-container) button:where(.swal2-styled):where(.swal2-cancel) {
   color: #b45309;
 }
 
+.msd-status-reminder {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .msd-status-hold {
   background: #8b5cf629;
   color: #7c3aed;
@@ -10592,6 +10597,12 @@ div:where(.swal2-container) button:where(.swal2-styled):where(.swal2-cancel) {
   background-color: #f59e0b29;
   color: #b45309;
   border-color: #f59e0b55;
+}
+
+.msd-aging-status-select.msd-status-reminder {
+  background-color: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b80;
 }
 
 .msd-aging-status-select.msd-status-hold {

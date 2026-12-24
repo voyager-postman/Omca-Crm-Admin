@@ -93,6 +93,7 @@ const Referrals = lazy(() => import("./pages/Referral/Referrals"));
 const Insurances = lazy(() => import("./pages/Insurance/Insurances"));
 const Physiotherapy = lazy(() => import("./pages/Physiotherapy/Physiotherapy"));
 const GuestHouseServices = lazy(() => import("./pages/GuestHouseServices/GuestHouseServices"));
+const DailyReportSettings = lazy(() => import("./pages/DailyReportSettings/DailyReportSettings"));
 const AppUsers = lazy(() => import("./pages/AppUsers/AppUsers"));
 const OmcafMembers = lazy(() => import("./pages/OmcafMembers/OmcafMembers"));
 const WpFoundation = lazy(() => import("./pages/WpFoundation/WpFoundation"));
@@ -284,6 +285,11 @@ function App() {
                 element={<Notifications />}
               />
               <Route index path="/Admin/settings" element={<Settings />} />
+              <Route
+                index
+                path="/Admin/daily-report-settings"
+                element={<DailyReportSettings />}
+              />
               <Route index path="/Admin/profile" element={<Profile />} />
               <Route
                 index

@@ -746,7 +746,7 @@ export default function OrderDetail() {
               title="Invoice has already been sent to the patient via Email and WhatsApp"
             >
               <i className="fa fa-envelope" style={{ color: "#0284c7" }} />
-              <i className="fa fa-whatsapp" style={{ color: "#16a34a", fontSize: "14px" }} />
+              <i className="fa-brands fa-whatsapp" style={{ color: "#16a34a", fontSize: "14px" }} />
               <span>Invoice already sent by Email and WhatsApp</span>
             </div>
 

@@ -74,7 +74,7 @@ import {
 } from "../services/attendanceApi";
 
 const SOS_POLL_MS = 25000;
-const SHOW_ATTENDANCE_IN_HEADER = false;
+const SHOW_ATTENDANCE_IN_HEADER = true;
 
 export default function Navbar({ onDashboardRefresh } = {}) {
   const dispatch = useDispatch();
